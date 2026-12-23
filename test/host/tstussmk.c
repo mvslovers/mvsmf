@@ -189,6 +189,7 @@ op_stat(void *ctx, const char *path)
 	(void)ctx;
 	if (strlen(path) > 255) return -1;
 	server_calls++;
+	if (strcmp(path, "/") == 0) { last_rc = 0; return 0; }
 	if (find(path) >= 0) { last_rc = 0; return 0; }
 	pk = parent_kind(path);
 	last_rc = (pk == 0) ? RC_NOTDIR : RC_NOFILE;

@@ -256,6 +256,15 @@ rent = false          # mbtcheck.h keeps file-static counters
 [test.TSTUSSST]
 rent = false          # mbtcheck.h keeps file-static counters
 
+# TSTUSSDL: #549 — the recursive delete of a USS tree built each child path in a
+# 256-byte buffer and never looked at the result, so a path from 256 characters
+# on was cut and the walk acted on the shortened one: a delete that failed
+# without saying why, or one that removed another entry of the same directory.
+# Portable C (`mbt test`); the TU #includes src/ussrdel.c so it drives the real
+# walk ussDeleteHandler runs — do not list ussrdel.c here.
+[test.TSTUSSDL]
+rent = false          # mbtcheck.h keeps file-static counters
+
 # TSTBODY: #412 — a request body with a Content-Length is allocated once, at
 # its size; doubling asked a fragmented region for 128 KB to hold 72 KB. And a
 # failure the server caused drains the body, or TCP resets the answer away.

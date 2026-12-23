@@ -49,7 +49,7 @@ takes the path in the query parameter #cmd("path").
     [Rule], [Effect],
     [Empty file path on a single-file endpoint], [400, category 2, message #cmd("Missing file path").],
     [More than 254 characters after #cmd("/zosmf/restfiles/fs/")], [400, category 2, message #cmd("Path name too long").],
-    [Name of a file or directory], [At most 59 characters.],
+    [Name of a file or directory], [No limit of its own. The path is the limit, 254 characters after #cmd("/zosmf/restfiles/fs/"). The file system sets the longest name it can hold (@ref-uss-limits).],
   )
 ]
 
@@ -106,20 +106,22 @@ directory.
   )
 ]
 
-*A file.* When #cmd("path") cannot be opened as a directory, mvsMF looks for it
-as an entry of its parent directory. A file found gives 200 with one item with
-the same fields. Its #cmd("name") is the whole path as sent. The counts
-#cmd("returnedRows") and #cmd("totalRows") are 1, and there is no
-#cmd("moreRows").
+*A file.* When #cmd("path") cannot be opened as a directory, mvsMF asks the
+file system for the entry of the whole path. A file found gives 200 with one
+item with the same fields. Its #cmd("name") is the whole path as sent. The
+counts #cmd("returnedRows") and #cmd("totalRows") are 1, and there is no
+#cmd("moreRows"). The name has no limit of its own: a file with a name of 60
+characters or more is found, as long as the path has at most 255 characters.
+If the last part of the path is a symbolic link, the item is that of the file
+the link points to, not of the link (UFSD 2.0).
 
 #tab(caption: [Errors of the listing for a path that is not a directory])[
   #table(columns: (2.4in, 1fr),
     [Condition], [Answer],
     [#cmd("path") has no slash, or ends in a slash], [404, category 6, #cmd("Path not found").],
-    [The parent directory cannot be opened], [404, category 6, #cmd("Path not found").],
-    [The parent exists and has no such entry], [404, category 6, #cmd("File not found").],
-    [The path of the parent has 256 characters or more], [400, category 2, #cmd("Path too long").],
-    [The name has 60 characters or more], [400, category 2, #cmd("Filename too long").],
+    [There is no such entry: the file or the parent directory is missing, or the path runs through a file], [404, category 6, #cmd("File not found").],
+    [#cmd("path") has 256 characters or more], [400, category 2, #cmd("Path too long").],
+    [The file system answers with another failure], [The status and message of the failure (@ref-uss-errors).],
   )
 ]
 
@@ -382,7 +384,7 @@ The header #cmd("X-IBM-Return-Etag") accepts #cmd("true") in any case.
     [Size of a file], [(16 + B / 4) x B bytes for the block size B of the file system. For B = 4096: 4,259,840 bytes (4.0625 MiB). For B = 512: 73,728 bytes. For B = 8192: 16,908,288 bytes. A file has 16 direct blocks and one block of indirect addresses of 4 bytes each.],
     [Failure at the limit], [500, category 8, #cmd("No space left on device"). The same answer is given when the file system has no free block. The file keeps the bytes that fitted.],
     [Entries of a directory], [A directory uses 16 direct blocks, with 64 bytes for each entry, including #cmd(".") and #cmd(".."). For B = 4096: 1024 entries. Creating an entry in a full directory gives the same 500.],
-    [Name of a file or directory], [59 characters.],
+    [Name of a file or directory], [A UFSD 1.5.2 server holds a name of at most 59 characters in a directory entry, so it cannot create a longer one. UFSD 2.0 allows names of up to 255 characters. mvsMF itself sets no limit on the name of a file it reads or lists; the path is the limit.],
     [Path in the URL], [254 characters after #cmd("/zosmf/restfiles/fs/").],
     [Body of a request], [Less than 16,777,216 bytes (@ref-uss-body).],
     [Items of a listing], [1000, unless #cmd("X-IBM-Max-Items") says otherwise.],

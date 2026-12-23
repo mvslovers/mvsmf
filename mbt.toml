@@ -47,7 +47,10 @@ mbt = "3.0"
 [dependencies]
 "mvslovers/crypto370" = ">=1.0.0"
 "mvslovers/httpd" = ">=4.2.0"
-"mvslovers/ufsd" = ">=1.5.1"
+# Capped below UFSD 2.0: the 2.x line changes libufs and is not built against
+# yet. Lift the cap when this project is built against UFSD 2.0. The bound is
+# 2.0.0-dev, not 2.0.0: 2.0.0-dev and 2.0.0-rcN sort below 2.0.0.
+"mvslovers/ufsd" = ">=1.5.1, <2.0.0-dev"
 
 # `mbt run restart -- HTTPD` compresses MVSMF.DEV.LINKLIB and restarts HTTPD.
 # That is what activates a deploy: HTTPD loads MVSMF when it starts, and every

@@ -86,7 +86,9 @@ listed without the header, answers 200 with `moreRows: true`.
 | Status | Condition |
 |--------|-----------|
 | 400    | Missing `path` query parameter |
+| 400    | The path of a file has 256 characters or more (`Path too long`) |
 | 404    | Path not found |
+| 404    | File not found (the path names no file or directory) |
 | 503    | UFSD subsystem not available |
 
 ## Examples

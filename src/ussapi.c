@@ -13,6 +13,7 @@
 #include "etag.h"
 #include "mvsmfmsg.h"
 #include "ussread.h"
+#include "ussstat.h"
 #include "httpcgi.h"
 
 /* The reference refuses X-IBM-Data-Type: record on /restfiles/fs (measured,
@@ -142,7 +143,11 @@ ufsd_rc_message(int rc)
 // distinguishable from here. Only the "nothing was recorded" case is caught —
 // it keeps the 404 this code answered before — so a stale value can still name
 // the wrong error on a request that was failing either way. The path that
-// leads there is a name of 252 characters or more; see uss_build_path().
+// leads there depends on the libufs the module is built against: with UFSD 1.x
+// the open request carries a 4-byte mode ahead of the path, so a path of 252
+// characters or more cannot be sent; with UFSD 2.0 a longer path goes out in a
+// short form and 255 characters are accepted, which is also all that
+// uss_build_path() lets through, so no length of path reaches it.
 //
 
 __asm__("\n&FUNC    SETC 'uss_open_rc'");
@@ -388,70 +393,57 @@ uss_check_if_match(Session *session, UFS *ufs, const char *path)
 #define USS_LIST_DEFAULT_MAX_ITEMS 1000
 
 //
-// uss_stat_file — stat a single file via parent directory scan
+// uss_stat_file — stat a single file by its full path
 //
-// When path points to a file, opens the parent directory, finds the
-// matching entry, and returns a single-item JSON list with the full
-// path in the name field.  Returns 0 on success, -1 on error (with
+// When path points to a file, asks UFSD for the entry with one ufs_stat()
+// and returns a single-item JSON list with the full path in the name field.
+// There is no scan of the parent directory and no buffer for the name, so a
+// name is limited by the path only (issue #596). The decisions are in
+// uss_stat_path() (src/ussstat.c). Returns 0 on success, -1 on error (with
 // HTTP error response already sent).
 //
+
+__asm__("\n&FUNC    SETC 'uss_stat_op'");
+static int
+uss_stat_op(void *ctx, const char *path, void *entry)
+{
+	return ufs_stat((UFS *)ctx, path, (UFSDLIST *)entry);
+}
+
+// RENT: read-only, so it may be static. A writable static would S0C4.
+static const USS_STAT_OPS uss_stat_ops = {
+	uss_stat_op
+};
 
 __asm__("\n&FUNC    SETC 'uss_stat_file'");
 static int
 uss_stat_file(Session *session, UFS *ufs, const char *path)
 {
-	char parent[UFS_PATH_MAX];
-	char filename[60];
-	const char *slash;
-	size_t plen;
-	UFSDDESC *dd;
-	UFSDLIST *entry;
+	UFSDLIST st;
+	UFSDLIST *entry = &st;
 	struct tm *tm_info;
 	char mtime_buf[32];
+	int urc = 0;
 	int rc;
 
-	slash = strrchr(path, '/');
-	if (!slash || slash == path + strlen(path) - 1) {
+	memset(&st, 0, sizeof(st));
+
+	switch (uss_stat_path(ufs, &uss_stat_ops, path, &st, &urc)) {
+	case USS_STAT_OK:
+		break;
+	case USS_STAT_NOPATH:
 		return sendErrorResponse(session, 404, 6, 8, 1,
 			"Path not found", NULL, 0);
-	}
-
-	// Split into parent directory and filename
-	plen = (size_t)(slash - path);
-	if (plen == 0) {
-		parent[0] = '/';
-		parent[1] = '\0';
-	} else if (plen >= sizeof(parent)) {
-		return sendErrorResponse(session, 400, 2, 8, 1,
-			"Path too long", NULL, 0);
-	} else {
-		memcpy(parent, path, plen);
-		parent[plen] = '\0';
-	}
-
-	if (strlen(slash + 1) >= sizeof(filename)) {
-		return sendErrorResponse(session, 400, 2, 8, 1,
-			"Filename too long", NULL, 0);
-	}
-	strcpy(filename, slash + 1);
-
-	dd = ufs_diropen(ufs, parent, NULL);
-	if (!dd) {
-		return sendErrorResponse(session, 404, 6, 8, 1,
-			"Path not found", NULL, 0);
-	}
-
-	// Scan parent directory for matching entry
-	while ((entry = ufs_dirread(dd)) != NULL) {
-		if (strcmp(entry->name, filename) == 0) {
-			break;
-		}
-	}
-
-	if (!entry) {
-		ufs_dirclose(&dd);
+	case USS_STAT_NOFILE:
 		return sendErrorResponse(session, 404, 6, 8, 1,
 			"File not found", NULL, 0);
+	case USS_STAT_TOOLONG:
+		return sendErrorResponse(session, 400, 2, 8, 1,
+			"Path too long", NULL, 0);
+	default:
+		return sendErrorResponse(session,
+			ufsd_rc_to_http(urc), ufsd_rc_to_category(urc), 8, 1,
+			ufsd_rc_message(urc), NULL, 0);
 	}
 
 	// Format mtime
@@ -499,7 +491,6 @@ uss_stat_file(Session *session, UFS *ufs, const char *path)
 		mtime_buf, entry->inode_number);
 
 quit:
-	ufs_dirclose(&dd);
 	return rc;
 }
 

@@ -247,6 +247,15 @@ rent = false          # mbtcheck.h keeps file-static counters
 [test.TSTUSSRD]
 rent = false          # mbtcheck.h keeps file-static counters
 
+# TSTUSSST: #596 — GET /zosmf/restfiles/fs?path=<file> found the file by scanning
+# its parent and copied the name into 60 bytes, so a name of 60 characters or more
+# (up to 255 with UFSD 2.0) ended as 400 "Filename too long" for a file that exists.
+# The lookup is one ufs_stat() of the whole path now. Portable C (`mbt test`); the
+# TU #includes src/ussstat.c so it drives the real decision uss_stat_file runs —
+# do not list ussstat.c here.
+[test.TSTUSSST]
+rent = false          # mbtcheck.h keeps file-static counters
+
 # TSTBODY: #412 — a request body with a Content-Length is allocated once, at
 # its size; doubling asked a fragmented region for 128 KB to hold 72 KB. And a
 # failure the server caused drains the body, or TCP resets the answer away.

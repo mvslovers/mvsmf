@@ -283,7 +283,7 @@ ufs_dirclose(&ddesc)
 
 | UFSDLIST Feld | JSON Feld | Transformation |
 |---------------|-----------|---------------|
-| `name[60]` | `name` | Direkt |
+| `name[60]` (UFSD 1.x) / `name[256]` (UFSD 2.0) | `name` | Direkt; die Einzeldatei-Abfrage nimmt den Namen nicht aus dem Eintrag, sondern gibt den angefragten Pfad zurück (#596) |
 | `attr[11]` | `mode` | Direkt (schon "drwxrwxrwx" Format) |
 | `filesize` | `size` | Direkt (unsigned → JSON number) |
 | `owner[9]` | `user` | Direkt |

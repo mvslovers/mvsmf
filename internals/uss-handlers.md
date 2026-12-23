@@ -155,6 +155,31 @@ and an error, never a prefix that looks like the file. Operator side:
 `MVSMF301E` (`docs/messages.md`). Nothing on the wire is sent after the abort,
 so there is no error body -- the status line said 200 a moment ago.
 
+### Stat of a single file (`GET /zosmf/restfiles/fs?path=<file>`)
+
+When `ufs_diropen()` of the path fails, `uss_stat_file()` answers one list item
+from **one `ufs_stat()` of the whole path** (#596). It used to open the parent,
+scan it for the name and keep the name in `char filename[60]`, the size of a
+UFSD 1.x directory entry: a name of 60 characters or more was refused with
+400 "Filename too long" although the file existed. The name has no limit of its
+own now; the path's 255 characters are the limit, and UFSD 2.0 names go up to
+255. What the stat's answer means is decided in `uss_stat_path()`
+(`src/ussstat.c`), driven by `test/host/tstussst.c`:
+
+| Case | Answer |
+|---|---|
+| no slash, or a slash at the end | 404, category 6, "Path not found" (UFSD is not asked) |
+| 256 characters or more | 400, category 2, "Path too long" (UFSD is not asked) |
+| `UFSD_RC_OK` | 200, one item |
+| `UFSD_RC_NOFILE`, `UFSD_RC_NOTDIR` | 404, category 6, "File not found" |
+| any other code, and `-1` (the request never went out) | the table above (`ufsd_rc_to_http()`): 500, category 10 unless the table names it; `-1` is read as `UFSD_RC_IO` |
+
+A missing parent used to be "Path not found" and a missing entry "File not
+found"; `ufs_stat()` cannot tell them apart, so both are "File not found".
+`ufs_stat()` follows a symbolic link in the last component (UFSD 2.0), where the
+parent scan listed the link itself; `ufs_lstat()` exists only from UFSD 2.0 on,
+so that difference is for the day the dependency moves there.
+
 ### I/O Pattern for File Write
 
 ```c

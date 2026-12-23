@@ -381,6 +381,11 @@ in it. The value is exactly #cmd("recursive"):
 The recursive delete has no confirmation and no undo. An empty directory needs
 no header. A path that does not exist answers 404.
 
+A recursive delete stops at the first entry it cannot remove, and what it
+removed before stays removed. One such entry is a path of 256 characters or
+more inside the tree. The answer is 400 with the message
+#cmd("Path name too long"). The directory in the request is then not removed.
+
 == Permissions <ug-uss-permissions>
 
 #idx("permissions", "UFS")#idx("read-only mount")

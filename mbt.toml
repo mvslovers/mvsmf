@@ -265,6 +265,15 @@ rent = false          # mbtcheck.h keeps file-static counters
 [test.TSTUSSDL]
 rent = false          # mbtcheck.h keeps file-static counters
 
+# TSTUSSMK: #599 — POST /zosmf/restfiles/fs/<path> {"type":"file"} at a path of 252
+# to 255 characters answered 200 "Success" and made no file: libufs 1.x does not send
+# an open request that does not fit, returns NULL and stores no code, and the handler
+# mapped the stale 0 to success. Portable C (`mbt test`); the TU #includes
+# src/ussmkfil.c so it drives the real decision ussCreateHandler runs — do not list
+# ussmkfil.c here.
+[test.TSTUSSMK]
+rent = false          # mbtcheck.h keeps file-static counters
+
 # TSTBODY: #412 — a request body with a Content-Length is allocated once, at
 # its size; doubling asked a fragmented region for 128 KB to hold 72 KB. And a
 # failure the server caused drains the body, or TCP resets the answer away.

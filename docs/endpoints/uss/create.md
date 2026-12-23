@@ -36,7 +36,8 @@ POST /zosmf/restfiles/fs/{filepath}
 
 ## Behavior
 
-- **`type: "file"`**: Creates an empty file via `ufs_fopen("w")` + `ufs_fclose()`. Returns 400 if the file already exists (does not truncate).
+- **`type: "file"`**: Creates an empty file via `ufs_fopen("w")` + `ufs_fclose()`. Returns 400 if an entry of that name already exists, a file or a directory (does not truncate).
+- **Path length**: the whole path, with the leading `/`, is at most 255 characters; 256 or more is `400` "Path name too long". Whether a file can be created at 252 to 255 characters depends on the UFSD the module is built against: with UFSD 2.0 it is created (`201`), with UFSD 1.x the library cannot send that open request and the answer is `400` "Path name too long" with no file made (#599). A directory takes up to 255 characters in both. The answer is never `2xx` without a file.
 - **`type: "directory"` or `"dir"`**: Creates a directory via `ufs_mkdir()`. Returns 400 if the directory already exists.
 - **`mode`**: Parsed as a Unix permission string (`rwxr-xr-x` → octal 0755). Applied via `ufs_set_create_perm()` before creation, then restored to the previous default.
 
@@ -50,7 +51,8 @@ No response body.
 
 | Status | Condition |
 |--------|-----------|
-| 400    | Missing filepath, missing or invalid `type`, file/directory already exists, path too long, or parent directory not found |
+| 400    | Missing filepath, missing or invalid `type`, file/directory already exists, path too long (`category` 2), or a path that runs through a file |
+| 404    | Parent directory not found |
 | 413    | `Content-Length` of 16 MB or more -- more than 24-bit storage can hold. Nothing is read, and the connection is closed |
 | 500    | No storage for the request body (`category` 7, `rc` 16). The body is read to its end first, so the answer reaches the client (#412) |
 | 503    | UFSD subsystem not available |

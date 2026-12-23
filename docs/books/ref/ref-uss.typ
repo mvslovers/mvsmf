@@ -284,6 +284,13 @@ answer is 204 without a body.
   content of a directory before the directory. When one removal fails, the
   delete stops with the error of UFSD, and what it removed before stays
   removed. There is no undo.
+- The path of every entry in the tree is the path of its directory, a slash
+  and the name of the entry. When that path has 256 characters or more, the
+  delete stops with 400, category 2, #cmd("Path name too long") (return code
+  8, reason 1), before it touches that entry. The entries removed before it
+  stay removed, so the delete is not atomic. The directory in the request is
+  not removed, and the entries of the tree that were not reached stay in
+  place.
 - #cmd("If-Match") has no effect on a delete.
 
 == X-IBM-Data-Type <ref-uss-datatype>

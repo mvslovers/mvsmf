@@ -246,10 +246,24 @@ The body is JSON.
 
 The answer is 201 without a body. mvsMF checks the target first: an existing
 file or directory gives 400, category 4,
-#cmd("File or directory already exists"). A missing parent directory gives 404,
-category 6 (@ref-uss-errors). A new file is empty. A request with #cmd("type")
-#cmd("file") for a path that is a directory gives 400, category 2,
-#cmd("Is a directory").
+#cmd("File or directory already exists"). A request with #cmd("type")
+#cmd("file") for a path that is a directory gives the same answer. A missing parent directory gives 404, category 6
+(@ref-uss-errors). A new file is empty.
+
+*The length of the path.* A new file has a path of at most 255 characters, the
+leading slash included. A path of 256 characters or more gives 400, category 2,
+#cmd("Path name too long"). A path of 252 to 255 characters depends on the
+client library of UFSD that is linked into mvsMF, not on the server. The
+library of UFSD 1.5.1, which mvsMF is built against, cannot send the request
+that opens a file for a path of 252 characters or more. From mvsMF 1.5.0 the
+answer is 400, category 2, #cmd("Path name too long") (return code 8, reason
+1), and no file is made. A build against the library of UFSD 2.0, which sends
+that request, makes the file and answers 201. A new directory takes a path of
+up to 255 characters with either library. Before mvsMF 1.5.0 a request for a
+file at a path of 252 to 255 characters answered 200 with #cmd("rc") 8,
+#cmd("category") 10 and the message #cmd("Success"), and made no file. From
+1.5.0 a request for a file never answers with a status of 2xx without making
+the file.
 
 #tab(caption: [Errors of the create request])[
   #table(columns: (2.1in, 1fr),
@@ -257,6 +271,9 @@ category 6 (@ref-uss-errors). A new file is empty. A request with #cmd("type")
     [No body, or an empty body], [400, category 2, #cmd("Failed to read request body").],
     [No string #cmd("type")], [400, category 2, #cmd("Missing or invalid 'type' in request body").],
     [Another value of #cmd("type")], [400, category 2, #cmd("Invalid 'type': must be 'file', 'directory', or 'dir'").],
+    [A file or directory of that path exists], [400, category 4, #cmd("File or directory already exists").],
+    [The parent directory is missing], [404, category 6, #cmd("File or directory not found").],
+    [A path of 256 characters or more, or a file at 252 to 255 characters with the library of UFSD 1.5.1], [400, category 2, #cmd("Path name too long").],
   )
 ]
 
@@ -392,7 +409,7 @@ The header #cmd("X-IBM-Return-Etag") accepts #cmd("true") in any case.
     [Failure at the limit], [500, category 8, #cmd("No space left on device"). The same answer is given when the file system has no free block. The file keeps the bytes that fitted.],
     [Entries of a directory], [A directory uses 16 direct blocks, with 64 bytes for each entry, including #cmd(".") and #cmd(".."). For B = 4096: 1024 entries. Creating an entry in a full directory gives the same 500.],
     [Name of a file or directory], [A UFSD 1.5.2 server holds a name of at most 59 characters in a directory entry, so it cannot create a longer one. UFSD 2.0 allows names of up to 255 characters. mvsMF itself sets no limit on the name of a file it reads or lists; the path is the limit.],
-    [Path in the URL], [254 characters after #cmd("/zosmf/restfiles/fs/").],
+    [Path in the URL], [254 characters after #cmd("/zosmf/restfiles/fs/"). A new file of 252 characters or more needs the client library of UFSD 2.0 (@ref-uss-create).],
     [Body of a request], [Less than 16,777,216 bytes (@ref-uss-body).],
     [Items of a listing], [1000, unless #cmd("X-IBM-Max-Items") says otherwise.],
   )

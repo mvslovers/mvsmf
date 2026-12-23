@@ -98,7 +98,7 @@ actually GETMAINed (`ST R8,PPASTKLN`), so it follows `__stklen` and cannot drift
 it.
 
 **Stack headroom, since a too-small stack overruns rather than failing
-cleanly:** the deepest recursion in the code is `uss_recursive_delete()`, at
+cleanly:** the deepest recursion in the code is `uss_delete_tree()` (`src/ussrdel.c`), at
 `UFS_PATH_MAX` (256) bytes of path buffer per level. `UFS_PATH_MAX` also caps
 how deep a tree can be built (~119 levels of `/d`), and a tree at that
 ceiling walks without trouble — the recursion stops on path length with a

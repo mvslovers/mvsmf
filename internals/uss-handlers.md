@@ -210,31 +210,25 @@ ufs_fclose(&fp);
 free(body);
 ```
 
-### Recursive Delete Pattern
+### Recursive Delete
 
-```c
-static int recursive_delete(UFS *ufs, const char *path) {
-    UFSDDESC *dd = ufs_diropen(ufs, path, NULL);
-    if (!dd) return -1;
+`DELETE` with `X-IBM-Option: recursive` runs `uss_delete_tree()`
+(`src/ussrdel.c`, header `include/ussrdel.h`, host test `TSTUSSDL`). The walk is
+its own TU, with the libufs calls injected through `USS_DEL_OPS`, so the host
+test drives the real one; `ussapi.c` supplies the services (`uss_del_*`).
 
-    UFSDLIST *entry;
-    while ((entry = ufs_dirread(dd)) != NULL) {
-        if (strcmp(entry->name, ".") == 0 ||
-            strcmp(entry->name, "..") == 0) continue;
-
-        char fullpath[UFS_PATH_MAX];
-        snprintf(fullpath, sizeof(fullpath), "%s/%s", path, entry->name);
-
-        if (entry->attr[0] == 'd') {
-            recursive_delete(ufs, fullpath);
-        } else {
-            ufs_remove(ufs, fullpath);
-        }
-    }
-    ufs_dirclose(&dd);
-    return ufs_rmdir(ufs, path);
-}
-```
+- Every child path is built into a `UFS_PATH_MAX` (256) buffer and measured
+  first. A path of 256 characters or more stops the walk with
+  `UFSD_RC_NAMETOOLONG` (400, "Path name too long", the same answer as an
+  over-long request path) before anything is done to that entry; it is never
+  cut to fit (#549, which could remove another entry of the directory).
+- The walk stops at the first failure and returns that UFSD return code, which
+  the handler maps. What was removed before it stays removed: the delete is
+  not atomic.
+- Stack: one 256-byte buffer and one open directory per level, at most 127
+  levels in a 255-character path.
+- `ufs_dirread()` ends a listing on a failed read as it does at the end; the
+  `ufs_rmdir()` that follows then fails with NOTEMPTY and that is reported.
 
 ### File Size Limit
 

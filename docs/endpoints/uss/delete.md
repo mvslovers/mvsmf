@@ -26,7 +26,10 @@ DELETE /zosmf/restfiles/fs/{filepath}
 2. If the target is a directory (UFSD_RC_ISDIR):
    - Without `X-IBM-Option: recursive`: calls `ufs_rmdir()` (fails if not empty)
    - With `X-IBM-Option: recursive`: walks the directory tree depth-first,
-     removing all files and subdirectories before removing the directory itself
+     removing all files and subdirectories before removing the directory itself.
+     A path inside the tree of 256 characters or more stops the delete with
+     400 "Path name too long"; nothing is done to that entry, and what was
+     removed before it stays removed
 
 ## Response
 

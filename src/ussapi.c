@@ -14,6 +14,7 @@
 #include "mvsmfmsg.h"
 #include "ussread.h"
 #include "ussstat.h"
+#include "ussrdel.h"
 #include "httpcgi.h"
 
 /* The reference refuses X-IBM-Data-Type: record on /restfiles/fs (measured,
@@ -1360,49 +1361,89 @@ quit:
 }
 
 //
-// Recursively delete a directory and all its contents.
-// Walks the directory tree depth-first: removes files via ufs_remove(),
-// recurses into subdirectories, then removes the now-empty directory.
+// Recursively delete a directory and all its contents (the walk is
+// uss_delete_tree() in src/ussrdel.c, host-tested as TSTUSSDL).
+//
+// The services it runs on are below. Each one turns a libufs failure into the
+// UFSD return code the walk hands back -- ufs_last_rc() names it, and a failure
+// that left none behind is an I/O error rather than a success.
+//
+// Depth: the walk keeps one 256-byte path buffer and one open directory per
+// level, and a path of at most 255 characters holds at most 127 levels, so a
+// worst-case tree costs about 127 * (256 + frame) bytes of stack, 40 KB.
+// A child path of 256 characters or more ends the walk with
+// UFSD_RC_NAMETOOLONG ("Path name too long", 400), the answer an over-long
+// request path gets from uss_build_path()'s callers (#549).
 //
 
-__asm__("\n&FUNC    SETC 'uss_rec_del'");
+typedef char uss_del_path_max_matches[
+	(USS_DEL_PATH_MAX == UFS_PATH_MAX) ? 1 : -1];
+typedef char uss_del_nametoolong_matches[
+	(USS_DEL_NAMETOOLONG == UFSD_RC_NAMETOOLONG) ? 1 : -1];
+typedef char uss_del_io_matches[(USS_DEL_IO == UFSD_RC_IO) ? 1 : -1];
+
+__asm__("\n&FUNC    SETC 'uss_del_rc'");
 static int
-uss_recursive_delete(UFS *ufs, const char *path)
+uss_del_rc(UFS *ufs)
 {
-	UFSDDESC *dd = NULL;
-	UFSDLIST *entry = NULL;
-	char fullpath[UFS_PATH_MAX];
-	int rc;
+	int urc = ufs_last_rc(ufs);
 
-	dd = ufs_diropen(ufs, path, NULL);
-	if (!dd) return -1;
+	return (urc == UFSD_RC_OK) ? UFSD_RC_IO : urc;
+}
 
-	while ((entry = ufs_dirread(dd)) != NULL) {
-		if (strcmp(entry->name, ".") == 0 ||
-			strcmp(entry->name, "..") == 0) {
-			continue;
-		}
+__asm__("\n&FUNC    SETC 'uss_del_open'");
+static void *
+uss_del_open(void *ctx, const char *path, int *rc)
+{
+	UFSDDESC *dd = ufs_diropen((UFS *) ctx, path, NULL);
 
-		snprintf(fullpath, sizeof(fullpath), "%s/%s", path, entry->name);
-
-		if (entry->attr[0] == 'd') {
-			rc = uss_recursive_delete(ufs, fullpath);
-			if (rc != 0) {
-				ufs_dirclose(&dd);
-				return rc;
-			}
-		} else {
-			rc = ufs_remove(ufs, fullpath);
-			if (rc != 0) {
-				ufs_dirclose(&dd);
-				return rc;
-			}
-		}
+	if (!dd) {
+		*rc = uss_del_rc((UFS *) ctx);
 	}
+	return dd;
+}
+
+// ufs_dirread() answers NULL at the end of the directory and on a failed
+// read alike, and keeps no error state to tell them apart. A listing that
+// stopped short leaves the directory non-empty, so the ufs_rmdir() that
+// follows fails with NOTEMPTY and the walk reports that.
+__asm__("\n&FUNC    SETC 'uss_del_next'");
+static const char *
+uss_del_next(void *dir, int *is_dir)
+{
+	UFSDLIST *entry = ufs_dirread((UFSDDESC *) dir);
+
+	if (!entry) return NULL;
+	*is_dir = (entry->attr[0] == 'd');
+	return entry->name;
+}
+
+__asm__("\n&FUNC    SETC 'uss_del_close'");
+static void
+uss_del_close(void *dir)
+{
+	UFSDDESC *dd = (UFSDDESC *) dir;
 
 	ufs_dirclose(&dd);
-	return ufs_rmdir(ufs, path);
 }
+
+__asm__("\n&FUNC    SETC 'uss_del_remove'");
+static int
+uss_del_remove(void *ctx, const char *path)
+{
+	return ufs_remove((UFS *) ctx, path) == 0 ? 0 : uss_del_rc((UFS *) ctx);
+}
+
+__asm__("\n&FUNC    SETC 'uss_del_rmdir'");
+static int
+uss_del_rmdir(void *ctx, const char *path)
+{
+	return ufs_rmdir((UFS *) ctx, path) == 0 ? 0 : uss_del_rc((UFS *) ctx);
+}
+
+static const USS_DEL_OPS uss_del_ops = {
+	uss_del_open, uss_del_next, uss_del_close, uss_del_remove, uss_del_rmdir
+};
 
 //
 // ussDeleteHandler — DELETE /zosmf/restfiles/fs/{*filepath}
@@ -1468,16 +1509,15 @@ int ussDeleteHandler(Session *session)
 
 	// Path is a directory — use rmdir or recursive delete
 	if (is_recursive) {
-		rc = uss_recursive_delete(ufs, abspath);
+		urc = uss_delete_tree(ufs, &uss_del_ops, abspath);
 	} else {
-		rc = ufs_rmdir(ufs, abspath);
+		urc = ufs_rmdir(ufs, abspath) == 0 ? UFSD_RC_OK : uss_del_rc(ufs);
 	}
 
-	if (rc == 0) {
+	if (urc == UFSD_RC_OK) {
 		return sendDefaultHeaders(session, 204, HTTP_CONTENT_TYPE_NONE, 0);
 	}
 
-	urc = ufs_last_rc(ufs);
 	return sendErrorResponse(session,
 		ufsd_rc_to_http(urc), ufsd_rc_to_category(urc), 8, 1,
 		ufsd_rc_message(urc), NULL, 0);

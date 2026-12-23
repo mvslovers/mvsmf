@@ -74,6 +74,9 @@ new file with the mode #cmd("rw-r--r--") and every new directory with
 listing in @ug-uss-list shows #cmd("drwxr-xr-x") for that directory.]
 
 Making a file or directory that exists answers 400 (@ug-uss-errors).
+From mvsMF 1.5.0 a file at a path of 252 to 255 characters is not made: the
+answer is 400 with the message #cmd("Path name too long"). Releases before it
+answered 200 and made no file. A directory takes up to 255 characters.
 
 == Writing a File <ug-uss-write>
 

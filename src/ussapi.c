@@ -15,6 +15,7 @@
 #include "ussread.h"
 #include "ussstat.h"
 #include "ussrdel.h"
+#include "ussmkfil.h"
 #include "httpcgi.h"
 
 /* The reference refuses X-IBM-Data-Type: record on /restfiles/fs (measured,
@@ -1188,13 +1189,64 @@ uss_extract_json_string(const char *json, const char *key,
 }
 
 //
+// The libufs calls uss_create_file() (src/ussmkfil.c) makes. The decision
+// what their answers mean is there, so the host test drives it (issue #599).
+//
+
+__asm__("\n&FUNC    SETC 'uss_mk_open'");
+static void *
+uss_mk_open(void *ctx, const char *path, const char *mode)
+{
+	return ufs_fopen((UFS *)ctx, path, mode);
+}
+
+__asm__("\n&FUNC    SETC 'uss_mk_fper'");
+static int
+uss_mk_fp_error(void *ctx, void *fp)
+{
+	(void)ctx;
+	return ((UFSFILE *)fp)->error;
+}
+
+__asm__("\n&FUNC    SETC 'uss_mk_clos'");
+static void
+uss_mk_close(void *ctx, void *fp)
+{
+	UFSFILE *f = (UFSFILE *)fp;
+
+	(void)ctx;
+	ufs_fclose(&f);
+}
+
+__asm__("\n&FUNC    SETC 'uss_mk_lrc'");
+static int
+uss_mk_last_rc(void *ctx)
+{
+	return ufs_last_rc((UFS *)ctx);
+}
+
+__asm__("\n&FUNC    SETC 'uss_mk_stat'");
+static int
+uss_mk_stat(void *ctx, const char *path)
+{
+	UFSDLIST st;
+
+	return ufs_stat((UFS *)ctx, path, &st);
+}
+
+// RENT: read-only, so it may be static. A writable static would S0C4.
+static const USS_MKFIL_OPS uss_mkfil_ops = {
+	uss_mk_open, uss_mk_fp_error, uss_mk_close, uss_mk_last_rc, uss_mk_stat
+};
+
+//
 // ussCreateHandler — POST /zosmf/restfiles/fs/{*filepath}
 //
 // Creates a file or directory from JSON body:
 //   {"type":"file|directory|dir","mode":"rwxr-xr-x"}
 //
 // - type "directory" or "dir" → ufs_mkdir()
-// - type "file" → ufs_fopen("w") + ufs_fclose()
+// - type "file" → uss_create_file(): ufs_fopen("w") + ufs_fclose()
 // - mode is optional (default: 0755)
 // - Permission set via ufs_set_create_perm() before create, restored after
 //
@@ -1215,7 +1267,6 @@ int ussCreateHandler(Session *session)
 	unsigned int old_perm;
 	unsigned int parsed;
 	UFS *ufs = NULL;
-	UFSFILE *fp = NULL;
 	UFSDDESC *dd = NULL;
 
 	// Get filepath from path variable and build absolute path
@@ -1292,39 +1343,29 @@ int ussCreateHandler(Session *session)
 	old_perm = ufs_set_create_perm(ufs, perm);
 
 	if (strcmp(type_str, "file") == 0) {
-		// Check if file already exists (ufs_fopen "w" would truncate)
-		fp = ufs_fopen(ufs, abspath, "r");
-		if (fp) {
-			ufs_fclose(&fp);
-			fp = NULL;
+		// Create the file. What the answers of libufs mean is decided in
+		// uss_create_file(): a path that does not fit one request must
+		// never come back as success (issue #599).
+		switch (uss_create_file(ufs, &uss_mkfil_ops, abspath, &urc)) {
+		case USS_MKFIL_CREATED:
+			break;
+		case USS_MKFIL_EXISTS:
 			ufs_set_create_perm(ufs, old_perm);
 			rc = sendErrorResponse(session, 400, 4, 8, 1,
 				"File or directory already exists", NULL, 0);
 			goto quit;
-		}
-
-		// Create file: open for write then immediately close
-		fp = ufs_fopen(ufs, abspath, "w");
-		if (!fp) {
-			urc = ufs_last_rc(ufs);
+		case USS_MKFIL_TOOLONG:
+			ufs_set_create_perm(ufs, old_perm);
+			rc = sendErrorResponse(session, 400, 2, 8, 1,
+				"Path name too long", NULL, 0);
+			goto quit;
+		default:
 			ufs_set_create_perm(ufs, old_perm);
 			rc = sendErrorResponse(session,
 				ufsd_rc_to_http(urc), ufsd_rc_to_category(urc), 8, 1,
 				ufsd_rc_message(urc), NULL, 0);
 			goto quit;
 		}
-		if (fp->error != UFSD_RC_OK) {
-			urc = fp->error;
-			ufs_fclose(&fp);
-			fp = NULL;
-			ufs_set_create_perm(ufs, old_perm);
-			rc = sendErrorResponse(session,
-				ufsd_rc_to_http(urc), ufsd_rc_to_category(urc), 8, 1,
-				ufsd_rc_message(urc), NULL, 0);
-			goto quit;
-		}
-		ufs_fclose(&fp);
-		fp = NULL;
 	} else {
 		// Check if directory already exists via diropen
 		dd = ufs_diropen(ufs, abspath, NULL);

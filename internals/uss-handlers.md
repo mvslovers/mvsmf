@@ -230,6 +230,33 @@ test drives the real one; `ussapi.c` supplies the services (`uss_del_*`).
 - `ufs_dirread()` ends a listing on a failed read as it does at the end; the
   `ufs_rmdir()` that follows then fails with NOTEMPTY and that is reported.
 
+### File Create
+
+`POST` with `{"type":"file"}` runs `uss_create_file()` (`src/ussmkfil.c`, header
+`include/ussmkfil.h`, host test `TSTUSSMK`). The libufs calls are injected
+through `USS_MKFIL_OPS` (`uss_mk_*` in `ussapi.c`), so the host test drives the
+real decision against a scripted libufs 1.x and 2.0 (#599).
+
+- `ufs_fopen()` returns NULL **without storing a code** when its request does
+  not fit one 256-byte block: the open request carries a 4-byte mode ahead of
+  the path, so libufs 1.x never sends a path of 252 characters or more; 2.0
+  sends a longer path in a short form and fails from 256. `ufs_last_rc()` then
+  holds what an earlier call left, usually 0, and `ufsd_rc_to_http(0)` is
+  `200` "Success". That was the `200 {"rc":8,"category":10,"message":"Success"}`
+  with no file. `ufs_mkdir()` has no mode and takes 255.
+- The existence check is a `ufs_stat()` of the whole path (255 characters, in
+  both libufs generations), not an open of "r": a file or a directory of that
+  name is `400` "File or directory already exists".
+- The parent directory is stat'ed before the open. It is needed anyway, and a
+  `ufs_stat()` that succeeds leaves the library at 0, so a NULL from the open
+  with 0 means "never sent": a path over 251 characters is answered `400`
+  "Path name too long" (`category` 2), anything shorter `500` (I/O). A stale
+  code from an earlier call can no longer pass for the open's answer.
+- `uss_create_file()` never reports a failure with the code 0; a failed create
+  has a status of 4xx or 5xx.
+- `ussPutHandler` still reads `ufs_last_rc()` through `uss_open_rc()` for the
+  same NULL, which maps a 0 to `404` rather than success (#269).
+
 ### File Size Limit
 
 - Max file size: 16 direct + one single-indirect block, `(16 + blksize/4) × blksize`

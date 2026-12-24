@@ -13,7 +13,7 @@ data set services have their own chapter, @ref-ds.
 
 The text describes mvsMF 1.4.1. The file services need UFSD (mvsMF is built
 against the client library of UFSD 1.5.1, and the server to run is UFSD 1.5.2)
-and HTTPD 4.2.0 or later.
+and HTTPD 4.2.0 or later. mvsMF 1.5.0 needs UFSD 1.5.x, not UFSD 2.0.
 
 == Endpoints <ref-uss-summary>
 

@@ -101,7 +101,8 @@ names these products as dependencies:
     [crypto370], [1.0.0 or later], [A library of cryptographic functions. mvsMF
       uses its base64 coding for the token of the login.],
     [UFSD (ufsd)], [built against 1.5.1 (client library)], [The file systems
-      behind the UNIX file services. Run the UFSD 1.5.2 server with it
+      behind the UNIX file services. mvsMF 1.5.0 needs UFSD 1.5.x, not
+      UFSD 2.0. Run the UFSD 1.5.2 server with it
       (@ug-install-prereq).],
   )
 ]

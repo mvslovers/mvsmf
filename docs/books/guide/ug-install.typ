@@ -31,7 +31,7 @@ The installation needs these parts on the system:
     [UFSD 1.5.2], [Only the UFS file service needs it (@ug-uss). The data set,
       job and console services do not depend on it. mvsMF is built against the
       client library of UFSD 1.5.1. The server to run is UFSD 1.5.2 (see the
-      note below).],
+      note below). mvsMF 1.5.0 needs UFSD 1.5.x, not UFSD 2.0.],
     [RAKF], [Every request runs under the identity of the caller, which HTTPD
       resolves from the user ID and the password or the token. The job access
       described in @ug-install-upgrade needs RAKF 2.0.0 or later. So do the
@@ -42,6 +42,10 @@ The installation needs these parts on the system:
       (@ug-install-jes).],
   )
 ]
+
+#note[*mvsMF 1.5.0 needs UFSD 1.5.x, not UFSD 2.0.* It is built against UFSD
+1.5.1 or later, and the build refuses UFSD 2.0 and later. Install a UFSD of the
+1.5 line if you want the UNIX file services with mvsMF 1.5.0.]
 
 #note[The floors of HTTPD and UFSD are prose. SMP4 cannot express a floor: a
 prerequisite (#cmd("REQ")) in a SYSMOD means one exact level. The SYSMOD

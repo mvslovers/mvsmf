@@ -21,6 +21,8 @@ default, and the HTTPD parameter #cmd("UFS=0") turns it off. When mvsMF cannot g
 chapter answers 503 with the message #cmd("UFSD subsystem not available").
 The data sets of @ug-data do not depend on UFSD.
 
+mvsMF 1.5.0 needs UFSD 1.5.x, not UFSD 2.0 (@ug-install-prereq).
+
 == The URLs and the Demo Directory <ug-uss-urls>
 
 #idx("path", "UFS")#idx("demo directory")

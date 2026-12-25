@@ -319,7 +319,7 @@ the number that the cursor holds on are returned.
   #table(columns: (1.6in, 1fr),
     [Limit], [Value],
     [Command length accepted], [126 characters. A longer command gets reason code
-      17. The issue handler sends only the first 100 characters to MVS; the echo
+      17\. The issue handler sends only the first 100 characters to MVS; the echo
       that mvsMF looks for is the whole command.],
     [Answer text], [Less than 32768 bytes (32767 at most), including the one
       #cmd("\\r") per line.],

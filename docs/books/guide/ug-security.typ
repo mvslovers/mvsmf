@@ -309,8 +309,7 @@ know. RAKF 2.0.0 and later do. RAKF 1.2.x, the version in the TK5 image, does
 not always. It loads its user table from #cmd("SYS1.SECURE.CNTL(USERS)") at the
 IPL. When the table is missing or invalid, it answers every logon with return
 code 0. A line of #cmd("USERS") with a blank password is enough to make the
-table invalid: the load stops with #cmd("RAKFUIDS2  INPUT DATA INVALID OR OUT
-OF SEQ.") and #cmd("RAKFUIDSX  ** PROGRAM TERMINATED **"). This was measured on
+table invalid: the load stops with #cmd("RAKFUIDS2  INPUT DATA INVALID OR OUT OF SEQ.") and #cmd("RAKFUIDSX  ** PROGRAM TERMINATED **"). This was measured on
 TK5. TK4- was not measured.
 
 HTTPD 4.5.1 and later test for this state. At every start HTTPD makes one logon
@@ -1083,8 +1082,7 @@ The output of the step #cmd("TSO"):
 
 #screen(raw(read("../ex/ug-security/r-ops-out.txt"), block: true))
 
-The job log is the one of @ug-security-jp-audit: #cmd("RAKFPROF7  RAKF PROFILES
-UPDATED"). The lines in #cmd("PROFILES"):
+The job log is the one of @ug-security-jp-audit: #cmd("RAKFPROF7  RAKF PROFILES UPDATED"). The lines in #cmd("PROFILES"):
 
 #screen(raw(read("../ex/ug-security/r-ops-prof.txt"), block: true))
 

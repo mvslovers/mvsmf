@@ -22,6 +22,7 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 ## Error Responses
 - HTTP 400 (Bad Request)
     - Missing dataset name
+    - Dataset name holds a character outside the MVS name alphabet (see [Authorization](authorization.md))
 - HTTP 404 (Not Found)
     - Dataset not found in catalog
 - HTTP 500 (Internal Server Error)

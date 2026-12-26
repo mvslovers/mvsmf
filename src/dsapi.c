@@ -29,6 +29,7 @@
 #include "reclines.h"
 #include "reclimit.h"
 #include "ispfstat.h"
+#include "dsnchk.h"
 
 // Record format flags
 #define FIXED     0x0001
@@ -64,7 +65,6 @@ static int dataset_etag(Session *session, const char *dataset,
                         long max_records, char *out, size_t outlen);
 static int check_if_match(Session *session, const char *dataset,
                           long max_records);
-static int require_access(Session *session, const char *dsname, int attr);
 static int volume_gate(Session *session, const char *dsname);
 static int normalize_dsn(const char *value, char *out, size_t outlen);
 static size_t dsn44_len(const char *dsname);
@@ -121,6 +121,68 @@ normalize_dsn(const char *value, char *out, size_t outlen)
 	out[n] = '\0';
 
 	return 1;
+}
+
+/* Fold a data set name from the request (see normalize_dsn()) and check its
+   alphabet (dsnchk.h). Both run before require_access(), the catalog and
+   fopen(): http_check_auth() reads SAF rc 4 ("no profile covers the resource")
+   as permitted, so the name that is authorized has to be the name that is
+   used (#334). Returns 0 with the name in out; otherwise the 400 has been sent
+   and *rc is what the handler returns. */
+__asm__("\n&FUNC    SETC 'take_dsname'");
+static int
+take_dsname(Session *session, const char *value, char *out, size_t outlen,
+	int *rc)
+{
+	const char	*reason;
+
+	if (!normalize_dsn(value, out, outlen)) {
+		reason = "Dataset name is too long";
+	} else if (!dsname_chars_ok(out)) {
+		reason = "Dataset name contains an invalid character";
+	} else {
+		return 0;
+	}
+
+	*rc = handle_error(session, ERR_INVALID_PARAM, reason);
+	return -1;
+}
+
+/* take_dsname() for both names of a member URL. dsn_buf holds
+   MAX_DATASET_NAME + 1 bytes, mbr_buf MAX_MEMBER_NAME + 1. */
+__asm__("\n&FUNC    SETC 'take_member_url'");
+static int
+take_member_url(Session *session, char *dsn_buf, char *mbr_buf, int *rc)
+{
+	const char	*dsname;
+	const char	*member;
+	const char	*reason;
+
+	dsname = (const char *) http_get_env(session->httpc,
+		(const UCHAR *) "HTTP_dataset-name");
+	member = (const char *) http_get_env(session->httpc,
+		(const UCHAR *) "HTTP_member-name");
+
+	if (!dsname || !member) {
+		*rc = handle_error(session, ERR_INVALID_PARAM,
+			"Dataset and member names are required");
+		return -1;
+	}
+
+	if (take_dsname(session, dsname, dsn_buf, MAX_DATASET_NAME + 1, rc) != 0) {
+		return -1;
+	}
+
+	if (!normalize_dsn(member, mbr_buf, MAX_MEMBER_NAME + 1)) {
+		reason = "Member name is too long";
+	} else if (!member_chars_ok(mbr_buf)) {
+		reason = "Member name contains an invalid character";
+	} else {
+		return 0;
+	}
+
+	*rc = handle_error(session, ERR_INVALID_PARAM, reason);
+	return -1;
 }
 
 /* Length of dsname to copy into a 44-byte, blank-padded dsn44 for __locate()
@@ -339,68 +401,6 @@ model_alloc(const char *dsname, unsigned *pri_trks, unsigned *sec_trks)
 	*sec_trks = sec;
 
 	return 0;
-}
-
-/* Authorization gate for a data set operation (issue #228).
- *
- * Every operation in this file used to authorize by accident: it ends in an
- * fopen()/remove()/rename(), and OPEN performs a RACF check under whatever ACEE
- * sits in ASXBSENV. That gate is real -- measured, RAKF refuses with RAKF0005
- * and an S913 -- but the field is address-space-wide, so the identity it runs
- * under is shared between httpd's workers and outlives an abend
- * (mvslovers/httpd#176). http_check_auth() passes the caller's own ACEE in the
- * parameter list to racf_auth(), which serializes set/RACHECK/restore under
- * lock(asxb), so the decision here is race-free whatever another worker is
- * doing to ASXBSENV.
- *
- * It closes ONE direction, and knowing which matters when reading this. If
- * ASXBSENV holds a MORE privileged identity, OPEN permits what the caller may
- * not have -- nothing catches that today, and this does. If it holds a LESS
- * privileged one, OPEN refuses an entitled caller and the request abends; this
- * said yes, so that case is unchanged. And because a denial leaves the client's
- * ACEE behind (httpd#176), every denial today seeds the first case -- which is
- * why refusing before the abend is worth more than the wire-level tidiness.
- *
- * The resource is the DATASET profile name. For a member operation that is the
- * PDS, never dsname(member): RACF profiles cover data sets, and there is no
- * member granularity to ask for.
- *
- * Returns 0 when permitted. On refusal the response has already been sent and
- * the caller must return without touching the data set.
- */
-__asm__("\n&FUNC    SETC 'require_access'");
-static int require_access(Session *session, const char *dsname, int attr)
-{
-    int rc = http_check_auth(session->httpc, "DATASET", dsname, attr);
-
-    /* The contract is 0 = permitted, 8 and up = refused, -1 = unauthenticated,
-     * with SAF rc 4 ("no profile covers the resource") normalized to 0 by
-     * httpd. Both non-zero cases are spelled out on purpose: `rc != 0` would
-     * report an unauthenticated request as a permission problem, and the
-     * natural widened idiom `rc <= 4` would read -1 as ALLOWED. */
-    if (rc == 0) {
-        return 0;
-    }
-
-    if (rc < 0) {
-        /* Unreachable by construction -- identity_middleware answers 401 for a
-         * request with no resolved ACEE before any handler runs. Handled anyway
-         * so a future change to that gate cannot turn "no identity" into
-         * "identity refused". */
-        sendErrorResponse(session, HTTP_STATUS_UNAUTHORIZED,
-            CATEGORY_AUTHORIZATION, RC_ERROR, REASON_NOT_AUTHORIZED,
-            ERR_MSG_NOT_AUTHORIZED, NULL, 0);
-    } else {
-        send_not_authorized(session, NULL);
-    }
-
-    /* -1, NOT the send's return code. Both senders answer 0 when the response
-     * went out fine, so returning theirs would tell the caller "permitted" for
-     * every refusal that was successfully delivered -- the handler sends the
-     * refusal and then does the thing anyway. The client sees a correct 500,
-     * the data set is opened regardless, and the only trace is the S913 on the
-     * console. Measured exactly that way before this line existed. */
-    return -1;
 }
 
 // Helper function for HTTP headers
@@ -1865,13 +1865,8 @@ int datasetGetHandler(Session *session)
         return handle_error(session, ERR_INVALID_PARAM, "Dataset name is required");
     }
 
-    /* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-       ("no profile covers the resource") as permitted, so authorizing the name
-       as typed and then operating on the folded one would let a lower-case name
-       pass by no-match. */
-    if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Dataset name is too long");
+    if (take_dsname(session, dsname, dsn_buf, sizeof(dsn_buf), &rc) != 0) {
+        return rc;
     }
     dsname = dsn_buf;
 
@@ -1987,13 +1982,8 @@ int datasetPutHandler(Session *session)
         return handle_error(session, ERR_INVALID_PARAM, "Dataset name is required");
     }
 
-    /* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-       ("no profile covers the resource") as permitted, so authorizing the name
-       as typed and then operating on the folded one would let a lower-case name
-       pass by no-match. */
-    if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Dataset name is too long");
+    if (take_dsname(session, dsname, dsn_buf, sizeof(dsn_buf), &rc) != 0) {
+        return rc;
     }
     dsname = dsn_buf;
 
@@ -2676,19 +2666,12 @@ int memberListHandler(Session *session)
 		goto quit;
 	}
 
-	/* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-	   ("no profile covers the resource") as permitted, so authorizing the name
-	   as typed and then operating on the folded one would let a lower-case name
-	   pass by no-match.
-
-	   goto quit, not return: this handler owns an fp by the time it reaches the
+	/* goto quit, not return: this handler owns an fp by the time it reaches the
 	   end, and every other early exit here goes through the label. fp is still
 	   NULL at this point, so the two are equivalent today -- which is exactly
 	   why the wrong one would survive review and then break when something is
 	   allocated above it. */
-	if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-		rc = handle_error(session, ERR_INVALID_PARAM,
-				"Dataset name is too long");
+	if (take_dsname(session, dsname, dsn_buf, sizeof(dsn_buf), &rc) != 0) {
 		goto quit;
 	}
 	dsname = dsn_buf;
@@ -2841,27 +2824,10 @@ int memberGetHandler(Session *session)
     // Validate parameters
     char dsn_buf[MAX_DATASET_NAME + 1];
     char mbr_buf[MAX_MEMBER_NAME + 1];
-    dsname = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_dataset-name");
-    member = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_member-name");
-
-    if (!dsname || !member) {
-        return handle_error(session, ERR_INVALID_PARAM, "Dataset and member names are required");
-    }
-
-    /* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-       ("no profile covers the resource") as permitted, so authorizing the name
-       as typed and then operating on the folded one would let a lower-case name
-       pass by no-match. */
-    if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Dataset name is too long");
+    if (take_member_url(session, dsn_buf, mbr_buf, &rc) != 0) {
+        return rc;
     }
     dsname = dsn_buf;
-
-    if (!normalize_dsn(member, mbr_buf, sizeof(mbr_buf))) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Member name is too long");
-    }
     member = mbr_buf;
 
     // Create dataset path
@@ -2960,28 +2926,10 @@ int memberPutHandler(Session *session)
     // Validate parameters
     char dsn_buf[MAX_DATASET_NAME + 1];
     char mbr_buf[MAX_MEMBER_NAME + 1];
-    dsname = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_dataset-name");
-    member = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_member-name");
-
-    if (!dsname || !member) {
-
-        return handle_error(session, ERR_INVALID_PARAM, "Dataset and member names are required");
-    }
-
-    /* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-       ("no profile covers the resource") as permitted, so authorizing the name
-       as typed and then operating on the folded one would let a lower-case name
-       pass by no-match. */
-    if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Dataset name is too long");
+    if (take_member_url(session, dsn_buf, mbr_buf, &rc) != 0) {
+        return rc;
     }
     dsname = dsn_buf;
-
-    if (!normalize_dsn(member, mbr_buf, sizeof(mbr_buf))) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Member name is too long");
-    }
     member = mbr_buf;
 
     // z/OSMF control request (rename): Content-Type: application/json.
@@ -3511,8 +3459,9 @@ process_rename(Session *session, const char *target_dsn,
 
 		/* The control body carries names too, and they reach __renmem() and
 		   require_access() exactly like the ones in the URL -- so they get the
-		   same fold (#334), and the same length refusal. */
-		if (!normalize_dsn(json_val, from_member, sizeof(from_member))) {
+		   same fold (#334), and the same refusals. */
+		if (!normalize_dsn(json_val, from_member, sizeof(from_member)) ||
+				!member_chars_ok(from_member)) {
 			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
 				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_RENAME_REQUEST,
 				ERR_MSG_INVALID_RENAME_REQUEST, NULL, 0);
@@ -3562,7 +3511,8 @@ process_rename(Session *session, const char *target_dsn,
 
 		/* Same fold as the member branch above, and for the same reason: this
 		   name is authorized and then renamed (#334). */
-		if (!normalize_dsn(json_val, from_dsn, sizeof(from_dsn))) {
+		if (!normalize_dsn(json_val, from_dsn, sizeof(from_dsn)) ||
+				!dsname_chars_ok(from_dsn)) {
 			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
 				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_RENAME_REQUEST,
 				ERR_MSG_INVALID_RENAME_REQUEST, NULL, 0);
@@ -3606,14 +3556,72 @@ process_rename(Session *session, const char *target_dsn,
 	}
 }
 
+static int create_from_body(Session *session, const char *dsname,
+                            const char *body);
+
 __asm__("\n&FUNC    SETC 'DAPI0004'");
 int datasetCreateHandler(Session *session)
 {
 	int rc = 0;
 	char *dsname = NULL;
 	char *body = NULL;
-	char local_body[4096];
-	size_t body_size = 0;
+	char *content = NULL;
+	size_t content_size = 0;
+
+	char		dsn_buf[MAX_DATASET_NAME + 1];
+	dsname = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_dataset-name");
+	if (!dsname) {
+		return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
+			CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_ALLOC_PARAMS,
+			ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
+	}
+
+	if (take_dsname(session, dsname, dsn_buf, sizeof(dsn_buf), &rc) != 0) {
+		return rc;
+	}
+	dsname = dsn_buf;
+
+	/*
+	 * Try POST_STRING first — HTTPD sets this when the request
+	 * includes a Content-Type header (already in EBCDIC).
+	 *
+	 * If POST_STRING is empty (e.g. Zowe CLI sends no Content-Type),
+	 * read the body directly from the socket.
+	 */
+	body = (char *) http_get_env(session->httpc,
+		(const UCHAR *) "POST_STRING");
+	if (body && *body) {
+		return create_from_body(session, dsname, body);
+	}
+
+	rc = read_request_content(session, &content, &content_size);
+	if (rc != REQBODY_OK && rc != REQBODY_BAD) {
+		return send_body_error(session, rc);
+	}
+	if (rc != REQBODY_OK || content_size == 0) {
+		free(content);
+		return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
+			CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_ALLOC_PARAMS,
+			ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
+	}
+
+	/* Convert from ASCII to EBCDIC (CP037 for dataset API) */
+	http_xlate((unsigned char *)content, content_size,
+		httpx->xlate_cp037->atoe);
+
+	rc = create_from_body(session, dsname, content);
+	free(content);
+
+	return rc;
+}
+
+// Allocate the data set described by the create request's JSON body, which is
+// NUL-terminated EBCDIC and stays owned by the caller.
+__asm__("\n&FUNC    SETC 'ds_crtbody'");
+static int
+create_from_body(Session *session, const char *dsname, const char *body)
+{
+	int rc = 0;
 
 	char dsorg[8] = {0};
 	char alcunit[8] = {0};
@@ -3635,120 +3643,6 @@ int datasetCreateHandler(Session *session)
 	char ddname[9] = {0};
 	char opts[512];
 
-	char		dsn_buf[MAX_DATASET_NAME + 1];
-	dsname = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_dataset-name");
-	if (!dsname) {
-		return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
-			CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_ALLOC_PARAMS,
-			ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
-	}
-
-	/* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-	   ("no profile covers the resource") as permitted, so authorizing the name
-	   as typed and then operating on the folded one would let a lower-case name
-	   pass by no-match. */
-	if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-		return handle_error(session, ERR_INVALID_PARAM,
-			"Dataset name is too long");
-	}
-	dsname = dsn_buf;
-
-	/*
-	 * Try POST_STRING first — HTTPD sets this when the request
-	 * includes a Content-Type header (already in EBCDIC).
-	 *
-	 * If POST_STRING is empty (e.g. Zowe CLI sends no Content-Type),
-	 * read the body directly from the socket.
-	 */
-	body = (char *) http_get_env(session->httpc,
-		(const UCHAR *) "POST_STRING");
-
-	if (!body || !*body) {
-		const char *te = (const char *) http_get_env(session->httpc,
-			(const UCHAR *) "HTTP_TRANSFER-ENCODING");
-		const char *cl = (const char *) http_get_env(session->httpc,
-			(const UCHAR *) "HTTP_CONTENT-LENGTH");
-		int is_chunked = (te && strstr(te, "chunked") != NULL);
-
-		memset(local_body, 0, sizeof(local_body));
-		body_size = 0;
-
-		if (is_chunked) {
-			/* Read chunked transfer encoding */
-			while (1) {
-				char chunk_hdr[10] = {0};
-				size_t chunk_size;
-				int i = 0;
-				char c;
-				size_t n;
-
-				/* Read chunk size line (ASCII hex + CRLF) */
-				while (i < (int)sizeof(chunk_hdr) - 1) {
-					if (receive_raw_data(session->httpc, &c, 1) != 1) break;
-					if (c == 0x0D) {	/* ASCII CR */
-						receive_raw_data(session->httpc, &c, 1); /* LF */
-						break;
-					}
-					chunk_hdr[i++] = c;
-				}
-				chunk_hdr[i] = '\0';
-
-				/* Convert ASCII hex to EBCDIC for strtoul */
-				http_xlate((unsigned char *)chunk_hdr, strlen(chunk_hdr), httpx->xlate_cp037->atoe);
-				chunk_size = strtoul(chunk_hdr, NULL, 16);
-
-				if (chunk_size == 0) {
-					/* Read trailing CRLF */
-					char crlf[2];
-					receive_raw_data(session->httpc, crlf, 2);
-					break;
-				}
-
-				/* Read chunk data */
-				n = 0;
-				while (n < chunk_size) {
-					int r = receive_raw_data(session->httpc, local_body + body_size + n, 1);
-					if (r != 1) break;
-					n++;
-					if (body_size + n >= sizeof(local_body) - 1) break;
-				}
-				body_size += n;
-
-				/* Read chunk trailing CRLF */
-				{
-					char crlf[2];
-					receive_raw_data(session->httpc, crlf, 2);
-				}
-			}
-		} else if (cl) {
-			/* Read Content-Length bytes */
-			size_t content_length = strtoul(cl, NULL, 10);
-			if (content_length >= sizeof(local_body))
-				content_length = sizeof(local_body) - 1;
-
-			while (body_size < content_length) {
-				int r = receive_raw_data(session->httpc,
-					local_body + body_size, 1);
-				if (r != 1) break;
-				body_size++;
-			}
-		}
-
-		if (body_size == 0) {
-			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
-				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_ALLOC_PARAMS,
-				ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
-		}
-
-		local_body[body_size] = '\0';
-
-		/* Convert from ASCII to EBCDIC (CP037 for dataset API) */
-		http_xlate((unsigned char *)local_body, body_size, httpx->xlate_cp037->atoe);
-		body = local_body;
-	} else {
-		body_size = strlen(body);
-	}
-
 	/* like= -- allocate modelled on an existing data set (#338). This is what
 	   `zowe files cp ds` sends: {"like":"SRC","blksize":19040}, a body with
 	   none of the five fields below in it, which is why that command used to
@@ -3759,7 +3653,8 @@ int datasetCreateHandler(Session *session)
 	   does not fit and still returns 0, so extracting straight into a 45-byte
 	   buffer would turn an over-long name into a valid, different one. */
 	if (extract_json_string(body, "like", json_val, sizeof(json_val)) == 0) {
-		if (!normalize_dsn(json_val, like, sizeof(like))) {
+		if (!normalize_dsn(json_val, like, sizeof(like)) ||
+				!dsname_chars_ok(like)) {
 			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
 				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_ALLOC_PARAMS,
 				ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
@@ -3947,13 +3842,8 @@ int datasetDeleteHandler(Session *session)
 			ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
 	}
 
-	/* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-	   ("no profile covers the resource") as permitted, so authorizing the name
-	   as typed and then operating on the folded one would let a lower-case name
-	   pass by no-match. */
-	if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-		return handle_error(session, ERR_INVALID_PARAM,
-			"Dataset name is too long");
+	if (take_dsname(session, dsname, dsn_buf, sizeof(dsn_buf), &rc) != 0) {
+		return rc;
 	}
 	dsname = dsn_buf;
 
@@ -4007,28 +3897,10 @@ int memberDeleteHandler(Session *session)
 
 	char		dsn_buf[MAX_DATASET_NAME + 1];
 	char		mbr_buf[MAX_MEMBER_NAME + 1];
-	dsname = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_dataset-name");
-	member = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_member-name");
-
-	if (!dsname || !member) {
-		return handle_error(session, ERR_INVALID_PARAM,
-			"Dataset and member names are required");
-	}
-
-	/* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-	   ("no profile covers the resource") as permitted, so authorizing the name
-	   as typed and then operating on the folded one would let a lower-case name
-	   pass by no-match. */
-	if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-		return handle_error(session, ERR_INVALID_PARAM,
-			"Dataset name is too long");
+	if (take_member_url(session, dsn_buf, mbr_buf, &rc) != 0) {
+		return rc;
 	}
 	dsname = dsn_buf;
-
-	if (!normalize_dsn(member, mbr_buf, sizeof(mbr_buf))) {
-		return handle_error(session, ERR_INVALID_PARAM,
-			"Member name is too long");
-	}
 	member = mbr_buf;
 
 	snprintf(dataset, sizeof(dataset), "%s(%s)", dsname, member);

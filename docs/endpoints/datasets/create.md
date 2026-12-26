@@ -91,9 +91,14 @@ On successful completion, this request returns HTTP status code 201 (Created).
 - HTTP 400 (Bad Request)
     - Missing or invalid allocation parameters, or a `like` name longer than 44
       characters
+    - Dataset or `like` name holds a character outside the MVS name alphabet
+      (see [Authorization](authorization.md))
 - HTTP 404 (Not Found)
     - The data set named by `like` is not cataloged
+- HTTP 413 (Request Entity Too Large)
+    - The request body is too large for the server to hold
 - HTTP 500 (Internal Server Error)
+    - Storage for the request body could not be obtained
     - `{"category":8,"rc":900,"reason":7,"message":"Dynamic allocation Error"}`
       — every allocation failure, whatever the cause: the name already exists,
       no space, parameters that do not fit, or no authority for the name. The

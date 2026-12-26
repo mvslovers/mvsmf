@@ -103,6 +103,7 @@ diagnosis (404, or 500 on an I/O error), which is the more specific answer.
 
 ## Error Responses
 - HTTP 400 (Bad Request)
+    - Dataset or member name holds a character outside the MVS name alphabet (see [Authorization](authorization.md))
     - `X-IBM-Data-Type: record` on a member of a RECFM=V library (V, VB, VS or
       VBS), `category` 6, `rc` 8, `reason` 12:
       `{"rc":8,"category":6,"reason":12,"message":"Record mode (X-IBM-Data-Type: record) is not supported for RECFM=V data sets; use X-IBM-Data-Type: binary or text"}`.

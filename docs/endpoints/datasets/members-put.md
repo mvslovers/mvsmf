@@ -44,6 +44,7 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 
 ## Error Responses
 - HTTP 400 (Bad Request)
+    - Dataset or member name holds a character outside the MVS name alphabet (see [Authorization](authorization.md))
     - Missing Content-Length or Transfer-Encoding header
 - HTTP 404 (Not Found)
     - Dataset not cataloged (`reason` 4)
@@ -163,7 +164,10 @@ from the dataset's own DCB (LRECL, or BLKSIZE for RECFM=U). Records above
 
 Requires **UPDATE** on the library in class `DATASET` (issue #228). The check runs
 before any catalog, VTOC or data set access, so a refusal is indistinguishable
-from "does not exist".
+from "does not exist". For a member rename, the old member name taken from the
+request body is checked against the MVS member alphabet the same way the URL
+member is (see [Authorization](authorization.md)); a name outside it is a 400,
+before either is authorized.
 
 A refusal answers **HTTP 500** with `category 4`, `rc 8`, `reason 0` and the
 explanation in `details[]` — the shape a real z/OSMF sends; 403 is not a z/OSMF

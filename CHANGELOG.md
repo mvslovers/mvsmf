@@ -9,6 +9,27 @@ statically linked C runtime, so the libc370 version named in an entry below is
 the one *this* module was built against. Relinking the server does not change
 it, and `HTTPD005I` reports the server's, not mvsMF's.
 
+## [Unreleased]
+
+### Changed
+
+- Dataset and member names taken from a request are now checked against the
+  MVS name rules before they are used, on the data set and member endpoints
+  and on job submit from a data set (`PUT /zosmf/restjobs/jobs` with a `file`
+  value): at most 44 characters in qualifiers of 1 to 8 characters, each
+  starting with a letter or `$ # @`, followed by letters, digits, `$ # @` or
+  `-`. A member follows the same rule without `-` and also allows `{` after the
+  first character. Any other name is refused with 400. `dslevel` takes the
+  wildcards `*` and `?`; the member list's `pattern` takes `*` and `%`; `start`
+  is a name without wildcards.
+- A data set name with a qualifier of more than 8 characters is now answered
+  with 400. Before, such a request was answered with 404 or 500.
+- Submitting a job from a data set requires READ on that data set, as
+  `GET /zosmf/restfiles/ds/{dsn}` does.
+- Creating a data set (`POST /zosmf/restfiles/ds/{dsn}`) reads the request body
+  the same way the other endpoints do. A body too large for the server to hold
+  is answered with 413.
+
 ## [1.4.1] - 2026-11-07
 
 A release that stops data loss when writing to a data set with spanned records

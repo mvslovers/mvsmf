@@ -7,8 +7,9 @@ Read before changing who may do what: `require_access()`, `racf_set_acee()`, job
 ### Authorization — explicit for data sets and jobs, none on the listing
 
 **Data set operations authorize explicitly (#228, closed).** `require_access()`
-(`dsapi.c:87`) calls `http_check_auth()` with the caller's own ACEE at ten call
-sites, ahead of the first catalog or VTOC access, so a refusal cannot be told
+(`common.c`) calls `http_check_auth()` with the caller's own ACEE. It has ten
+call sites in `dsapi.c` and one in the job submit from a data set
+(`jobsapi.c`), each ahead of the first catalog or VTOC access, so a refusal cannot be told
 from "does not exist". Member operations authorize on the **library** — RACF has
 no member granularity — and a rename checks both names. A denial answers the
 reference's `500` / category 4 body (#315); it no longer reaches the S913 that

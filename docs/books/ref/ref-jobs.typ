@@ -538,6 +538,8 @@ Every other field is ignored. Only a field of the outer object counts: the word
 the field occurs twice, the last one counts. A body that is not exactly one
 complete JSON object carries no request: for example a body that is cut off,
 one with a comma before the closing brace, or one with text after the object.
+The syntax of a value that is not a string is not checked:
+#cmd("{\"request\":\"cancel\",\"x\":abc}") is taken as a cancel.
 
 mvsMF reads and checks the body before it looks for the job. A body that is
 refused is refused also when the job does not exist.
@@ -551,13 +553,14 @@ refused is refused also when the job does not exist.
     [waits to run, for example after #cmd("TYPRUN=HOLD") (status
       #cmd("ACTIVE"))], [It does not run. It moves to the output queue: the
       status is #cmd("OUTPUT") and #cmd("retcode") is #cmd("null").],
-    [runs (status #cmd("ACTIVE"))], [It ends with the system abend
+    [is a batch job that runs (status #cmd("ACTIVE"))], [It ends with the system abend
       #cmd("S222") and moves to the output queue. #cmd("retcode") is
       #cmd("ABEND S222").],
     [is on the output queue], [Nothing to stop: the answer is 400 with
-      reason~14. A second cancel of the same job gets this answer.],
-    [is a started task or a TSO user], [JES2 refuses: the answer is 400 with
-      reason~13.],
+      reason~14. A second cancel of the same job gets this answer, and so does
+      a started task or a TSO session that has ended.],
+    [is a started task that runs, or the job of a logged-on TSO user], [JES2
+      refuses: the answer is 400 with reason~13.],
   )
 ]
 
@@ -595,7 +598,8 @@ the queue again. The output stays on the spool until the job is purged
     [The caller may read the job and has no right to cancel it], [500], [4], [8],
       [0], [#cmd("LMOPEN error"), and #cmd("details") with the sentence
       #cmd("Authorization failed - You may not cancel this job.")],
-    [The job is a started task or a TSO user], [400], [6], [4], [13],
+    [The job is a running started task or a logged-on TSO user], [400], [6], [4],
+      [13],
       [#cmd("Cannot cancel a started task or a TSO user")],
     [The job is on the output queue], [400], [6], [4], [14],
       [#cmd("Job 'name(id)' is on the output queue and is not running")],
@@ -620,7 +624,8 @@ know.
 asks JES2 to remove the job and its output. The caller needs UPDATE-level access
 (@ref-jobs-auth). The request has no body. mvsMF looks the job up as for the
 status, and it purges the job by the name and the ID that the lookup found,
-not by the spelling of the path.
+not by the spelling of the path. A started task or a TSO session that has
+ended is purged like a batch job.
 
 #tab(caption: [Answers of the purge request])[
   #table(columns: (1.6in, 0.4in, 0.4in, 0.35in, 0.45in, 1fr),
@@ -634,7 +639,8 @@ not by the spelling of the path.
       [#cmd("Job 'name(id)' not found")],
     [The job vanished between the lookup and the purge], [404], [6], [4], [2],
       [The same message.],
-    [The job is a started task], [400], [6], [4], [5],
+    [The job is a running started task or a logged-on TSO user], [400], [6], [4],
+      [5],
       [#cmd("Cannot purge a started task")],
     [The caller may read the job and has no right to purge it], [500], [4], [8],
       [0], [#cmd("LMOPEN error"), and #cmd("details") with the sentence

@@ -477,8 +477,9 @@ A job that has ended has nothing left to stop. The same request gets 400:
 mvsMF refuses a cancel in these cases too:
 
 #idx("job", "cancel", "refused")#idx("job", "hold")#idx("job", "release")
-- A started task or a TSO user cannot be cancelled: 400,
-  #cmd("Cannot cancel a started task or a TSO user").
+- A running started task and a logged-on TSO user cannot be cancelled: 400,
+  #cmd("Cannot cancel a started task or a TSO user"). One that has ended gets
+  the answer of any job that has ended.
 - The job of another user needs the same access as a purge
   (@ug-jobs-others). A user who may see the job but has no right to change it
   gets 500 with the text
@@ -511,8 +512,10 @@ the answer is still 200, and the field #cmd("message") says
 instead. A client that must know that the spool is free reads the message or
 lists the job again (sessions in @ug-jobs-purge-pending).
 
-A started task cannot be purged. The answer is 400 with the message
-#cmd("Cannot purge a started task"). A user who may see a job of another user
+A running started task cannot be purged, and neither can the job of a
+logged-on TSO user. The answer is 400 with the message
+#cmd("Cannot purge a started task"). Once it has ended, such a job is purged
+like any other. A user who may see a job of another user
 but has no right to purge it gets the answer 500 with the text
 #cmd("Authorization failed - You may not purge this job.") in the field
 #cmd("details") (@ug-jobs-others).

@@ -35,7 +35,8 @@ The body is a JSON object in CP037; only the top-level `request` member
 counts. A `"request"` nested in another object, or inside a string, is not the
 request. A body that is not exactly one complete JSON object (cut off, a comma
 before the closing brace, anything but white space after it) carries no
-request and answers 400, reason 4.
+request and answers 400, reason 4. The syntax of a value that is not a string
+is not checked: `{"request":"cancel","x":abc}` is taken as a cancel.
 
 ## Response
 On successful completion, this request returns HTTP status code 200 (OK) and a
@@ -63,9 +64,9 @@ z/OSMF: it follows the purge response.
 | The job is | A cancel |
 |------------|----------|
 | waiting on the execution queue, for example held (`status` `ACTIVE`, see [Job Status](status.md)) | ends it without running it; it moves to the output queue |
-| executing (also `ACTIVE`) | JES2 ends it with ABEND S222 (the code of a job cancelled by the operator); it moves to the output queue and its job log stays on the spool |
-| already on the output queue (`OUTPUT`) | nothing to stop: HTTP 400, reason 14 |
-| a started task or a TSO user | refused: HTTP 400, reason 13 |
+| a batch job that is executing (also `ACTIVE`) | JES2 ends it with ABEND S222 (the code of a job cancelled by the operator); it moves to the output queue and its job log stays on the spool |
+| already on the output queue (`OUTPUT`), a finished started task or TSO session included | nothing to stop: HTTP 400, reason 14 |
+| a running started task or a logged-on TSO user | refused: HTTP 400, reason 13 |
 
 In the status of a job that was executing, `retcode` reads `ABEND S222`, where
 `retcode` works at all: [Job Status](status.md) lists what it needs.
@@ -97,7 +98,7 @@ strings of the request. See [Job spool authorization](../../jesspool.md).
       "Update request is not 'cancel', 'hold' or 'release'".
     - `request` is `hold` or `release`: reason 15, "Update request 'hold' is not
       implemented".
-    - The job is a started task or a TSO user: reason 13 (`REASON_STC_CANCEL`),
+    - The job is a running started task or a logged-on TSO user: reason 13 (`REASON_STC_CANCEL`),
       "Cannot cancel a started task or a TSO user". The refusal is JES2's.
     - The job has finished and is on the output queue: reason 14
       (`REASON_JOB_ON_OUTPUT_QUEUE`), "Job 'NAME(JOBID)' is on the output queue
@@ -122,7 +123,7 @@ strings of the request. See [Job spool authorization](../../jesspool.md).
 - [Messages](../../messages.md): `MVSMF207E`.
 
 ## Limitations
-- Cannot cancel started tasks or TSO users.
+- Cannot cancel a running started task or a logged-on TSO user.
 - Hold and release are not implemented (#424).
 - No support for job correlator IDs.
 

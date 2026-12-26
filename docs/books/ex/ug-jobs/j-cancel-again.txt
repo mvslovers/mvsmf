@@ -1,0 +1,18 @@
+$ curl -si -X PUT -u "$MVSMF_USER:$MVSMF_PASS" \
+  -H 'Content-Type: application/json' \
+  -d '{"request":"cancel"}' \
+  "$MVSMF_URL/zosmf/restjobs/jobs/MVSMFDM7/$CJOBID"
+HTTP/1.1 400 Bad Request
+Date: Sat, 26 Dec 2026 19:02:08 GMT
+Server: HTTPD Server
+X-Powered-By: MVSLOVERS
+Connection: close
+Content-Type: application/json
+Content-Length: 112
+Cache-Control: no-store
+Pragma: no-cache
+X-Content-Type-Options: nosniff
+Content-Language: en
+Set-Cookie: LtpaToken2=<token>; Path=/; HttpOnly; SameSite=Strict
+
+{"rc":4,"category":6,"reason":14,"message":"Job 'MVSMFDM7(JOB00042)' is on the output queue and is not running"}

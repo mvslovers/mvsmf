@@ -42,7 +42,7 @@ it accepts. The last column names the chapter that describes the route.
     [GET], [#cmd("/zosmf/restfiles/fs")], [@ref-uss],
     [GET, PUT, POST, DELETE], [#cmd("/zosmf/restfiles/fs/{*filepath}")], [@ref-uss],
     [GET, PUT], [#cmd("/zosmf/restjobs/jobs")], [@ref-jobs],
-    [GET, DELETE], [#cmd("/zosmf/restjobs/jobs/{job-name}/{jobid}")], [@ref-jobs],
+    [GET, PUT, DELETE], [#cmd("/zosmf/restjobs/jobs/{job-name}/{jobid}")], [@ref-jobs],
     [GET], [#cmd("/zosmf/restjobs/jobs/{job-name}/{jobid}/files")], [@ref-jobs],
     [GET], [#cmd("/zosmf/restjobs/jobs/{job-name}/{jobid}/files/{ddid}/records")], [@ref-jobs],
     [PUT], [#cmd("/zosmf/restconsoles/consoles/{console-name}")], [@ref-cons],
@@ -433,7 +433,8 @@ The job routes use these reasons, mostly with category 6:
     [2], [Job not found.],
     [3], [Invalid query.],
     [4], [Invalid request.],
-    [5], [The job is a started task and cannot be purged.],
+    [5], [The job is a running started task or a logged-on TSO user and cannot be
+      purged.],
     [6], [The JES VSAM handle could not be opened.],
     [7], [The field #cmd("file") is missing from the submit request.],
     [8], [The data set for the submit cannot be opened.],
@@ -441,6 +442,11 @@ The job routes use these reasons, mostly with category 6:
     [10], [The spool data is gone.],
     [11], [The spool could not be read.],
     [12], [The JOB card cannot be continued onto the card mvsMF adds.],
+    [13], [The job is a running started task or a logged-on TSO user and cannot be
+      cancelled.],
+    [14], [The job is on the output queue and cannot be cancelled.],
+    [15], [The job request #cmd("hold") or #cmd("release") is not
+      implemented.],
   )
 ] <ref-conv-jobreasons>
 
@@ -540,7 +546,7 @@ decides on that character:
 The string function, the escaped string function and the array element function
 all follow @ref-conv-esctab, and none of them cuts a long text.
 
-#note[This is the behaviour of mvsMF 1.4.0. In 1.3.0 and earlier the escaped
+#note[This is the behaviour from mvsMF 1.4.0 on. In 1.3.0 and earlier the escaped
 string function and the array element function wrote only the double quote, the
 backslash, the carriage return, the line feed and the tab with an escape. Every
 other byte went out as it was, and the plain string function escaped nothing and

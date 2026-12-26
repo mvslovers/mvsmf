@@ -16,7 +16,8 @@
  *
  * A chunked body's buffer grows in steps of at least 16 KB. A step the storage
  * refuses is replaced by a smaller one for the rest of that body. A chunk of
- * more than 64 KB is asked for with the large step or else at its exact size.
+ * more than 64 KB is asked for with the large step, else with 16 KB to spare,
+ * else at its exact size.
  *
  * A body with a Content-Length is allocated once, at its exact size. It used
  * to start at 4 KB and double: a 72 KB body asked for one contiguous 128 KB

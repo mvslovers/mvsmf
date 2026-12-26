@@ -140,6 +140,11 @@ read_length(void *ctx, const BODY_OPS *ops, const char *content_length,
 	return REQBODY_OK;
 }
 
+struct growth {
+	size_t cap;             /* size of *buf */
+	unsigned step;          /* the storage's refusals so far */
+};
+
 /*
  * Make room for `need` bytes (data plus NUL) in *buf, with room to spare for
  * the chunks that follow: 16 KB, and just under 64 KB once the body is past
@@ -149,18 +154,14 @@ read_length(void *ctx, const BODY_OPS *ops, const char *content_length,
  * A request the storage refuses is repeated with less to spare and finally
  * with none, so a body that fits exactly is still held. -1 when even that
  * fails; *buf is then unchanged. For a chunk of more than 64 KB (`large`)
- * the steps between the large one and none are left out.
+ * three sizes are asked for: the large step, 16 KB and none. 4096 and 256
+ * are left out.
  *
  * g->step is the first entry of spare[] the storage has not refused yet, kept
  * by the caller for the whole body. A refused step is never asked for again:
  * each refusal is not only wasted, on MVS malloc() writes it to the console
  * with a traceback. So one body sees at most one refusal per entry.
  */
-struct growth {
-	size_t cap;             /* size of *buf */
-	unsigned step;          /* the storage's refusals so far */
-};
-
 #ifdef __MVS__
 __asm__("\n&FUNC    SETC 'grow'");
 #endif
@@ -180,7 +181,7 @@ grow(void *ctx, const BODY_OPS *ops, char **buf, struct growth *g,
 		size_t want = need + spare[i];
 		char *grown;
 
-		if (large && i > 0 && i < exact) {
+		if (large && i > 1 && i < exact) {
 			continue;       /* not asked for, so not refused either */
 		}
 		if (want > max_len + 1) {

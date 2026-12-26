@@ -1460,6 +1460,54 @@ HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -K "$MVSMF_CURLRC" \
 	"${BASE_URL}/zosmf/restfiles/ds/${TEST_PDS}(TOOLONGMEMBER)")
 assert_http_status "400" "$HTTP_CODE" "GET with member >8 chars returns 400"
 
+# --- Name alphabet validation (#541) ---
+# A name may be the right length and still hold a character an MVS data set or
+# member name cannot: neither submit_dsname() (#477) nor normalize_dsn() ever
+# checked that before this. dslevel/start/pattern are listing values, not
+# names, and keep * and % -- the wildcard listing tests above (dslevel=*,
+# dslevel=**, dslevel=CURL*) are the regression guard for that; nothing here
+# touches them.
+echo ""
+echo "--- Name alphabet validation (#541) ---"
+
+BAD_DSN="${MVSMF_USER}.CURL:BAD"
+BAD_MEMBER="BAD-MEM"
+
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -K "$MVSMF_CURLRC" \
+	"${BASE_URL}/zosmf/restfiles/ds/${BAD_DSN}")
+assert_http_status "400" "$HTTP_CODE" "GET dataset-name with a colon returns 400"
+
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -K "$MVSMF_CURLRC" \
+	"${BASE_URL}/zosmf/restfiles/ds/${TEST_PDS}(${BAD_MEMBER})")
+assert_http_status "400" "$HTTP_CODE" "GET member with a hyphen returns 400"
+
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
+	-X PUT -K "$MVSMF_CURLRC" -H "Content-Type: application/octet-stream" \
+	--data-binary $'x\n' \
+	"${BASE_URL}/zosmf/restfiles/ds/${BAD_DSN}")
+assert_http_status "400" "$HTTP_CODE" "PUT dataset-name with a colon returns 400"
+
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
+	-X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${BAD_DSN}")
+assert_http_status "400" "$HTTP_CODE" "DELETE dataset-name with a colon returns 400"
+
+# self-contained: the target must not already exist, or "already exists"
+# would mask whatever the like= check answers
+curl -s -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${TEST_SEQ}.LIKEBAD" >/dev/null 2>&1 || true
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
+	-X POST -K "$MVSMF_CURLRC" -H "Content-Type: application/json" \
+	-d "{\"like\":\"${BAD_DSN}\"}" \
+	"${BASE_URL}/zosmf/restfiles/ds/${TEST_SEQ}.LIKEBAD")
+assert_http_status "400" "$HTTP_CODE" "create with a bad-character like= returns 400"
+
+# Rename control body: the OLD name (from-dataset.dsn) is checked too, not
+# just the URL (new) name.
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
+	-X PUT -K "$MVSMF_CURLRC" -H "Content-Type: application/json" \
+	-d "{\"request\":\"rename\",\"from-dataset\":{\"dsn\":\"${BAD_DSN}\"}}" \
+	"${BASE_URL}/zosmf/restfiles/ds/${TEST_SEQ2}")
+assert_http_status "400" "$HTTP_CODE" "rename from a bad-character source name returns 400"
+
 # --- Rename sequential dataset ---
 echo ""
 echo "--- Rename Sequential Dataset ---"
@@ -2621,7 +2669,7 @@ echo ""
 echo "--- Authorization: refusal and its control (issue #228) ---"
 
 DENY_DS="SYS1.SECURE.NOSUCH"
-ALLOW_DS="${MVSMF_USER}.CURL.NOSUCH228"
+ALLOW_DS="${MVSMF_USER}.CURL.NOSU228"
 
 # The console baseline. Every refusal below has to leave it untouched: a gate
 # that sends the refusal and then performs the operation anyway is invisible in
@@ -2729,7 +2777,7 @@ echo "--- Allocation failure report (issue #317) ---"
 RESP=$(curl -s -w '\n%{http_code}' -X POST -K "$MVSMF_CURLRC" \
 	-H "Content-Type: application/json" \
 	--data-binary '{"dsorg":"PS","alcunit":"CYL","primary":999999,"secondary":1,"recfm":"FB","lrecl":80,"blksize":800}' \
-	"${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.TOOBIG317")
+	"${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.TOOBG317")
 HTTP_CODE=$(echo "$RESP" | tail -1)
 CONTENT=$(echo "$RESP" | sed '$d')
 ALLOC_FAIL_BODY="$CONTENT"
@@ -2742,7 +2790,7 @@ assert_json_field "$CONTENT" '.message' "Dynamic allocation Error" "alloc: messa
 
 # nothing may be left behind by a failed create
 HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -K "$MVSMF_CURLRC" \
-	"${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.TOOBIG317")
+	"${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.TOOBG317")
 assert_http_status "404" "$HTTP_CODE" "alloc: a failed create leaves nothing behind"
 
 # --- Non-admin refusals (needs a second, ordinary userid) ---

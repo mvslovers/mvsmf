@@ -350,6 +350,15 @@ rent = false          # mbtcheck.h keeps file-static counters
 [test.TSTVOLSR]
 rent = false          # mbtcheck.h keeps file-static counters
 
+# TSTDSNCH: the character and qualifier shape of a data set or member name
+# (dsnchk.h). Every one of the 256 byte values is driven
+# through at the first position (narrower: no digit) and a later one, plus
+# the qualifier and length boundaries. Portable C (`mbt test`); the TU
+# #includes src/dsnchk.c so it drives the real decision dsapi.c and
+# jobsapi.c call — do not list dsnchk.c here.
+[test.TSTDSNCH]
+rent = false          # mbtcheck.h keeps file-static counters
+
 # ── SMP4 distribution ────────────────────────────────────
 # `mbt package` renders the install package from this; `mbt dist` alone
 # re-renders it. ufsd is the reference implementation -- this block follows it

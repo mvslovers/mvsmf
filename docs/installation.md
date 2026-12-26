@@ -102,9 +102,10 @@ on MVS/CE that is not so. On TK5 the install job runs as shipped.
 **The install job stops after the APPLY, on purpose.** ACCEPT is the point
 without a way back: SMP refuses RESTORE and REJECT for an accepted FMID. The
 header of the accept job says that until the ACCEPT a RESTORE can still take the
-function out again (a RESTORE has not been run on this package). So the install
-job does not make that decision for you. Try the product first, then submit
-`MVSMFACC`.
+function out again. A RESTORE was run only in the case of 1.4.2
+[installed straight over 1.3.0](#do-not-install-142-straight-over-130). So the
+install job does not make that decision for you. Try the product first, then
+submit `MVSMFACC`.
 
 What the two jobs leave behind, measured on a TK5 test container, as an upgrade
 from 1.4.1:

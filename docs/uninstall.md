@@ -16,8 +16,10 @@ accepts it, so that a later RESTORE has a previous level to go back to; the
 install job `MVSMFINS` ends after the APPLY and does not. After the accept job
 `UCLIN` edits the inventory directly and is the only way back. Before it, the
 function is applied and not accepted: the header of the accept job says a RESTORE
-can still take it out (not run on this package), and the next section tells what
-the inventory holds and what to change in the `UCLIN` job.
+can still take it out. That was run only in the case of 1.4.2
+[installed straight over 1.3.0](installation.md#do-not-install-142-straight-over-130).
+The next section tells what the inventory holds and what to change in the `UCLIN`
+job.
 
 ## 1. Free the inventory entries
 
@@ -204,7 +206,7 @@ Run the job above with three changes:
 2. `DEL SYSMOD(TZMF150) .` is added in both zones, above the one for
    `TZMF142`.
 3. `LIST CDS SYSMOD(TZMF150) .` and `LIST ACDS SYSMOD(TZMF150) .` are added to
-   the `LIST` step. It has twelve statements then, and every one of them must show
+   the `LIST` step. It has fourteen statements then, and every one of them must show
    its id as not found. The test systems ran the job of 1.4.0, whose `LIST` step
    had ten statements with the development id.
 

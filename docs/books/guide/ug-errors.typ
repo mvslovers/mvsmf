@@ -57,6 +57,14 @@ Some answers have no body at all.
   [#cmd("400"), #cmd("category") 6, #cmd("reason") 3, “Invalid or missing
     allocation parameters”], [The create request lacks an attribute the
     allocation needs, or an attribute has an invalid value.], [@ug-data],
+  [#cmd("400"), #cmd("category") 6, “Dataset name contains an invalid
+    character”, “Member name contains an invalid character”, “Dataset level
+    contains an invalid character”], [The name or the level in the request is
+    not one that MVS accepts.], [@ug-data],
+  [#cmd("413"), “The request body is too large”], [The body of a create or a
+    rename request is 16,777,216 bytes or more.], [@ug-data],
+  [#cmd("500"), #cmd("category") 7, “Storage for the request body could not be
+    obtained”], [The server had no storage for the body.], [@ug-data],
   [#cmd("404"), #cmd("reason") 4, “Dataset not found”], [mvsMF found no
     such data set.], [@ug-data],
   [#cmd("404"), #cmd("reason") 5, “PDS member not found”], [The data set

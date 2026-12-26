@@ -13,21 +13,6 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 
 ### Changed
 
-- Dataset and member names taken from a request are now checked against the
-  MVS name rules before they are used, on the data set and member endpoints
-  and on job submit from a data set (`PUT /zosmf/restjobs/jobs` with a `file`
-  value): at most 44 characters in qualifiers of 1 to 8 characters, each
-  starting with a letter or `$ # @`, followed by letters, digits, `$ # @` or
-  `-`. A member follows the same rule without `-` and also allows `{` after the
-  first character. Any other name is refused with 400. The listing values `start`
-  and `pattern` are unaffected.
-- The data set list (`GET /zosmf/restfiles/ds`) checks the characters of
-  `dslevel`: letters, digits, `$ # @`, `-`, `.`, `*`, `?` and `%`. Its
-  wildcards are `*` and `?`. Any other character is refused with 400.
-- Submitting a job from a data set requires READ on that data set, as
-  `GET /zosmf/restfiles/ds/{dsn}` does.
-- Creating a data set (`POST /zosmf/restfiles/ds/{dsn}`) reads the request body
-  the same way the other endpoints do.
 - Creating a data set accepts only known values for `dsorg` (`PS`, `PSU`, `PO`,
   `POU`, `DA`, `DAU`), `recfm` (`F`, `V` or `U`, followed by any of `B`, `S`,
   `T`, `A`, `M`, each at most once, `A` and `M` not together) and `alcunit`
@@ -40,6 +25,49 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   the USS utilities and the console command. A longer body is answered with
   413. JCL submitted inline and USS file contents keep their limit of less
   than 16 MB.
+
+## [1.4.2] - 2026-12-26
+
+A fix release for 1.4.1. Names taken from a request are checked before they are
+used, a job submit from a data set requires READ on it, and the create request
+reads its body like the other endpoints. FMID `TZMF142`, and its SYSMOD deletes
+`TZMF141` and `TZMF140`, so an upgrade from 1.4.1 or 1.4.0 needs nothing beyond
+the package. Built against **libc370 2.29.1**, as 1.4.1.
+
+### Read this first
+
+- **From 1.3.0 or older, install 1.4.0 first.** Do not install 1.4.2 straight
+  over 1.3.0: every step of the install job ends RC 00, SMP prints the module as
+  `NOT SEL`, the old module keeps running, and the package of 1.4.0 then no
+  longer applies. The way back is in the installation guide,
+  [Upgrading](docs/installation.md#upgrading).
+- **TK5 carries mvsMF without an entry in SMP.** Stop HTTPD and rename or
+  scratch its `MVSMF.LINKLIB` before you install: [TK5: mvsMF is already
+  there](docs/installation.md#tk5-mvsmf-is-already-there).
+
+### Changed
+
+- Dataset and member names taken from a request are now checked against the
+  MVS name rules before they are used, on the data set and member endpoints
+  and on job submit from a data set (`PUT /zosmf/restjobs/jobs` with a `file`
+  value): at most 44 characters in qualifiers of 1 to 8 characters, each
+  starting with a letter or `$ # @`, followed by letters, digits, `$ # @` or
+  `-`. A member follows the same rule without `-` and also allows `{` after the
+  first character. Any other name is refused with 400. The listing values
+  `start` and `pattern` are unaffected: the member list's `pattern` takes `*`
+  and `%`; `start` is a name without wildcards.
+- The data set list (`GET /zosmf/restfiles/ds`) checks the characters of
+  `dslevel`: letters, digits, `$ # @`, `-`, `.`, `*`, `?` and `%`. Its
+  wildcards are `*` and `?`. Any other character is refused with 400.
+- A data set name with a qualifier of more than 8 characters is now answered
+  with 400. Before, such a request was answered with 404 or 500.
+- Submitting a job from a data set requires READ on that data set, as
+  `GET /zosmf/restfiles/ds/{dsn}` does.
+- Creating a data set (`POST /zosmf/restfiles/ds/{dsn}`) reads the request body
+  the same way the other endpoints do. A body too large for the server to hold
+  is answered with 413. An HTTPD before 4.5.0 itself answers a create request
+  with a `Content-Length` of 4000 bytes or more with 413 and the plain text
+  `413 Payload Too Large`.
 
 ## [1.4.1] - 2026-11-07
 

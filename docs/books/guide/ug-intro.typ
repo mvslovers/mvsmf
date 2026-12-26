@@ -89,10 +89,10 @@ are the rules of HTTPD and of the security product. They are described in
 == What mvsMF Needs <ug-intro-needs>
 
 #idx("requirements")
-mvsMF runs on MVS 3.8j as a module of HTTPD. The build file of mvsMF 1.4.0
+mvsMF runs on MVS 3.8j as a module of HTTPD. The build file of mvsMF 1.4.2
 names these products as dependencies:
 
-#tab(caption: [Products that mvsMF 1.4.0 is built with])[
+#tab(caption: [Products that mvsMF 1.4.2 is built with])[
   #table(columns: (1.2in, 1.1in, 1fr),
     [Product], [Version], [Used for],
     [HTTPD (httpd)], [4.2.0 or later], [The web server that runs mvsMF. The
@@ -181,6 +181,29 @@ that were typed with #cmd("curl"):
     [start it, stop it, find a problem], [@ug-ops],
     [remove mvsMF], [@ug-remove],
     [look up a word], [@ug-glossary],
+  )
+]
+
+== What Is New in mvsMF 1.4.2 <ug-intro-new-142>
+
+#idx("mvsMF 1.4", "changes in 1.4.2")
+mvsMF 1.4.2 changes these behaviours against 1.4.1:
+
+#tab(caption: [Changes in mvsMF 1.4.2])[
+  #table(columns: (3.4in, 1fr),
+    [Change], [Where],
+    [A data set name and a member name in a request must be MVS names. Another
+      name answers 400. A name with a qualifier of more than 8 characters
+      answers 400 too, where it answered 404 or 500 before.],
+      [@ug-data-names],
+    [The value of #cmd("dslevel") in the data set list may hold only the
+      characters of a level. Another character answers 400.], [@ug-data-list],
+    [A job submit from a data set needs READ access to that data set.],
+      [@ug-jobs-submit-ds],
+    [With HTTPD 4.5.0 or later a create request is no longer limited to 4095
+      bytes of its body. A body
+      that is too large for the server to hold answers 413, and a storage
+      shortage answers 500.], [@ug-data-create],
   )
 ]
 

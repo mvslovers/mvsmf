@@ -554,9 +554,10 @@ policy vacuum.
 decision). `mbt.toml` sets `version = "1.4.1"`, `fmid = "TZMF141"` and
 `delete = ["TZMF140"]` explicitly (a patch needs both until mbt builds PTFs);
 no `LIST` on a stand. The uninstall guide and the books follow TZMF141 (#582).
-The tag `v1.4.1` and the release page are the Board's. **The next minor needs
-an explicit `delete = ["TZMF141", "TZMF140"]`** (the derived one would name
-only `TZMF140`; see `[smp]` in `mbt.toml`).
+The tag `v1.4.1` and the release page are the Board's. 1.4.2 (#613) is cut
+from the branch `release-1.4.x` (`TZMF142`), so `main` is `1.5.0-dev` and sets
+`delete = ["TZMF142", "TZMF141", "TZMF140"]` explicitly (the derived one would
+name only `TZMF140`; see `[smp]` in `mbt.toml`).
 
 **Three-job install in the docs (#586), in its PR**: the 1.4.1 package has
 three jobs (allocation, install, accept). `docs/installation.md`,

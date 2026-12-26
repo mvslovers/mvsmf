@@ -26,6 +26,26 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   413. JCL submitted inline and USS file contents keep their limit of less
   than 16 MB.
 
+### Fixed
+
+- A recursive delete of a USS directory (`X-IBM-Option: recursive`) did not
+  check the length of the paths it built inside the tree. A path of 256
+  characters or more was cut, and the delete then acted on the shortened path,
+  which could name another entry. It now stops with 400 "Path name too long"
+  before it touches that entry. What was removed before stays removed, and the
+  directory named in the request is not removed (#549).
+- Listing a path that names a file (`GET /zosmf/restfiles/fs?path=`) no longer
+  has a limit of its own for the file name; from 60 characters on it answered
+  400 "Filename too long". A UFSD 1.5.x file system holds names of at most 59
+  characters, so there such a request now answers 404 "File not found". A
+  missing parent directory also answers "File not found", where it answered
+  "Path not found" (#596).
+- Creating a USS file at a path of 252 to 255 characters answered 200 with the
+  message "Success" and made no file. It now answers 400 "Path name too long".
+  A directory takes up to 255 characters, as before. A request to create a file
+  where a directory exists now answers "File or directory already exists"
+  instead of "Is a directory" (#599).
+
 ## [1.4.2] - 2026-12-26
 
 A fix release for 1.4.1. Names taken from a request are checked before they are

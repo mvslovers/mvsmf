@@ -62,7 +62,7 @@ Some answers have no body at all.
     contains an invalid character”], [The name or the level in the request is
     not one that MVS accepts.], [@ug-data],
   [#cmd("413"), “The request body is too large”], [The body of a create or a
-    rename request is 16,777,216 bytes or more.], [@ug-data],
+    rename request is more than 65,536 bytes.], [@ug-data],
   [#cmd("500"), #cmd("category") 7, “Storage for the request body could not be
     obtained”], [The server had no storage for the body.], [@ug-data],
   [#cmd("404"), #cmd("reason") 4, “Dataset not found”], [mvsMF found no

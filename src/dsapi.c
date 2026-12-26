@@ -30,6 +30,7 @@
 #include "reclimit.h"
 #include "ispfstat.h"
 #include "dsnchk.h"
+#include "allocval.h"
 
 // Record format flags
 #define FIXED     0x0001
@@ -3645,7 +3646,6 @@ create_from_body(Session *session, const char *dsname, const char *body)
 	int have_primary = 0;
 	int have_secondary = 0;
 	int have_dirblk = 0;
-	int have_alcunit = 0;
 
 	char ddname[9] = {0};
 	char opts[512];
@@ -3703,9 +3703,22 @@ create_from_body(Session *session, const char *dsname, const char *body)
 	/* Optional fields */
 	have_secondary = (extract_json_int(body, "secondary", &secondary) == 0);
 	have_dirblk = (extract_json_int(body, "dirblk", &dirblk) == 0);
-	have_alcunit = (extract_json_string(body, "alcunit", alcunit,
-			sizeof(alcunit)) == 0);
-	if (!have_alcunit) {
+	extract_json_string(body, "alcunit", alcunit, sizeof(alcunit));
+
+	/* Only known values go into the allocation (allocval.h). An absent or
+	   empty field is not asked about: dsorg and recfm are then left out and
+	   alcunit takes its default. A value too long for its buffer arrives cut
+	   to seven characters and is refused all the same, the longest accepted
+	   one has five. */
+	if ((dsorg[0] && !dsorg_value_ok(dsorg)) ||
+	    (recfm[0] && !recfm_value_ok(recfm)) ||
+	    (alcunit[0] && !alcunit_value_ok(alcunit))) {
+		return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
+			CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_ALLOC_PARAMS,
+			ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
+	}
+
+	if (!alcunit[0]) {
 		strcpy(alcunit, "TRK");
 	} else {
 		/* Folded here, not left to __dsalcf(): it upper-cases the whole opts

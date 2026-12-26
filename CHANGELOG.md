@@ -28,6 +28,12 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   `GET /zosmf/restfiles/ds/{dsn}` does.
 - Creating a data set (`POST /zosmf/restfiles/ds/{dsn}`) reads the request body
   the same way the other endpoints do.
+- Creating a data set accepts only known values for `dsorg` (`PS`, `PSU`, `PO`,
+  `POU`, `DA`, `DAU`), `recfm` (`F`, `V` or `U`, followed by any of `B`, `S`,
+  `T`, `A`, `M`, each at most once, `A` and `M` not together) and `alcunit`
+  (`TRK`, `CYL`), in upper or lower case. Any other value is refused with 400.
+  An empty `alcunit` is treated like a missing one (`TRK`). `BLK`, which the
+  documentation listed for `alcunit`, is not accepted.
 - A JSON control body is limited to 65536 bytes: creating a data set, renaming
   a data set or member, cancelling a job, submitting a job from a data set or
   file (`Content-Type: application/json`), creating a USS file or directory,

@@ -359,6 +359,13 @@ rent = false          # mbtcheck.h keeps file-static counters
 [test.TSTDSNCH]
 rent = false          # mbtcheck.h keeps file-static counters
 
+# TSTALCVL: the accepted values of dsorg, recfm and alcunit of a data set
+# create (allocval.h). Portable C (`mbt test`); the TU #includes
+# src/allocval.c so it drives the real checks dsapi.c calls -- do not list
+# allocval.c here.
+[test.TSTALCVL]
+rent = false          # mbtcheck.h keeps file-static counters
+
 # ── SMP4 distribution ────────────────────────────────────
 # `mbt package` renders the install package from this; `mbt dist` alone
 # re-renders it. ufsd is the reference implementation -- this block follows it

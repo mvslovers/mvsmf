@@ -21,8 +21,10 @@ POST
 Required **unless `like` is given** — with a model, every one of them becomes an
 optional override:
 
-- `dsorg`: Dataset organization (`PS` for sequential, `PO` for partitioned)
-- `recfm`: Record format (e.g. `FB`, `VB`, `U`)
+- `dsorg`: Dataset organization (`PS` for sequential, `PO` for partitioned;
+  see [Accepted values](#accepted-values))
+- `recfm`: Record format (e.g. `FB`, `VB`, `U`; see
+  [Accepted values](#accepted-values))
 - `lrecl`: Logical record length
 - `blksize`: Block size
 - `primary`: Primary space allocation
@@ -31,7 +33,24 @@ optional override:
 - `like`: Model the new data set on an existing one (see below)
 - `secondary`: Secondary space allocation (default: 0)
 - `dirblk`: Directory blocks for PDS (default: 0)
-- `alcunit`: Allocation unit — `TRK`, `CYL`, or `BLK` (default: `TRK`)
+- `alcunit`: Allocation unit — `TRK` or `CYL` (default: `TRK`)
+
+### Accepted values
+
+`dsorg`, `recfm` and `alcunit` take only these values, in upper or lower case,
+with and without `like`:
+
+| Field | Accepted |
+|---|---|
+| `dsorg` | `PS`, `PSU`, `PO`, `POU`, `DA`, `DAU` |
+| `recfm` | `F`, `V` or `U`, followed by any of `B`, `S`, `T`, `A`, `M`, each at most once, `A` and `M` not together |
+| `alcunit` | `TRK`, `CYL` |
+
+Any other value is answered with **400** and nothing is allocated. A longer
+value is refused, not shortened.
+
+An empty `alcunit` is treated like a missing one: the default applies. An empty
+`dsorg` or `recfm` is not passed to the allocation.
 
 ## `like` — model on an existing data set
 
@@ -68,7 +87,7 @@ Send `primary` (and `secondary`) yourself when the model's size matters, and
 check the result with the [list](list.md) call (`sizex`).
 
 Supplying `primary` yourself leaves your `alcunit` alone — and in that case the
-secondary is only derived when the unit in force is `TRK`. Under `CYL` or `BLK`
+secondary is only derived when the unit in force is `TRK`. Under `CYL`
 there is no safe way to express a track count, so an omitted `secondary` stays
 `0` rather than being emitted in the wrong unit.
 
@@ -91,6 +110,8 @@ On successful completion, this request returns HTTP status code 201 (Created).
 - HTTP 400 (Bad Request)
     - Missing or invalid allocation parameters, or a `like` name longer than 44
       characters
+    - A `dsorg`, `recfm` or `alcunit` value that is not one of the
+      [accepted values](#accepted-values)
     - Dataset or `like` name holds a character outside the MVS name alphabet
       (see [Authorization](authorization.md))
 - HTTP 404 (Not Found)

@@ -88,10 +88,13 @@ The answer is the same JSON object as for a JCL body. Its job name is the one of
 the JOB statement in the member.
 
 The slashes and the apostrophes are part of the value. The shell expands
-#var("MVSMF_USER") in the example, because the here-document is not quoted. mvsMF
-opens the data set with the rights of the user, so the user needs read access
-to it. The same rules for the cards apply as for the JCL in the body. A data set
-that cannot be opened is answered with 404 (@ug-jobs-submit-fail).
+#var("MVSMF_USER") in the example, because the here-document is not quoted. The
+user needs READ access to the data set, for a member to its library. Without it
+the answer is #cmd("500") with #cmd("LMOPEN error"), as for a read of the data
+set (@ug-security-dsn-refused). The name of the data set and of the member must
+be MVS names (@ug-data-names). The same rules for the cards apply as for the JCL
+in the body. A data set that cannot be opened is answered with 404
+(@ug-jobs-submit-fail).
 
 === What mvsMF Does to the JOB Statement <ug-jobs-jobcard>
 
@@ -203,8 +206,10 @@ The cases of the submit request are:
       [400], [#cmd("JOB card cannot be continued: no room for the comma that joins it to the NOTIFY, USER and PASSWORD operands mvsMF adds")],
     [JSON without a usable #cmd("file") field],
       [400], [#cmd("Missing or invalid 'file' field in request body")],
-    [A #cmd("file") value that is not of the form #cmd("//'name'"), with a data set name of more than 44 characters or a member of more than 8],
+    [A #cmd("file") value that is not of the form #cmd("//'name'"), with a data set name of more than 44 characters or a member of more than 8, or with a name that is not an MVS name],
       [400], [#cmd("Cannot open dataset:") and the value],
+    [No READ access to the data set],
+      [500], [#cmd("LMOPEN error"), detail #cmd("Authorization failed - You may not use this protected data set.")],
     [The data set cannot be opened],
       [404], [#cmd("Cannot open dataset:") and the name],
     [The body is 16 MB or larger],

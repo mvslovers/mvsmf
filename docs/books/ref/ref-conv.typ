@@ -26,7 +26,7 @@ The path always starts with #cmd("/zosmf/"). The next part names the area.
 it accepts. The last column names the chapter that describes the route.
 
 #tab(caption: [Routes of mvsMF])[
-  #table(columns: (0.95in, 1fr, 0.8in),
+  #table(columns: (0.95in, 1fr, 1.3in),
     [Method], [Path], [Chapter],
     [GET], [#cmd("/zosmf/info")], [@ref-auth],
     [POST, DELETE], [#cmd("/zosmf/services/authenticate")], [@ref-auth],
@@ -559,13 +559,15 @@ area are in its chapter.
     [Value of a path variable], [1023 characters.],
     [Routes], [100 can be registered. mvsMF registers 29.],
     [Middleware], [10 can be registered. mvsMF registers three (route matching, path variables and authentication).],
-    [Files that one request has open at the same time], [4. A fifth is not
+    [Files that one request has open at the same time], [4\. A fifth is not
       tracked, so the recovery after an abend does not close it (message
       MVSMF903W).],
     [Request body], [A request that declares a length of 16 MB (16,777,216
       bytes) or more gets 413. A chunked request gets 413 when its chunks add
       up to that size. A smaller body is read into storage in one piece. If
-      the storage is not there, the answer is 500.],
+      the storage is not there, the answer is 500. An HTTPD before 4.5.0 itself
+      answers a #cmd("POST") with a #cmd("Content-Length") of 4000 bytes or more
+      with 413 and the plain text #cmd("413 Payload Too Large").],
     [Wait for the request body], [mvsMF reads the body one byte at a time. It
       waits 50 ms for a byte and gives up after 200 waits, that is after 10
       seconds. The operator gets MVSMF007W.],

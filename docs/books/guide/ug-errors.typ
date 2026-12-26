@@ -22,7 +22,7 @@ Some answers have no body at all.
 
 #tab(caption: [Answers with no error report])[
 #table(
-  columns: (auto, 1fr, auto),
+  columns: (1.3fr, 1.6fr, 1fr),
   [*Status*], [*What it means*], [*See*],
   [#cmd("401")], [The request has no valid credentials: it carries none, or
     the token has ended, after a logout for example. A failed login returns
@@ -38,7 +38,7 @@ Some answers have no body at all.
 
 #tab(caption: [Errors of the login])[
 #table(
-  columns: (auto, 1fr, auto),
+  columns: (1.3fr, 1.6fr, 1fr),
   [*Status and report*], [*What it means*], [*See*],
   [#cmd("401"), #cmd("returnCode") 8, #cmd("reasonCode") 1], [The login
     failed. The message asks to check the user ID and the password, and that
@@ -52,11 +52,19 @@ Some answers have no body at all.
 
 #tab(caption: [Errors of the data set services])[
 #table(
-  columns: (auto, 1fr, auto),
+  columns: (1.3fr, 1.6fr, 1fr),
   [*Status and report*], [*What it means*], [*See*],
   [#cmd("400"), #cmd("category") 6, #cmd("reason") 3, “Invalid or missing
     allocation parameters”], [The create request lacks an attribute the
     allocation needs, or an attribute has an invalid value.], [@ug-data],
+  [#cmd("400"), #cmd("category") 6, “Dataset name contains an invalid
+    character”, “Member name contains an invalid character”, “Dataset level
+    contains an invalid character”], [The name or the level in the request is
+    not one that MVS accepts.], [@ug-data],
+  [#cmd("413"), “The request body is too large”], [The body of a create or a
+    rename request is 16,777,216 bytes or more.], [@ug-data],
+  [#cmd("500"), #cmd("category") 7, “Storage for the request body could not be
+    obtained”], [The server had no storage for the body.], [@ug-data],
   [#cmd("404"), #cmd("reason") 4, “Dataset not found”], [mvsMF found no
     such data set.], [@ug-data],
   [#cmd("404"), #cmd("reason") 5, “PDS member not found”], [The data set
@@ -82,7 +90,7 @@ Some answers have no body at all.
 
 #tab(caption: [Errors of the file services])[
 #table(
-  columns: (auto, 1fr, auto),
+  columns: (1.3fr, 1.6fr, 1fr),
   [*Status and report*], [*What it means*], [*See*],
   [#cmd("404"), “File or directory not found”], [The path does not exist.],
     [@ug-uss],
@@ -99,13 +107,13 @@ Some answers have no body at all.
 
 A read of a file that fails after the answer has started has no status and no
 report. The connection closes in the middle of the body, and curl exits with
-18. The operator gets #cmd("MVSMF301E") (@ug-uss-readfail).
+18\. The operator gets #cmd("MVSMF301E") (@ug-uss-readfail).
 
 == Jobs <ug-errors-jobs>
 
 #tab(caption: [Errors of the job services])[
 #table(
-  columns: (auto, 1fr, auto),
+  columns: (1.3fr, 1.6fr, 1fr),
   [*Status and report*], [*What it means*], [*See*],
   [#cmd("400"), “No valid JOB card found in submitted JCL”], [The JCL does
     not start with a JOB statement.], [@ug-jobs],
@@ -131,7 +139,7 @@ report. The connection closes in the middle of the body, and curl exits with
 
 #tab(caption: [Errors of the console service])[
 #table(
-  columns: (auto, 1fr, auto),
+  columns: (1.3fr, 1.6fr, 1fr),
   [*Status and report*], [*What it means*], [*See*],
   [#cmd("400"), #cmd("reason-code") 6, “The Content-Type cannot be
     handled”], [The request that issues a command needs

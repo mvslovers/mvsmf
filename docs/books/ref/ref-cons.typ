@@ -319,7 +319,7 @@ the number that the cursor holds on are returned.
   #table(columns: (1.6in, 1fr),
     [Limit], [Value],
     [Command length accepted], [126 characters. A longer command gets reason code
-      17. The issue handler sends only the first 100 characters to MVS; the echo
+      17\. The issue handler sends only the first 100 characters to MVS; the echo
       that mvsMF looks for is the whole command.],
     [Answer text], [Less than 32768 bytes (32767 at most), including the one
       #cmd("\\r") per line.],
@@ -526,7 +526,7 @@ looks at the table now and answers with status #cmd("200") and two fields:
 A key that is not found, or a store that is not available, gets
 #cmd("500") with return code 5 and reason code 9. When the copy of the table
 cannot be taken, the answer is #cmd("500") with return code 8 and reason code 1,
-and not #cmd("waiting") or #cmd("expired"); the detection stays armed. Each read of a detection
+and not #cmd("waiting") or #cmd("expired")\; the detection stays armed. Each read of a detection
 refreshes its entry in the store (@ref-cons-store). The request does not check
 the console name.
 
@@ -560,7 +560,7 @@ mvsMF looks for the parameter name as the client sent it, and then in upper case
        22.],
     [#cmd("time")],
       [The starting point as #cmd("yyyy-mm-ddThh:mm[:ss]Z"). At least five numbers
-       must be read with the format #cmd("%d-%d-%dT%d:%d:%d"); the #cmd("Z") is not
+       must be read with the format #cmd("%d-%d-%dT%d:%d:%d")\; the #cmd("Z") is not
        checked. The time is taken as the local time of the system (see below).
        Without it and without #cmd("timestamp"), the starting point is now. It is
        not read when #cmd("timestamp") is present and not empty.],
@@ -609,7 +609,7 @@ The status is #cmd("200"). The body is a JSON object:
     [#cmd("items")], [The array of items.],
     [#cmd("totalitems")], [The number of items.],
     [#cmd("nextTimestamp")],
-      [The start of the period, in milliseconds, for #cmd("backward"); its end for
+      [The start of the period, in milliseconds, for #cmd("backward")\; its end for
        #cmd("forward"). Pass it as #cmd("timestamp") to continue.],
   )
 ]

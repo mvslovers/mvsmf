@@ -309,8 +309,7 @@ know. RAKF 2.0.0 and later do. RAKF 1.2.x, the version in the TK5 image, does
 not always. It loads its user table from #cmd("SYS1.SECURE.CNTL(USERS)") at the
 IPL. When the table is missing or invalid, it answers every logon with return
 code 0. A line of #cmd("USERS") with a blank password is enough to make the
-table invalid: the load stops with #cmd("RAKFUIDS2  INPUT DATA INVALID OR OUT
-OF SEQ.") and #cmd("RAKFUIDSX  ** PROGRAM TERMINATED **"). This was measured on
+table invalid: the load stops with #cmd("RAKFUIDS2  INPUT DATA INVALID OR OUT OF SEQ.") and #cmd("RAKFUIDSX  ** PROGRAM TERMINATED **"). This was measured on
 TK5. TK4- was not measured.
 
 HTTPD 4.5.1 and later test for this state. At every start HTTPD makes one logon
@@ -348,7 +347,7 @@ To cure it:
 
 Do not define a user #cmd("HTTPPRB"): the test uses it at every start. A login
 as #cmd("STC") is always refused, because that account belongs to the started
-tasks. A HTTPD before 4.5.1 has no test and no #cmd("HTTPD042W"); run 4.5.1 or
+tasks. A HTTPD before 4.5.1 has no test and no #cmd("HTTPD042W")\; run 4.5.1 or
 later where RAKF 1.2.x is in use (@ug-install-prereq).
 
 == Controlling Access to Data Sets <ug-security-dsn>
@@ -383,6 +382,11 @@ The report has the return code 8, the category 4, the reason 0, the message
 this protected data set." The check runs before the data set is looked up, so
 the answer does not tell whether the data set exists. mvsMF writes nothing to
 the console for a refusal.
+
+#idx("job", "submit", "authorization")
+A job submit from a data set is checked in the same way. It needs READ access to
+the data set, for a member to its library, and a refusal is the same report
+(@ug-jobs-submit-ds).
 
 === What Decides Create <ug-security-dsn-create>
 
@@ -1083,8 +1087,7 @@ The output of the step #cmd("TSO"):
 
 #screen(raw(read("../ex/ug-security/r-ops-out.txt"), block: true))
 
-The job log is the one of @ug-security-jp-audit: #cmd("RAKFPROF7  RAKF PROFILES
-UPDATED"). The lines in #cmd("PROFILES"):
+The job log is the one of @ug-security-jp-audit: #cmd("RAKFPROF7  RAKF PROFILES UPDATED"). The lines in #cmd("PROFILES"):
 
 #screen(raw(read("../ex/ug-security/r-ops-prof.txt"), block: true))
 
@@ -1188,7 +1191,7 @@ If you edit the member by hand, these abends reject it:
   #table(columns: (0.9in, 1fr),
     [Abend], [Cause],
     [#cmd("U0300")], [Two lines have the same class, entity and ID. The message is
-      #cmd("RAKFPROF3  I/P RECORDS OUT OF ORDER"); the line before it,
+      #cmd("RAKFPROF3  I/P RECORDS OUT OF ORDER")\; the line before it,
       #cmd("RAKFPROF8"), names one of the two lines.],
     [#cmd("U0400")], [A line with an ID has no line without an ID for the same
       entity, also for #cmd("*") itself. The message is

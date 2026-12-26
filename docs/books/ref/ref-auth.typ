@@ -132,7 +132,7 @@ host name is also #cmd("127.0.0.1").
 *The port.* If the request has no #cmd("Host") header, the port is #cmd("8080").
 Otherwise the module takes the text after the first colon. The port is used as
 it is if the text consists of digits only and its value is between 1 and
-65535. In every other case, including a missing colon, an empty text after the
+65535\. In every other case, including a missing colon, an empty text after the
 colon and a text of more than 5 characters, the module derives the port:
 
 + If the header #cmd("X-Forwarded-Port") holds a valid port (digits only, 1 to
@@ -201,8 +201,7 @@ address (@ref-auth-cookie), and a request that sent it was accepted.
 #idx("HTTPD042W")
 HTTPD 4.5.1 and later test the security product at every start with one logon
 of the reserved user ID #cmd("HTTPPRB") and a password that cannot be right. If
-the product accepts it, HTTPD writes #cmd("HTTPD042W SECURITY SYSTEM ACCEPTS ANY
-USERID, ALL LOGINS REFUSED") and accepts no Basic credential of any user until
+the product accepts it, HTTPD writes #cmd("HTTPD042W SECURITY SYSTEM ACCEPTS ANY USERID, ALL LOGINS REFUSED") and accepts no Basic credential of any user until
 it is started again. The user ID #cmd("STC") is refused in every case, too.
 
 mvsMF has no part in this. It sees a request without a credential, and answers

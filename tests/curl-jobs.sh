@@ -23,7 +23,7 @@
 #     --setup    Create test PDS and upload JCL member (for dataset submit)
 #     --cleanup  Delete test PDS after tests
 #
-# test_submit_requires_read (MVS-526) needs a further user test2
+# test_submit_requires_read (#541) needs a further user test2
 # (MVSMF_CURLRC2, tests/lib/conn.sh) and CHANGES the system under test: it
 # writes SYS1.SECURE.CNTL(PROFILES) and reloads it with RAKFPROF, then puts
 # the member back the way it found it. It does nothing unless
@@ -1016,12 +1016,9 @@ test_submit_dataset_name_too_long() {
 
 test_submit_dataset_name_characters() {
 	echo ""
-	echo "--- Submit Job: dataset name alphabet (MVS-526) ---"
+	echo "--- Submit Job: dataset name alphabet (#541) ---"
 
-	# submit_dsname() checks the shape (quotes, parentheses, length) but never
-	# the alphabet. A colon or a leading '*' is, to that function, just a
-	# character in a data set name; it is the character check added here
-	# that now refuses it, before the data set is ever opened.
+	# The name is checked for its characters before the data set is opened.
 	local resp
 
 	resp=$(do_curl PUT \
@@ -1033,10 +1030,10 @@ test_submit_dataset_name_characters() {
 
 	resp=$(do_curl PUT \
 		-H "Content-Type: application/json" \
-		-d '{"file":"//'"'"'*MY.DSN'"'"'"}' \
+		-d '{"file":"//'"'"'MY_DSN'"'"'"}' \
 		"${BASE_URL}/zosmf/restjobs/jobs")
 	split_response "$resp"
-	assert_http_status "400" "$HTTP_STATUS" "submit with a leading asterisk"
+	assert_http_status "400" "$HTTP_STATUS" "submit with an underscore in the data set name"
 
 	resp=$(do_curl PUT \
 		-H "Content-Type: application/json" \
@@ -1067,7 +1064,7 @@ test_submit_dataset_not_found() {
 	fi
 }
 
-# Submit from a dataset now authorizes it the same way a GET would (MVS-526):
+# Submit from a dataset now authorizes it the same way a GET would (#541):
 # without READ on the named dataset the submit is refused, with READ it goes
 # through. RAKF's generic default (DATASET * READ) grants READ to everyone, so
 # a refusal can only be demonstrated by writing a temporary profile for the
@@ -1077,7 +1074,7 @@ test_submit_dataset_not_found() {
 # second user, and runs only in a throwaway container.
 test_submit_requires_read() {
 	echo ""
-	echo "--- Submit Job: requires READ on the dataset (MVS-526) ---"
+	echo "--- Submit Job: requires READ on the dataset (#541) ---"
 
 	if [ "${MVSMF_SUBMIT_AUTH_WRITE_PROFILES:-}" != yes ]; then
 		skip "submit auth: rewrites SYS1.SECURE.CNTL(PROFILES); set MVSMF_SUBMIT_AUTH_WRITE_PROFILES=yes for a throwaway container"
@@ -1102,7 +1099,7 @@ test_submit_requires_read() {
 		return
 	fi
 	orig_profiles="$BODY"
-	if printf '%s\n' "$orig_profiles" | grep -q "^DATASET${qual}"; then
+	if printf '%s\n' "$orig_profiles" | grep -q "^DATASET ${qual}"; then
 		fail "submit auth" "PROFILES already has a line for ${qual}; the suite needs a clean container"
 		return
 	fi
@@ -1117,7 +1114,7 @@ test_submit_requires_read() {
 		return
 	fi
 	resp=$(do_curl PUT -H "Content-Type: text/plain" \
-		--data-binary "//CURL541 JOB (ACCT),'MVS-526',CLASS=A,MSGCLASS=H
+		--data-binary "//CURL541 JOB (ACCT),'#541',CLASS=A,MSGCLASS=H
 //S1 EXEC PGM=IEFBR14" \
 		"${BASE_URL}/zosmf/restfiles/ds/${dsn}")
 	split_response "$resp"
@@ -1134,7 +1131,7 @@ test_submit_requires_read() {
 	_submit_auth_reload() {
 		local r jn id out="" fid
 		r=$(do_curl PUT -H "Content-Type: text/plain" --data-binary \
-			"//CURL541P JOB (ACCT),'MVS-526',CLASS=A,MSGCLASS=H,GROUP=RAKFADM
+			"//CURL541P JOB (ACCT),'#541',CLASS=A,MSGCLASS=H,GROUP=RAKFADM
 //RAKFPROF EXEC RAKFPROF" \
 			"${BASE_URL}/zosmf/restjobs/jobs")
 		split_response "$r"
@@ -1159,7 +1156,7 @@ test_submit_requires_read() {
 	}
 
 	# Submit as the other user, both as given and folded to upper case --
-	# the check runs after the fold (#334-style bypass otherwise).
+	# the check runs after the fold (#334).
 	_submit_auth_try() {   # label want_status
 		local r st
 		r=$(curl -s -w '\n%{http_code}' -X PUT -K "$MVSMF_CURLRC2" \

@@ -507,7 +507,7 @@ send_not_authorized(Session *session, const char *detail)
 }
 
 /* Authorization gate for a data set or member operation (issue #228; shared
- * with jobsapi.c's submit-from-dataset path, MVS-526).
+ * with jobsapi.c's submit-from-dataset path, #541).
  *
  * Every operation in dsapi.c used to authorize by accident: it ends in an
  * fopen()/remove()/rename(), and OPEN performs a RACF check under whatever ACEE

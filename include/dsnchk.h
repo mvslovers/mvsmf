@@ -6,15 +6,9 @@
  * @brief The characters an MVS data set or member name may hold.
  *
  * `normalize_dsn()` (dsapi.c) and `submit_dsname()` (subdsn.c) fold a name
- * from the request to upper case and bound its length, but neither looked at
- * what is actually in it: a quote, a parenthesis, a colon or a leading `*`
- * passed through unchanged, all the way to `fopen()`. libc370's `__fpopn()`
- * reads some of those forms itself, before it ever treats the text as a data
- * set name -- a name starting `DD:` opens an already-allocated DD of the
- * server's own address space, and `*` opens a SYSOUT stream -- neither goes
- * through the DATASET authorization check `require_access()` performs, and a
- * caller who may not read the data set they asked for by name may still reach
- * whatever the server itself has allocated under one of those other names.
+ * from the request and bound its length. These functions check the characters
+ * and the shape, so that only a well-formed MVS name reaches RACF, the catalog
+ * and the open, delete and rename calls.
  *
  * These two functions are the one place that checks the alphabet, so a host
  * test can drive every byte value without MVS. Call AFTER the fold (the

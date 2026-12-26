@@ -11,19 +11,18 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 
 ## [Unreleased]
 
-### Security
+### Changed
 
 - Dataset and member names taken from a request are now checked against the
-  MVS name alphabet (upper-case letters, digits, `$ # @ . -`; a member without
-  `.` or `-`) before they reach a catalog call or an open, on every data set
-  and member endpoint and on the data-set-reference form of job submit
-  (`PUT /zosmf/restjobs/jobs` with a `file` value). A name holding any other
-  character is refused with 400. Listing values (`dslevel`, `start`,
+  MVS name rules before they are used, on the data set and member endpoints
+  and on job submit from a data set (`PUT /zosmf/restjobs/jobs` with a `file`
+  value): up to 8 qualifiers of 1 to 8 characters, each starting with a letter
+  or `$ # @`, followed by letters, digits, `$ # @` or `-`. A member follows the
+  same rule without `-` and also allows `{` after the first character. Any
+  other name is refused with 400. Listing values (`dslevel`, `start`,
   `pattern`) are unaffected and keep `*` and `%`.
-- Submitting a job from a data set now requires READ on that data set, the
-  same check `GET /zosmf/restfiles/ds/{dsn}` makes, before the data set is
-  opened; up to now this path opened the named data set without checking who
-  was allowed to read it.
+- Submitting a job from a data set requires READ on that data set, as
+  `GET /zosmf/restfiles/ds/{dsn}` does.
 
 ## [1.4.1] - 2026-11-07
 

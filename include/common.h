@@ -392,7 +392,7 @@ int send_not_authorized(Session *session, const char *detail) asm("CMN0015");
  * common.c for why this matters and what it does and does not close.
  *
  * Originally local to dsapi.c (#228); shared with jobsapi.c's
- * submit-from-dataset path (MVS-526), which needs the same READ check before
+ * submit-from-dataset path (#541), which needs the same READ check before
  * it opens the named data set, not a copy of it.
  *
  * For a member operation `dsname` is the PDS, never dsname(member): RACF

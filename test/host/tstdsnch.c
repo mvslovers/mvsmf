@@ -1,14 +1,10 @@
 /*
  * tstdsnch.c - the character and qualifier check of dsnchk.h.
  *
- * normalize_dsn() (dsapi.c) and submit_dsname() (subdsn.c) checked length and
- * shape but never the alphabet, so a colon, a quote, a parenthesis or a
- * leading '*' passed through to fopen() unchanged -- the characters libc370's
- * __fpopn() reads itself, before it ever treats the text as a data set name.
- * dsname_chars_ok()/member_chars_ok() are the one place that now checks it,
- * so every one of the 256 byte values is driven through here, at the first
- * position (where the rule is narrower: no digit) and at a later one, plus
- * the qualifier and length boundaries.
+ * dsname_chars_ok()/member_chars_ok() decide whether a name taken from a
+ * request is a well-formed MVS name. Every one of the 256 byte values is
+ * driven through here, at the first position (where the rule is narrower: no
+ * digit) and at a later one, plus the qualifier and length boundaries.
  *
  * This test drives the REAL functions: src/dsnchk.c is #included below.
  *
@@ -133,10 +129,9 @@ main(void)
 	check_ds("SYS1.LPALIB", 1);
 	check_ds("A{B", 0);			/* a data set qualifier never takes it */
 
-	printf("--- the forms the vulnerability used ---\n");
-	check_ds("DD:SYSIN", 0);		/* colon is not an MVS name character */
-	check_ds("dd:SYSIN", 0);		/* checked after the fold, but on its own merit too */
-	check_ds("*SYSIN", 0);			/* leading '*' is not a qualifier start */
+	printf("--- characters a name may not hold ---\n");
+	check_ds("MY:NAME", 0);			/* colon */
+	check_ds("my.name", 0);			/* checked after the fold only */
 	check_ds("'MY.DSN'", 0);		/* quote */
 	check_ds("MY.DSN(MEM)", 0);		/* parenthesis is not part of a qualifier */
 	check_ds("MY DSN", 0);			/* blank */

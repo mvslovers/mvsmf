@@ -350,10 +350,8 @@ rent = false          # mbtcheck.h keeps file-static counters
 [test.TSTVOLSR]
 rent = false          # mbtcheck.h keeps file-static counters
 
-# TSTDSNCH: the character and qualifier shape of a data set or member name.
-# normalize_dsn() and submit_dsname() checked length and shape but never the
-# alphabet, so a colon, a quote, a parenthesis or a leading '*' passed
-# through to fopen() unchanged. Every one of the 256 byte values is driven
+# TSTDSNCH: the character and qualifier shape of a data set or member name
+# (dsnchk.h). Every one of the 256 byte values is driven
 # through at the first position (narrower: no digit) and a later one, plus
 # the qualifier and length boundaries. Portable C (`mbt test`); the TU
 # #includes src/dsnchk.c so it drives the real decision dsapi.c and

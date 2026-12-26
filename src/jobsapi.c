@@ -1864,11 +1864,8 @@ submit_file(Session *session, VSFILE *intrdr, const char *filename,
 	}
 
 	/* Fold to upper case before the character check and before
-	   require_access() (MVS-526), the same reason dsapi.c folds before it
-	   authorizes (#334): http_check_auth() reads SAF rc 4 ("no profile covers
-	   the resource") as permitted, so authorizing the name as the caller
-	   typed it and then opening the folded one would let a lower-case name
-	   bypass READ by no-match. */
+	   require_access(), as dsapi.c does (#334): the name that is authorized
+	   has to be the name that is opened. */
 	{
 		size_t fi;
 
@@ -1878,7 +1875,7 @@ submit_file(Session *session, VSFILE *intrdr, const char *filename,
 	}
 
 	/* The alphabet, not just the length submit_dsname() already bounded
-	   (dsnchk.h, MVS-526): a name holding a character outside the set an MVS
+	   (dsnchk.h): a name holding a character outside the set an MVS
 	   data set or member name may have must not reach require_access() or
 	   fopen(). dsname may be qualified (DSN(MEMBER)); submit_dsname() already
 	   guarantees a balanced, non-empty parenthesis when one is present, so the
@@ -1921,12 +1918,8 @@ submit_file(Session *session, VSFILE *intrdr, const char *filename,
 			goto quit;
 		}
 
-		/* READ on the data set, never dsname(member) (issue #228, MVS-526):
-		   a submit reads the named data set exactly as a GET would, and must
-		   not open it under the server's own authority (OPEN under
-		   ASXBSENV, httpd#176) when the caller has none of their own. This
-		   is the gate dsapi.c's data set handlers have always had and the
-		   submit path never did. */
+		/* READ on the data set, never dsname(member) (issue #228): a submit
+		   reads the named data set, so it needs what a GET needs (#541). */
 		if (require_access(session, base, RACF_ATTR_READ) != 0) {
 			rc = -1;
 			goto quit;

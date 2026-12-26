@@ -1460,7 +1460,7 @@ HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -K "$MVSMF_CURLRC" \
 	"${BASE_URL}/zosmf/restfiles/ds/${TEST_PDS}(TOOLONGMEMBER)")
 assert_http_status "400" "$HTTP_CODE" "GET with member >8 chars returns 400"
 
-# --- Name alphabet validation (MVS-526) ---
+# --- Name alphabet validation (#541) ---
 # A name may be the right length and still hold a character an MVS data set or
 # member name cannot: neither submit_dsname() (#477) nor normalize_dsn() ever
 # checked that before this. dslevel/start/pattern are listing values, not
@@ -1468,7 +1468,7 @@ assert_http_status "400" "$HTTP_CODE" "GET with member >8 chars returns 400"
 # dslevel=**, dslevel=CURL*) are the regression guard for that; nothing here
 # touches them.
 echo ""
-echo "--- Name alphabet validation (MVS-526) ---"
+echo "--- Name alphabet validation (#541) ---"
 
 BAD_DSN="${MVSMF_USER}.CURL:BAD"
 BAD_MEMBER="BAD-MEM"
@@ -2669,7 +2669,7 @@ echo ""
 echo "--- Authorization: refusal and its control (issue #228) ---"
 
 DENY_DS="SYS1.SECURE.NOSUCH"
-ALLOW_DS="${MVSMF_USER}.CURL.NOSUCH228"
+ALLOW_DS="${MVSMF_USER}.CURL.NOSU228"
 
 # The console baseline. Every refusal below has to leave it untouched: a gate
 # that sends the refusal and then performs the operation anyway is invisible in
@@ -2777,7 +2777,7 @@ echo "--- Allocation failure report (issue #317) ---"
 RESP=$(curl -s -w '\n%{http_code}' -X POST -K "$MVSMF_CURLRC" \
 	-H "Content-Type: application/json" \
 	--data-binary '{"dsorg":"PS","alcunit":"CYL","primary":999999,"secondary":1,"recfm":"FB","lrecl":80,"blksize":800}' \
-	"${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.TOOBIG317")
+	"${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.TOOBG317")
 HTTP_CODE=$(echo "$RESP" | tail -1)
 CONTENT=$(echo "$RESP" | sed '$d')
 ALLOC_FAIL_BODY="$CONTENT"
@@ -2790,7 +2790,7 @@ assert_json_field "$CONTENT" '.message' "Dynamic allocation Error" "alloc: messa
 
 # nothing may be left behind by a failed create
 HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -K "$MVSMF_CURLRC" \
-	"${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.TOOBIG317")
+	"${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.TOOBG317")
 assert_http_status "404" "$HTTP_CODE" "alloc: a failed create leaves nothing behind"
 
 # --- Non-admin refusals (needs a second, ordinary userid) ---

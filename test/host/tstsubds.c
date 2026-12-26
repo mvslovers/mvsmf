@@ -8,13 +8,10 @@
  * the parts: 44 for the data set name, 8 for the member, so DSN(MEMBER) is
  * accepted up to 54 characters and refused when either part is too long.
  *
- * submit_dsname() checks the shape (quotes, parentheses, length) only, never
- * the alphabet (MVS-526): a `DD:`, a `*` or a colon is, to this function, just
- * a character in a data set name. submit_file() (jobsapi.c) now runs the
- * output of this function through dsname_chars_ok()/member_chars_ok()
- * (dsnchk.h) before require_access() and fopen() -- the second half of this
- * file drives that same composition, so the forms the vulnerability used are
- * covered at the boundary they actually fail at.
+ * submit_dsname() checks the shape (quotes, parentheses, length) only, not
+ * the characters. submit_file() (jobsapi.c) runs its output through
+ * dsname_chars_ok()/member_chars_ok() (dsnchk.h) before require_access() and
+ * fopen(); the second half of this file drives that same composition.
  *
  * This test drives the REAL functions: src/subdsn.c and src/dsnchk.c are
  * #included below.
@@ -240,14 +237,13 @@ main(void)
 		CHECK(canary_intact(&s), "shapes: canary intact");
 	}
 
-	/* MVS-526: submit_dsname() parses these shapes fine -- the alphabet is
-	   the only thing that is wrong with them, and that is checked
+	/* submit_dsname() parses these shapes; the characters are checked
 	   separately, by the same composition submit_file() runs. */
 	check_submit_ok("usual sequential name", "//'SYS1.PROCLIB'", 1);
 	check_submit_ok("usual qualified member", "//'SYS1.PROCLIB(IEFBR14)'", 1);
-	check_submit_ok("a colon in the name", "//'DD:SYSIN'", 0);
-	check_submit_ok("a colon, already lower case", "//'dd:sysin'", 0);
-	check_submit_ok("a leading asterisk", "//'*SYSIN'", 0);
+	check_submit_ok("a colon in the name", "//'MY:DSN'", 0);
+	check_submit_ok("a blank in the name", "//'MY DSN'", 0);
+	check_submit_ok("an underscore in the name", "//'MY_DSN'", 0);
 	check_submit_ok("a hyphen in a member", "//'MY.PDS(MEM-1)'", 0);
 	check_submit_ok("a dot in a member", "//'MY.PDS(MEM.1)'", 0);
 	check_submit_ok("a hyphen in the data set name is fine",

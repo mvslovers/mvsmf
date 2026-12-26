@@ -9,7 +9,8 @@
 #   (the same with "read" and with "update" in place of "none")
 #
 # Without an argument the script records the sessions of one user (the ones
-# of the tasks "submit", "find", "check", "read" and "purge").  With the
+# of the tasks "submit", "find", "check", "read", "cancel" and "purge").  With
+# the argument cancel it records the sessions of the task "cancel" only.  With the
 # argument none, read or update it records the four sessions of the task "see
 # the jobs of others", for one state of the JESSPOOL profiles; run it three
 # times, after the profiles have been set as described below.
@@ -27,13 +28,15 @@
 #     submits.  A session logged on with a token alone has none (the sessions
 #     use Basic authentication).
 #   - the program IEBGENER and the program IEFBR14, as on any MVS 3.8j system.
+#   - the procedure ASMFCLG (assemble, link edit and go): the job of the task
+#     "cancel", MVSMFDM7, is a program that waits for ten minutes.
 #   - one data set, created by the script and deleted by it at the start of
 #     the next run:  <MVSMF_USER>.MVSMF.DEMOJCL(JOB2)  (a PDS of one
 #     track, RECFM FB LRECL 80).  The script creates it with the data set
 #     services of mvsMF (ug-data); it needs the right to create data sets
 #     under its own high-level qualifier.
-#   - the jobs MVSMFDM1 to MVSMFDM5 of MVSMF_USER.  At the start, the script
-#     purges every job of MVSMF_USER whose name starts with MVSMFDM, so a
+#   - the jobs MVSMFDM1 to MVSMFDM5 and MVSMFDM7 of MVSMF_USER (MVSMFDM6
+#     belongs to jobs-held.sh).  At the start, the script purges every job of MVSMF_USER whose name starts with MVSMFDM, so a
 #     second run starts clean.  The jobs the sessions leave behind in the
 #     checkpoint are purged by the same step at the next run.
 #   - no side effect on other chapters.  The job ids differ from run to run.
@@ -131,11 +134,82 @@ purge_demo() {
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/jobs.XXXXXX") || exit 1
 trap 'rm -rf "$TMP"' EXIT
 
+# cancel_sessions -> the sessions of the task "cancel a job"
+cancel_sessions() {
+	# a program that waits for ten minutes: assemble, link edit and go
+	ses ug-jobs/j-cancel-submit.txt "$(cat <<'EOF'
+curl -s -X PUT -u "$MVSMF_USER:$MVSMF_PASS" \
+  -H 'Content-Type: text/plain' \
+  --data-binary @- "$MVSMF_URL/zosmf/restjobs/jobs" <<'JCL'
+//MVSMFDM7 JOB (ACCT),'MVSMF DEMO 7',CLASS=A,MSGCLASS=H
+//STEP1    EXEC ASMFCLG
+//ASM.SYSIN DD *
+WAITTEN  CSECT
+         SAVE  (14,12)
+         BALR  12,0
+         USING *,12
+         STIMER WAIT,BINTVL=TENMIN
+         RETURN (14,12),RC=0
+TENMIN   DC    F'60000'
+         END
+/*
+JCL
+EOF
+	)"
+	CJOBID=$(jv ug-jobs/j-cancel-submit.txt jobid)
+	export CJOBID
+	# wait until the assembler and the linkage editor are done
+	sleep 20
+
+	ses ug-jobs/j-cancel-active.txt "$(cat <<'EOF'
+curl -s -u "$MVSMF_USER:$MVSMF_PASS" \
+  "$MVSMF_URL/zosmf/restjobs/jobs/MVSMFDM7/$CJOBID"
+EOF
+	)"
+
+	ses ug-jobs/j-cancel.txt "$(cat <<'EOF'
+curl -si -X PUT -u "$MVSMF_USER:$MVSMF_PASS" \
+  -H 'Content-Type: application/json' \
+  -d '{"request":"cancel","version":"2.0"}' \
+  "$MVSMF_URL/zosmf/restjobs/jobs/MVSMFDM7/$CJOBID"
+EOF
+	)"
+	waitout MVSMFDM7 "$CJOBID" "$MVSMF_USER" "$MVSMF_PASS" || exit 1
+
+	ses ug-jobs/j-cancel-status.txt "$(cat <<'EOF'
+curl -s -u "$MVSMF_USER:$MVSMF_PASS" \
+  "$MVSMF_URL/zosmf/restjobs/jobs/MVSMFDM7/$CJOBID"
+EOF
+	)"
+
+	# the job log, the file JESMSGLG, has the ID 2 in every job
+	ses ug-jobs/j-cancel-log.txt "$(cat <<'EOF'
+curl -s -u "$MVSMF_USER:$MVSMF_PASS" \
+  "$MVSMF_URL/zosmf/restjobs/jobs/MVSMFDM7/$CJOBID/files/2/records"
+EOF
+	)"
+
+	# there is nothing left to stop
+	ses ug-jobs/j-cancel-again.txt "$(cat <<'EOF'
+curl -si -X PUT -u "$MVSMF_USER:$MVSMF_PASS" \
+  -H 'Content-Type: application/json' \
+  -d '{"request":"cancel"}' \
+  "$MVSMF_URL/zosmf/restjobs/jobs/MVSMFDM7/$CJOBID"
+EOF
+	)"
+}
+
 # ---------------------------------------------------------------------------
 # The stage runs: "see the jobs of others"
 # ---------------------------------------------------------------------------
 case "$STAGE" in
 main) ;;
+cancel)
+	purge_demo
+	cancel_sessions
+	purge_demo
+	exit 0
+	;;
 none | read | update)
 	if [ -z "$MVSMF_USER2" ] || [ -z "$MVSMF_PASS2" ]; then
 		echo "the stage runs need MVSMF_USER2 and MVSMF_PASS2" >&2
@@ -184,7 +258,7 @@ EOF
 	exit 0
 	;;
 *)
-	echo "usage: sh capture/jobs.sh [none|read|update]" >&2
+	echo "usage: sh capture/jobs.sh [cancel|none|read|update]" >&2
 	exit 1
 	;;
 esac
@@ -377,16 +451,10 @@ EOF
 )"
 
 # ---------------------------------------------------------------------------
-# 5. cancel (not offered) and purge
+# 5. cancel and purge
 # ---------------------------------------------------------------------------
 
-ses ug-jobs/j-cancel.txt "$(cat <<'EOF'
-curl -si -X PUT -u "$MVSMF_USER:$MVSMF_PASS" \
-  -H 'Content-Type: application/json' \
-  -d '{"request":"cancel","version":"2.0"}' \
-  "$MVSMF_URL/zosmf/restjobs/jobs/MVSMFDM1/$JOBID"
-EOF
-)"
+cancel_sessions
 
 ses ug-jobs/j-purge.txt "$(cat <<'EOF'
 curl -si -X DELETE -u "$MVSMF_USER:$MVSMF_PASS" \

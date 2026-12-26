@@ -1,0 +1,17 @@
+$ curl -s -X PUT -u "$MVSMF_USER:$MVSMF_PASS" \
+  -H 'Content-Type: text/plain' \
+  --data-binary @- "$MVSMF_URL/zosmf/restjobs/jobs" <<'JCL'
+//MVSMFDM7 JOB (ACCT),'MVSMF DEMO 7',CLASS=A,MSGCLASS=H
+//STEP1    EXEC ASMFCLG
+//ASM.SYSIN DD *
+WAITTEN  CSECT
+         SAVE  (14,12)
+         BALR  12,0
+         USING *,12
+         STIMER WAIT,BINTVL=TENMIN
+         RETURN (14,12),RC=0
+TENMIN   DC    F'60000'
+         END
+/*
+JCL
+{"subsystem":"JES2","jobname":"MVSMFDM7","jobid":"JOB00042","owner":"SMITH","type":"JOB","class":"A","url":"http://localhost:8080/zosmf/restjobs/jobs/MVSMFDM7/JOB00042","files-url":"http://localhost:8080/zosmf/restjobs/jobs/MVSMFDM7/JOB00042/files","status":"ACTIVE","retcode":null}

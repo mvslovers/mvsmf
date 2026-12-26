@@ -147,9 +147,10 @@ the whole path:
 
 #screen(raw(read("../ex/ug-uss/u-list-file.txt"), block: true))
 
-A path that does not exist answers 404 (@ug-uss-errors), with the message
-#cmd("File not found"), or #cmd("Path not found") when the directory above it
-is missing. A request without #cmd("path") answers 400.
+A path that does not exist answers 404 (@ug-uss-errors). From mvsMF 1.5.0 the
+message is #cmd("File not found"), also when the directory above the name is
+missing; releases before it answer #cmd("Path not found") in that case. A
+request without #cmd("path") answers 400.
 
 == Reading a File <ug-uss-read>
 

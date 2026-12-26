@@ -565,7 +565,9 @@ area are in its chapter.
     [Request body], [A request that declares a length of 16 MB (16,777,216
       bytes) or more gets 413. A chunked request gets 413 when its chunks add
       up to that size. A smaller body is read into storage in one piece. If
-      the storage is not there, the answer is 500.],
+      the storage is not there, the answer is 500. An HTTPD before 4.5.0 itself
+      answers a #cmd("POST") with a #cmd("Content-Length") of 4000 bytes or more
+      with 413 and the plain text #cmd("413 Payload Too Large").],
     [Wait for the request body], [mvsMF reads the body one byte at a time. It
       waits 50 ms for a byte and gives up after 200 waits, that is after 10
       seconds. The operator gets MVSMF007W.],

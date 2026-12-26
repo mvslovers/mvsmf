@@ -196,7 +196,8 @@ mvsMF 1.4.2 changes these behaviours against 1.4.1:
       characters of a level. Another character answers 400.], [@ug-data-list],
     [A job submit from a data set needs READ access to that data set.],
       [@ug-jobs-submit-ds],
-    [A create request is no longer limited to 4095 bytes of its body. A body
+    [With HTTPD 4.5.0 or later a create request is no longer limited to 4095
+      bytes of its body. A body
       that is too large for the server to hold answers 413, and a storage
       shortage answers 500.], [@ug-data-create],
   )

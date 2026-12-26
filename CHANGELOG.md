@@ -48,7 +48,9 @@ the package. Built against **libc370 2.29.1**, as 1.4.1.
   `GET /zosmf/restfiles/ds/{dsn}` does.
 - Creating a data set (`POST /zosmf/restfiles/ds/{dsn}`) reads the request body
   the same way the other endpoints do. A body too large for the server to hold
-  is answered with 413.
+  is answered with 413. An HTTPD before 4.5.0 itself answers a create request
+  with a `Content-Length` of 4000 bytes or more with 413 and the plain text
+  `413 Payload Too Large`.
 
 ## [1.4.1] - 2026-11-07
 

@@ -123,7 +123,8 @@ before it looks at the catalog. A name of another form answers #cmd("400").
   )
 ]
 
-The report of a name has category 6, rc 8, reason 1. The member list takes
+The report of a name in the path or in #cmd("dslevel") has category 6, rc 8,
+reason 1. The member list takes
 #cmd("*") and #cmd("%") in its parameter #cmd("pattern"), and #cmd("start") is a
 name without wildcards. _Change from mvsMF 1.4.1:_ a data set name with a
 qualifier of more than 8 characters answered #cmd("404") or #cmd("500") before.
@@ -656,6 +657,9 @@ checks of its own (@ref-ds-create-rakf). The body is a JSON object. mvsMF finds 
 a plain text search for the name of the field: a field name inside a string
 value can be found by mistake, and a numeric field must be a number, not a
 string. The size of the body is limited as for every route (@ref-conv-limits).
+An HTTPD before 4.5.0 itself answers a create request with a
+#cmd("Content-Length") of 4000 bytes or more with #cmd("413") and the plain text
+#cmd("413 Payload Too Large").
 
 #tab(caption: [Fields of the create body])[
   #table(columns: (0.95in, 0.7in, 1fr),

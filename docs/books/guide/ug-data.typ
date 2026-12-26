@@ -99,6 +99,9 @@ parameters: the code gives the same answer for all of them.
 A body that mvsMF cannot hold answers #cmd("413")
 (#cmd("The request body is too large"), 16,777,216 bytes or more) or
 #cmd("500") (#cmd("Storage for the request body could not be obtained")).
+An HTTPD before 4.5.0 itself answers a create request with a
+#cmd("Content-Length") of 4000 bytes or more with #cmd("413") and the plain text
+#cmd("413 Payload Too Large").
 
 The field #cmd("like") names an existing data set as a model. The other fields
 then override the model, and none is required. The _mvsMF Reference_ describes

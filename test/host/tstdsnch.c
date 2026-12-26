@@ -156,8 +156,11 @@ main(void)
 	check_mbr("MEMBER123", 0);		/* ...9 is not */
 
 	printf("--- qualifier count ---\n");
-	check_ds("A.B.C.D.E.F.G.H", 1);	/* 8 qualifiers */
-	check_ds("A.B.C.D.E.F.G.H.I", 0);	/* 9 qualifiers */
+	/* No limit of its own: the 44 characters the callers enforce bound the
+	   count, at 22. */
+	check_ds("A.B.C.D.E.F.G.H", 1);		/* 8 qualifiers */
+	check_ds("A.B.C.D.E.F.G.H.I", 1);	/* 9 qualifiers */
+	check_ds("A.B.C.D.E.F.G.H.I.J.K.L.M.N.O.P.Q.R.S.T.U.V", 1); /* 22 */
 
 	return mbt_test_summary("TSTDSNCH");
 }

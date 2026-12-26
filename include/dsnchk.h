@@ -29,9 +29,10 @@
  * Does `dsname` hold only the characters a cataloged MVS data set name may
  * have?
  *
- * One to eight qualifiers (an uncataloged or temporary name is not this
- * function's concern -- it only reads the text), separated by single dots, no
- * leading or trailing dot and no two dots running together. Each qualifier is
+ * Qualifiers (an uncataloged or temporary name is not this function's
+ * concern -- it only reads the text) separated by single dots, no leading or
+ * trailing dot and no two dots running together. Their number is not limited
+ * here: the 44 characters of the whole name bound it. Each qualifier is
  * one to eight characters: the first a letter or a national character
  * ($ # @), the rest those plus a digit or a hyphen.
  *

@@ -11,7 +11,8 @@ net rather than the only one.
 A data set or member name taken from a request is folded to upper case and
 checked against the MVS name rules before it is authorized or looked up:
 
-- a data set name has 1 to 8 qualifiers, separated by dots;
+- a data set name is at most 44 characters long and consists of one or more
+  qualifiers, separated by dots;
 - a qualifier has 1 to 8 characters: the first is a letter or `$ # @`, the
   others are letters, digits, `$ # @` or `-`;
 - a member name has 1 to 8 characters: the first is a letter or `$ # @`, the

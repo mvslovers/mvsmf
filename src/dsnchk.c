@@ -11,7 +11,7 @@
    needs it; a data set qualifier does not. */
 #define DSNCHK_REST_MBR	"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$#@{"
 
-#define DSNCHK_MAX_QUAL	8	/* an MVS data set name has at most 8 levels */
+#define DSNCHK_MAX_PART	8	/* length of a qualifier or a member name */
 
 /* One qualifier (or the member name, which follows the same first-character
    rule): 1-8 characters, first in DSNCHK_FIRST, the rest in `rest`. */
@@ -20,7 +20,7 @@ dsnchk_part_ok(const char *part, size_t len, const char *rest)
 {
 	size_t	i;
 
-	if (len == 0 || len > DSNCHK_MAX_QUAL) {
+	if (len == 0 || len > DSNCHK_MAX_PART) {
 		return 0;
 	}
 	if (strchr(DSNCHK_FIRST, part[0]) == NULL) {
@@ -41,25 +41,18 @@ int
 dsname_chars_ok(const char *dsname)
 {
 	const char	*start;
-	size_t		qualifiers;
 
 	if (!dsname || !*dsname) {
 		return 0;
 	}
 
 	start = dsname;
-	qualifiers = 0;
 
 	for (;;) {
 		const char	*dot = strchr(start, '.');
 		size_t		len = dot ? (size_t)(dot - start) : strlen(start);
 
 		if (!dsnchk_part_ok(start, len, DSNCHK_REST_DS)) {
-			return 0;
-		}
-
-		qualifiers++;
-		if (qualifiers > DSNCHK_MAX_QUAL) {
 			return 0;
 		}
 

@@ -26,8 +26,8 @@ handler in this file and on the data-set-reference form of
 value), which authorizes the named data set the same way a `GET` would before
 it opens it for the internal reader.
 
-The `dslevel` query parameter of `GET /zosmf/restfiles/ds` is the one
-exception: it is a listing pattern, not a name, and keeps `*` and `%`.
+The `dslevel` query parameter of `GET /zosmf/restfiles/ds` is a listing
+pattern, not a name. Its wildcards are `*` and `?`; `%` is not a wildcard there.
 
 ## Attribute per operation
 

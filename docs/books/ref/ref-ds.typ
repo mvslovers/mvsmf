@@ -141,7 +141,7 @@ response to a request with an #cmd("Authorization") header also carries the
 session cookie when HTTPD has a token for the user.
 
 The framing of a reply depends on the request. A reply that reads (a list, a
-member list, a read) has no #cmd("Content-Length"); HTTPD sends it in chunks.
+member list, a read) has no #cmd("Content-Length")\; HTTPD sends it in chunks.
 The success of a create is #cmd("201") with the content type
 #cmd("application/json") and no body; it is chunked and has no
 #cmd("Content-Length"). The success of a write, a delete and a rename is

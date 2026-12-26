@@ -347,7 +347,7 @@ To cure it:
 
 Do not define a user #cmd("HTTPPRB"): the test uses it at every start. A login
 as #cmd("STC") is always refused, because that account belongs to the started
-tasks. A HTTPD before 4.5.1 has no test and no #cmd("HTTPD042W"); run 4.5.1 or
+tasks. A HTTPD before 4.5.1 has no test and no #cmd("HTTPD042W")\; run 4.5.1 or
 later where RAKF 1.2.x is in use (@ug-install-prereq).
 
 == Controlling Access to Data Sets <ug-security-dsn>
@@ -1186,7 +1186,7 @@ If you edit the member by hand, these abends reject it:
   #table(columns: (0.9in, 1fr),
     [Abend], [Cause],
     [#cmd("U0300")], [Two lines have the same class, entity and ID. The message is
-      #cmd("RAKFPROF3  I/P RECORDS OUT OF ORDER"); the line before it,
+      #cmd("RAKFPROF3  I/P RECORDS OUT OF ORDER")\; the line before it,
       #cmd("RAKFPROF8"), names one of the two lines.],
     [#cmd("U0400")], [A line with an ID has no line without an ID for the same
       entity, also for #cmd("*") itself. The message is

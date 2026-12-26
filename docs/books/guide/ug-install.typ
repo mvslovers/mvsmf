@@ -519,7 +519,7 @@ in this order.
   not look at that return code, and its #cmd("GUARD") lets it run
   (@ug-install-accept).
 + *Check* as in @ug-install-check. The list of #cmd("TZMF140") shows a function
-  that was deleted by #cmd("TZMF141"); the list of #cmd("TZMF141") shows
+  that was deleted by #cmd("TZMF141")\; the list of #cmd("TZMF141") shows
   #cmd("REC APP") in the target zone. The function is applied and not accepted.
 + *Look at the STEPLIB.* It must still name #cmd("MVSMF.LINKLIB") before any
   library that holds a copy of #cmd("MVSMF"). An upgrade where the STEPLIB names
@@ -571,7 +571,7 @@ Do these steps in this order, then continue with 1.4.1 as above.
   has no entry for a restore. The step #cmd("ACCEPT") accepts a return code up
   to 4 for that reason.
 + *Check* as in @ug-install-check. The list of #cmd("TZMF130") shows a function
-  that was deleted by #cmd("TZMF140"); the list of #cmd("TZMF140") shows
+  that was deleted by #cmd("TZMF140")\; the list of #cmd("TZMF140") shows
   #cmd("REC APP ACC").
 + *Look at the STEPLIB.* It must still name #cmd("MVSMF.LINKLIB") before any
   library that holds a copy of #cmd("MVSMF"). An upgrade where the STEPLIB names

@@ -383,6 +383,31 @@ JsonBuilder *createResponseBuilder(Session *session) asm("CMN0027");
  */
 int send_not_authorized(Session *session, const char *detail) asm("CMN0015");
 
+/**
+ * @brief Authorization gate for a data set or member operation (issue #228)
+ *
+ * Checks READ/UPDATE/ALTER (RACF_ATTR_*, mvs/racf.h) on the DATASET profile
+ * named by `dsname` under the caller's own ACEE, race-free with whatever
+ * another worker is doing to ASXBSENV (httpd#176) -- see the definition in
+ * common.c for why this matters and what it does and does not close.
+ *
+ * Originally local to dsapi.c (#228); shared with jobsapi.c's
+ * submit-from-dataset path (MVS-526), which needs the same READ check before
+ * it opens the named data set, not a copy of it.
+ *
+ * For a member operation `dsname` is the PDS, never dsname(member): RACF
+ * profiles cover data sets, and there is no member granularity to ask for.
+ *
+ * @param session Current session context
+ * @param dsname  The data set (never dsname(member)) to check, already
+ *                folded to upper case (see dsnchk.h -- fold and check the
+ *                alphabet before this, not after)
+ * @param attr    RACF_ATTR_READ, RACF_ATTR_UPDATE or RACF_ATTR_ALTER
+ * @return 0 when permitted. On refusal the response has already been sent
+ *         and the caller must return without touching the data set.
+ */
+int require_access(Session *session, const char *dsname, int attr) asm("CMN0028");
+
 /** @brief The z/OSMF error report for an unsupported fileEncoding (#391)
  *
  * Measured against a real z/OSMF (version 29 / z/OS 05.29.00): a text read

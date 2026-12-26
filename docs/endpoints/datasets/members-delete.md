@@ -24,6 +24,7 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 - HTTP 400 (Bad Request)
     - Missing dataset or member name
     - Dataset or member name too long
+    - Dataset or member name holds a character outside the MVS name alphabet (see [Authorization](authorization.md))
 - HTTP 404 (Not Found)
     - Member not found
 - HTTP 500 (Internal Server Error)

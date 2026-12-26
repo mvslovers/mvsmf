@@ -1460,6 +1460,54 @@ HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -K "$MVSMF_CURLRC" \
 	"${BASE_URL}/zosmf/restfiles/ds/${TEST_PDS}(TOOLONGMEMBER)")
 assert_http_status "400" "$HTTP_CODE" "GET with member >8 chars returns 400"
 
+# --- Name alphabet validation (MVS-526) ---
+# A name may be the right length and still hold a character an MVS data set or
+# member name cannot: neither submit_dsname() (#477) nor normalize_dsn() ever
+# checked that before this. dslevel/start/pattern are listing values, not
+# names, and keep * and % -- the wildcard listing tests above (dslevel=*,
+# dslevel=**, dslevel=CURL*) are the regression guard for that; nothing here
+# touches them.
+echo ""
+echo "--- Name alphabet validation (MVS-526) ---"
+
+BAD_DSN="${MVSMF_USER}.CURL:BAD"
+BAD_MEMBER="BAD-MEM"
+
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -K "$MVSMF_CURLRC" \
+	"${BASE_URL}/zosmf/restfiles/ds/${BAD_DSN}")
+assert_http_status "400" "$HTTP_CODE" "GET dataset-name with a colon returns 400"
+
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -K "$MVSMF_CURLRC" \
+	"${BASE_URL}/zosmf/restfiles/ds/${TEST_PDS}(${BAD_MEMBER})")
+assert_http_status "400" "$HTTP_CODE" "GET member with a hyphen returns 400"
+
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
+	-X PUT -K "$MVSMF_CURLRC" -H "Content-Type: application/octet-stream" \
+	--data-binary $'x\n' \
+	"${BASE_URL}/zosmf/restfiles/ds/${BAD_DSN}")
+assert_http_status "400" "$HTTP_CODE" "PUT dataset-name with a colon returns 400"
+
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
+	-X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${BAD_DSN}")
+assert_http_status "400" "$HTTP_CODE" "DELETE dataset-name with a colon returns 400"
+
+# self-contained: the target must not already exist, or "already exists"
+# would mask whatever the like= check answers
+curl -s -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${TEST_SEQ}.LIKEBAD" >/dev/null 2>&1 || true
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
+	-X POST -K "$MVSMF_CURLRC" -H "Content-Type: application/json" \
+	-d "{\"like\":\"${BAD_DSN}\"}" \
+	"${BASE_URL}/zosmf/restfiles/ds/${TEST_SEQ}.LIKEBAD")
+assert_http_status "400" "$HTTP_CODE" "create with a bad-character like= returns 400"
+
+# Rename control body: the OLD name (from-dataset.dsn) is checked too, not
+# just the URL (new) name.
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
+	-X PUT -K "$MVSMF_CURLRC" -H "Content-Type: application/json" \
+	-d "{\"request\":\"rename\",\"from-dataset\":{\"dsn\":\"${BAD_DSN}\"}}" \
+	"${BASE_URL}/zosmf/restfiles/ds/${TEST_SEQ2}")
+assert_http_status "400" "$HTTP_CODE" "rename from a bad-character source name returns 400"
+
 # --- Rename sequential dataset ---
 echo ""
 echo "--- Rename Sequential Dataset ---"

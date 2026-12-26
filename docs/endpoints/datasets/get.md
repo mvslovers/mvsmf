@@ -43,6 +43,7 @@ On successful completion, this request returns HTTP status code 200 (OK) with th
 ## Error Responses
 - HTTP 400 (Bad Request)
     - Dataset is a PDS (use the member endpoint instead)
+    - Dataset name holds a character outside the MVS name alphabet (see [Authorization](authorization.md))
     - `X-IBM-Data-Type: record` on a RECFM=V data set (V, VB, VS or VBS), `category`
       6, `rc` 8, `reason` 12: `{"rc":8,"category":6,"reason":12,"message":"Record mode (X-IBM-Data-Type: record) is not supported for RECFM=V data sets; use X-IBM-Data-Type: binary or text"}`.
       The check runs before the first byte of the answer, so no data is sent.

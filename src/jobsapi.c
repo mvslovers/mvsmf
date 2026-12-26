@@ -9,6 +9,7 @@
 
 #include <mvs/jes2.h>
 #include <ibm/jes2/pddb.h>
+#include <mvs/racf.h>
 #include <mvs/thread.h>
 #include <mvs/recovery.h>
 #include <mvs/vsam.h>
@@ -16,6 +17,7 @@
 #include <ext/time64.h>
 
 #include "common.h"
+#include "dsnchk.h"
 #include "httpcgi.h"
 #include "jclines.h"
 #include "jobauth.h"
@@ -1859,6 +1861,76 @@ submit_file(Session *session, VSFILE *intrdr, const char *filename,
 						RC_ERROR, REASON_SUBMIT_FILE_OPEN, msg, NULL, 0);
 		rc = -1;
 		goto quit;
+	}
+
+	/* Fold to upper case before the character check and before
+	   require_access() (MVS-526), the same reason dsapi.c folds before it
+	   authorizes (#334): http_check_auth() reads SAF rc 4 ("no profile covers
+	   the resource") as permitted, so authorizing the name as the caller
+	   typed it and then opening the folded one would let a lower-case name
+	   bypass READ by no-match. */
+	{
+		size_t fi;
+
+		for (fi = 0; dsname[fi]; fi++) {
+			dsname[fi] = (char) toupper((unsigned char) dsname[fi]);
+		}
+	}
+
+	/* The alphabet, not just the length submit_dsname() already bounded
+	   (dsnchk.h, MVS-526): a name holding a character outside the set an MVS
+	   data set or member name may have must not reach require_access() or
+	   fopen(). dsname may be qualified (DSN(MEMBER)); submit_dsname() already
+	   guarantees a balanced, non-empty parenthesis when one is present, so the
+	   split here is just where the alphabet is checked -- never across it. */
+	{
+		char		base[DSNAME_STR_SIZE + 1];
+		char		member[MEMBER_MAX + 1];
+		const char	*paren = strchr(dsname, '(');
+		size_t		baselen = paren ? (size_t)(paren - dsname) : strlen(dsname);
+		int		ok;
+
+		if (baselen >= sizeof(base)) {
+			baselen = sizeof(base) - 1;	/* unreachable: submit_dsname() already bounded it */
+		}
+		memcpy(base, dsname, baselen);
+		base[baselen] = '\0';
+
+		member[0] = '\0';
+		if (paren) {
+			const char	*mstart = paren + 1;
+			size_t		mlen = strlen(mstart);
+
+			if (mlen > 0) {
+				mlen--;		/* drop the closing ')' submit_dsname() guaranteed */
+			}
+			if (mlen >= sizeof(member)) {
+				mlen = sizeof(member) - 1;
+			}
+			memcpy(member, mstart, mlen);
+			member[mlen] = '\0';
+		}
+
+		ok = dsname_chars_ok(base) && (!paren || member_chars_ok(member));
+		if (!ok) {
+			char msg[MAX_ERR_MSG_LENGTH] = {0};
+			snprintf(msg, sizeof(msg), ERR_MSG_SUBMIT_FILE_OPEN, filename);
+			sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST, CATEGORY_SERVICE,
+							RC_ERROR, REASON_SUBMIT_FILE_OPEN, msg, NULL, 0);
+			rc = -1;
+			goto quit;
+		}
+
+		/* READ on the data set, never dsname(member) (issue #228, MVS-526):
+		   a submit reads the named data set exactly as a GET would, and must
+		   not open it under the server's own authority (OPEN under
+		   ASXBSENV, httpd#176) when the caller has none of their own. This
+		   is the gate dsapi.c's data set handlers have always had and the
+		   submit path never did. */
+		if (require_access(session, base, RACF_ATTR_READ) != 0) {
+			rc = -1;
+			goto quit;
+		}
 	}
 
 	fp = fopen(dsname, "re");

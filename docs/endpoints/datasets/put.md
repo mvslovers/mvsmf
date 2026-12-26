@@ -47,6 +47,7 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 ## Error Responses
 - HTTP 400 (Bad Request)
     - Dataset is a PDS (use the member endpoint instead)
+    - Dataset name holds a character outside the MVS name alphabet (see [Authorization](authorization.md))
     - Missing Content-Length or Transfer-Encoding header
 - HTTP 412 (Precondition Failed)
     - `If-Match` was supplied and the dataset no longer matches it (`reason` 10).
@@ -131,7 +132,10 @@ from the dataset's own DCB (LRECL, or BLKSIZE for RECFM=U). Records above
 
 Requires **UPDATE** on the data set (ALTER on both names for a rename) in class `DATASET` (issue #228). The check runs
 before any catalog, VTOC or data set access, so a refusal is indistinguishable
-from "does not exist".
+from "does not exist". For a rename, the source name taken from the request
+body is checked against the MVS name alphabet the same way the URL name is
+(see [Authorization](authorization.md)); a name outside it is a 400, before
+either name is authorized.
 
 A refusal answers **HTTP 500** with `category 4`, `rc 8`, `reason 0` and the
 explanation in `details[]` — the shape a real z/OSMF sends; 403 is not a z/OSMF

@@ -6,6 +6,21 @@ under whatever ACEE the address space held at the time; now the operation is
 authorized against the caller's own identity first, and the open is a second
 net rather than the only one.
 
+## The name is checked before it is authorized
+
+A data set or member name taken from a request is checked against the MVS
+alphabet (upper-case letters, digits, `$ # @ . -`, a member without `.` or
+`-`) before it is folded to upper case for the check below, and before it
+reaches a catalog call. A name holding any other character answers `400 Bad
+Request` and is never looked at by RACF or the catalog. This runs on every
+handler in this file and on the data-set-reference form of
+[job submit](../jobs/submit.md) (`PUT /zosmf/restjobs/jobs` with a `file`
+value), which authorizes the named data set the same way a `GET` would before
+it opens it for the internal reader.
+
+The `dslevel` query parameter of `GET /zosmf/restfiles/ds` is the one
+exception: it is a listing pattern, not a name, and keeps `*` and `%`.
+
 ## Attribute per operation
 
 The class is always `DATASET`. A member operation is authorized on the

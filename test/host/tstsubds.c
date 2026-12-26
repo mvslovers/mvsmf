@@ -8,7 +8,16 @@
  * the parts: 44 for the data set name, 8 for the member, so DSN(MEMBER) is
  * accepted up to 54 characters and refused when either part is too long.
  *
- * This test drives the REAL function: src/subdsn.c is #included below.
+ * submit_dsname() checks the shape (quotes, parentheses, length) only, never
+ * the alphabet (MVS-526): a `DD:`, a `*` or a colon is, to this function, just
+ * a character in a data set name. submit_file() (jobsapi.c) now runs the
+ * output of this function through dsname_chars_ok()/member_chars_ok()
+ * (dsnchk.h) before require_access() and fopen() -- the second half of this
+ * file drives that same composition, so the forms the vulnerability used are
+ * covered at the boundary they actually fail at.
+ *
+ * This test drives the REAL functions: src/subdsn.c and src/dsnchk.c are
+ * #included below.
  */
 #include <stdio.h>
 #include <string.h>
@@ -16,6 +25,7 @@
 #include <mbtcheck.h>
 
 #include "../../src/subdsn.c"
+#include "../../src/dsnchk.c"
 
 #define CANARY	0x5A
 #define NCANARY	24
@@ -96,6 +106,47 @@ check_double_quoted(const char *what, const char *text, int want_rc)
 	strcat(file, text);
 	strcat(file, "''");
 	check_file(what, file, text, want_rc);
+}
+
+/* The split + alphabet check submit_file() runs on submit_dsname()'s output,
+   before require_access() and fopen() -- mirrored here rather than driven
+   through submit_file() itself, which needs httpx and a live session. */
+static int
+submit_name_ok(const char *dsname)
+{
+	const char	*paren = strchr(dsname, '(');
+	char		base[DSNAME_MAX + 1];
+	char		member[MEMBER_MAX + 1];
+	size_t		baselen = paren ? (size_t)(paren - dsname) : strlen(dsname);
+
+	if (baselen >= sizeof(base)) baselen = sizeof(base) - 1;
+	memcpy(base, dsname, baselen);
+	base[baselen] = '\0';
+
+	member[0] = '\0';
+	if (paren) {
+		const char	*mstart = paren + 1;
+		size_t		mlen = strlen(mstart);
+
+		if (mlen > 0) mlen--;	/* the closing ')' */
+		if (mlen >= sizeof(member)) mlen = sizeof(member) - 1;
+		memcpy(member, mstart, mlen);
+		member[mlen] = '\0';
+	}
+
+	return dsname_chars_ok(base) && (!paren || member_chars_ok(member));
+}
+
+/* submit_dsname() output, then the same alphabet check submit_file() runs. */
+static void
+check_submit_ok(const char *what, const char *file, int want_ok)
+{
+	char	dsname[SUBDSN_SIZE];
+	char	msg[160];
+
+	CHECK_EQ(submit_dsname(file, dsname, sizeof(dsname)), 0, what);
+	snprintf(msg, sizeof(msg), "%s: alphabet", what);
+	CHECK_EQ(submit_name_ok(dsname), want_ok, msg);
 }
 
 int
@@ -188,6 +239,19 @@ main(void)
 			 "caller buffer too small for the name");
 		CHECK(canary_intact(&s), "shapes: canary intact");
 	}
+
+	/* MVS-526: submit_dsname() parses these shapes fine -- the alphabet is
+	   the only thing that is wrong with them, and that is checked
+	   separately, by the same composition submit_file() runs. */
+	check_submit_ok("usual sequential name", "//'SYS1.PROCLIB'", 1);
+	check_submit_ok("usual qualified member", "//'SYS1.PROCLIB(IEFBR14)'", 1);
+	check_submit_ok("a colon in the name", "//'DD:SYSIN'", 0);
+	check_submit_ok("a colon, already lower case", "//'dd:sysin'", 0);
+	check_submit_ok("a leading asterisk", "//'*SYSIN'", 0);
+	check_submit_ok("a hyphen in a member", "//'MY.PDS(MEM-1)'", 0);
+	check_submit_ok("a dot in a member", "//'MY.PDS(MEM.1)'", 0);
+	check_submit_ok("a hyphen in the data set name is fine",
+		"//'MY-DATA.SET-1'", 1);
 
 	return mbt_test_summary("TSTSUBDS");
 }

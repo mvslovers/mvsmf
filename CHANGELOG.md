@@ -9,6 +9,22 @@ statically linked C runtime, so the libc370 version named in an entry below is
 the one *this* module was built against. Relinking the server does not change
 it, and `HTTPD005I` reports the server's, not mvsMF's.
 
+## [Unreleased]
+
+### Security
+
+- Dataset and member names taken from a request are now checked against the
+  MVS name alphabet (upper-case letters, digits, `$ # @ . -`; a member without
+  `.` or `-`) before they reach a catalog call or an open, on every data set
+  and member endpoint and on the data-set-reference form of job submit
+  (`PUT /zosmf/restjobs/jobs` with a `file` value). A name holding any other
+  character is refused with 400. Listing values (`dslevel`, `start`,
+  `pattern`) are unaffected and keep `*` and `%`.
+- Submitting a job from a data set now requires READ on that data set, the
+  same check `GET /zosmf/restfiles/ds/{dsn}` makes, before the data set is
+  opened; up to now this path opened the named data set without checking who
+  was allowed to read it.
+
 ## [1.4.1] - 2026-11-07
 
 A release that stops data loss when writing to a data set with spanned records

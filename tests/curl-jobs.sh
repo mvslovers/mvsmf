@@ -22,6 +22,13 @@
 #   mbt run rest-tests -- curl-jobs [--setup] [--cleanup]
 #     --setup    Create test PDS and upload JCL member (for dataset submit)
 #     --cleanup  Delete test PDS after tests
+#
+# test_submit_requires_read (MVS-526) needs a further user test2
+# (MVSMF_CURLRC2, tests/lib/conn.sh) and CHANGES the system under test: it
+# writes SYS1.SECURE.CNTL(PROFILES) and reloads it with RAKFPROF, then puts
+# the member back the way it found it. It does nothing unless
+# MVSMF_SUBMIT_AUTH_WRITE_PROFILES=yes is set -- use a throwaway container,
+# never a real system.
 # =========================================================================
 
 set -uo pipefail
@@ -1007,6 +1014,40 @@ test_submit_dataset_name_too_long() {
 	return 0
 }
 
+test_submit_dataset_name_characters() {
+	echo ""
+	echo "--- Submit Job: dataset name alphabet (MVS-526) ---"
+
+	# submit_dsname() checks the shape (quotes, parentheses, length) but never
+	# the alphabet. A colon or a leading '*' is, to that function, just a
+	# character in a data set name; it is the character check added here
+	# that now refuses it, before the data set is ever opened.
+	local resp
+
+	resp=$(do_curl PUT \
+		-H "Content-Type: application/json" \
+		-d '{"file":"//'"'"'MY:BAD.DSN'"'"'"}' \
+		"${BASE_URL}/zosmf/restjobs/jobs")
+	split_response "$resp"
+	assert_http_status "400" "$HTTP_STATUS" "submit with a colon in the data set name"
+
+	resp=$(do_curl PUT \
+		-H "Content-Type: application/json" \
+		-d '{"file":"//'"'"'*MY.DSN'"'"'"}' \
+		"${BASE_URL}/zosmf/restjobs/jobs")
+	split_response "$resp"
+	assert_http_status "400" "$HTTP_STATUS" "submit with a leading asterisk"
+
+	resp=$(do_curl PUT \
+		-H "Content-Type: application/json" \
+		-d '{"file":"//'"'"'MY.DSN(BAD-MEM)'"'"'"}' \
+		"${BASE_URL}/zosmf/restjobs/jobs")
+	split_response "$resp"
+	assert_http_status "400" "$HTTP_STATUS" "submit with a hyphen in the member"
+
+	return 0
+}
+
 test_submit_dataset_not_found() {
 	echo ""
 	echo "--- Submit Job: dataset not found ---"
@@ -1024,6 +1065,173 @@ test_submit_dataset_not_found() {
 	else
 		fail "submit dataset not found" "expected HTTP 404 or 400, got $HTTP_STATUS"
 	fi
+}
+
+# Submit from a dataset now authorizes it the same way a GET would (MVS-526):
+# without READ on the named dataset the submit is refused, with READ it goes
+# through. RAKF's generic default (DATASET * READ) grants READ to everyone, so
+# a refusal can only be demonstrated by writing a temporary profile for the
+# target qualifier and restoring it afterwards -- the same pattern
+# curl-jesspool.sh uses for the JESSPOOL class, applied here to DATASET. It
+# CHANGES the system under test, so it needs an explicit opt-in on top of the
+# second user, and runs only in a throwaway container.
+test_submit_requires_read() {
+	echo ""
+	echo "--- Submit Job: requires READ on the dataset (MVS-526) ---"
+
+	if [ "${MVSMF_SUBMIT_AUTH_WRITE_PROFILES:-}" != yes ]; then
+		skip "submit auth: rewrites SYS1.SECURE.CNTL(PROFILES); set MVSMF_SUBMIT_AUTH_WRITE_PROFILES=yes for a throwaway container"
+		return
+	fi
+	if [ -z "${MVSMF_CURLRC2:-}" ]; then
+		skip "submit auth: needs a further user test2 in the mbt target"
+		return
+	fi
+
+	local prof="SYS1.SECURE.CNTL(PROFILES)"
+	local qual="${MVSMF_USER_UC}.CURL541"
+	local dsn="${qual}.JCL"
+	local other="${MVSMF_USER2}"
+	other=$(printf '%s' "$other" | tr '[:lower:]' '[:upper:]')
+	local resp orig_profiles
+
+	resp=$(do_curl GET "${BASE_URL}/zosmf/restfiles/ds/${prof}")
+	split_response "$resp"
+	if [ "$HTTP_STATUS" != "200" ]; then
+		skip "submit auth: ${prof} cannot be read as ${MVSMF_USER} (HTTP ${HTTP_STATUS}): the target user must be a RAKF administrator"
+		return
+	fi
+	orig_profiles="$BODY"
+	if printf '%s\n' "$orig_profiles" | grep -q "^DATASET${qual}"; then
+		fail "submit auth" "PROFILES already has a line for ${qual}; the suite needs a clean container"
+		return
+	fi
+
+	resp=$(do_curl POST \
+		-H "Content-Type: application/json" \
+		-d '{"dsorg":"PS","alcunit":"TRK","primary":1,"secondary":1,"recfm":"FB","lrecl":80,"blksize":800}' \
+		"${BASE_URL}/zosmf/restfiles/ds/${dsn}")
+	split_response "$resp"
+	if [ "$HTTP_STATUS" != "201" ]; then
+		fail "submit auth: setup" "could not create ${dsn} (HTTP ${HTTP_STATUS})"
+		return
+	fi
+	resp=$(do_curl PUT -H "Content-Type: text/plain" \
+		--data-binary "//CURL541 JOB (ACCT),'MVS-526',CLASS=A,MSGCLASS=H
+//S1 EXEC PGM=IEFBR14" \
+		"${BASE_URL}/zosmf/restfiles/ds/${dsn}")
+	split_response "$resp"
+	if [ "$HTTP_STATUS" != "204" ] && [ "$HTTP_STATUS" != "200" ]; then
+		fail "submit auth: setup" "could not write ${dsn} (HTTP ${HTTP_STATUS})"
+		do_curl DELETE "${BASE_URL}/zosmf/restfiles/ds/${dsn}" >/dev/null 2>&1
+		return
+	fi
+
+	# Reload the in-core RAKF tables and return whether it reported success.
+	# The loader sorts PROFILES itself, so the new lines can simply be
+	# appended (docs/jesspool.md, "The order of the lines ... does not
+	# matter").
+	_submit_auth_reload() {
+		local r jn id out="" fid
+		r=$(do_curl PUT -H "Content-Type: text/plain" --data-binary \
+			"//CURL541P JOB (ACCT),'MVS-526',CLASS=A,MSGCLASS=H,GROUP=RAKFADM
+//RAKFPROF EXEC RAKFPROF" \
+			"${BASE_URL}/zosmf/restjobs/jobs")
+		split_response "$r"
+		jn=$(echo "$BODY" | jq -r '.jobname' 2>/dev/null)
+		id=$(echo "$BODY" | jq -r '.jobid' 2>/dev/null)
+		[ -n "$id" ] && [ "$id" != "null" ] || return 1
+		wait_for_output "$jn" "$id" || true
+		r=$(do_curl GET "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${id}/files")
+		split_response "$r"
+		for fid in $(echo "$BODY" | jq -r '.[].id' 2>/dev/null); do
+			r=$(do_curl GET "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${id}/files/${fid}/records")
+			split_response "$r"
+			out="${out}${BODY}"
+		done
+		do_curl DELETE "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${id}" >/dev/null 2>&1
+		echo "$out" | grep -q 'RAKFPROF7  RAKF PROFILES UPDATED'
+	}
+
+	_submit_auth_putprof() {
+		do_curl PUT -H "Content-Type: text/plain" --data-binary "$1" \
+			"${BASE_URL}/zosmf/restfiles/ds/${prof}" >/dev/null
+	}
+
+	# Submit as the other user, both as given and folded to upper case --
+	# the check runs after the fold (#334-style bypass otherwise).
+	_submit_auth_try() {   # label want_status
+		local r st
+		r=$(curl -s -w '\n%{http_code}' -X PUT -K "$MVSMF_CURLRC2" \
+			-H "Content-Type: application/json" \
+			-d "{\"file\":\"//'${dsn}'\"}" \
+			"${BASE_URL}/zosmf/restjobs/jobs")
+		st=$(echo "$r" | tail -n1)
+		assert_http_status "$2" "$st" "submit auth: $1 (upper case)"
+		r=$(curl -s -w '\n%{http_code}' -X PUT -K "$MVSMF_CURLRC2" \
+			-H "Content-Type: application/json" \
+			-d "{\"file\":\"//'$(printf '%s' "$dsn" | tr '[:upper:]' '[:lower:]')'\"}" \
+			"${BASE_URL}/zosmf/restjobs/jobs")
+		st=$(echo "$r" | tail -n1)
+		local body; body=$(echo "$r" | sed '$d')
+		if [ "$st" = "$2" ]; then
+			pass "submit auth: $1 (lower case name, same result)"
+		else
+			fail "submit auth: $1 (lower case name, same result)" "expected HTTP $2, got $st"
+		fi
+		if [ "$st" = "200" ]; then
+			local jn id; jn=$(echo "$body" | jq -r '.jobname' 2>/dev/null)
+			id=$(echo "$body" | jq -r '.jobid' 2>/dev/null)
+			if [ -n "$id" ] && [ "$id" != "null" ]; then
+				wait_for_output "$jn" "$id" || true
+				curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC2" \
+					"${BASE_URL}/zosmf/restjobs/jobs/${jn}/${id}"
+			fi
+		fi
+	}
+
+	local deny_line grant_line
+	deny_line=$(printf '%-8s%-44s%-8s%s' "DATASET" "${qual}.*" "" "NONE")
+	grant_line=$(printf '%-8s%-44s%-8s%s' "DATASET" "${qual}.*" "$other" "READ")
+
+	local ok=1
+	_submit_auth_putprof "${orig_profiles}
+${deny_line}"
+	if ! _submit_auth_reload; then
+		fail "submit auth: deny profile" "the reload (RAKFPROF) did not report RAKFPROF7"
+		ok=0
+	else
+		_submit_auth_try "refused without READ" "500"
+	fi
+
+	if [ "$ok" = 1 ]; then
+		_submit_auth_putprof "${orig_profiles}
+${deny_line}
+${grant_line}"
+		if ! _submit_auth_reload; then
+			fail "submit auth: grant profile" "the reload (RAKFPROF) did not report RAKFPROF7"
+			ok=0
+		else
+			_submit_auth_try "succeeds with READ" "200"
+		fi
+	fi
+
+	_submit_auth_putprof "${orig_profiles}"
+	if _submit_auth_reload; then
+		local now
+		now=$(do_curl GET "${BASE_URL}/zosmf/restfiles/ds/${prof}")
+		split_response "$now"
+		if [ "$BODY" = "$orig_profiles" ]; then
+			pass "submit auth: PROFILES is restored"
+		else
+			fail "submit auth: PROFILES is restored" "restore ${prof} by hand and run RAKFPROF"
+		fi
+	else
+		fail "submit auth: PROFILES is restored" "the restore reload (RAKFPROF) did not report RAKFPROF7"
+	fi
+
+	do_curl DELETE "${BASE_URL}/zosmf/restfiles/ds/${dsn}" >/dev/null 2>&1
+	unset -f _submit_auth_reload _submit_auth_putprof _submit_auth_try
 }
 
 test_list_jobs() {
@@ -2423,7 +2631,9 @@ test_submit_from_dataset
 test_submit_from_dataset_without_notify
 test_submit_dataset_missing_file_field
 test_submit_dataset_name_too_long
+test_submit_dataset_name_characters
 test_submit_dataset_not_found
+test_submit_requires_read
 
 # List tests
 test_list_jobs

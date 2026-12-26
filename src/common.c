@@ -506,6 +506,72 @@ send_not_authorized(Session *session, const char *detail)
 			ERR_MSG_NOT_AUTHORIZED, details, 1);
 }
 
+/* Authorization gate for a data set or member operation (issue #228; shared
+ * with jobsapi.c's submit-from-dataset path, MVS-526).
+ *
+ * Every operation in dsapi.c used to authorize by accident: it ends in an
+ * fopen()/remove()/rename(), and OPEN performs a RACF check under whatever ACEE
+ * sits in ASXBSENV. That gate is real -- measured, RAKF refuses with RAKF0005
+ * and an S913 -- but the field is address-space-wide, so the identity it runs
+ * under is shared between httpd's workers and outlives an abend
+ * (mvslovers/httpd#176). http_check_auth() passes the caller's own ACEE in the
+ * parameter list to racf_auth(), which serializes set/RACHECK/restore under
+ * lock(asxb), so the decision here is race-free whatever another worker is
+ * doing to ASXBSENV.
+ *
+ * It closes ONE direction, and knowing which matters when reading this. If
+ * ASXBSENV holds a MORE privileged identity, OPEN permits what the caller may
+ * not have -- nothing catches that today, and this does. If it holds a LESS
+ * privileged one, OPEN refuses an entitled caller and the request abends; this
+ * said yes, so that case is unchanged. And because a denial leaves the client's
+ * ACEE behind (httpd#176), every denial today seeds the first case -- which is
+ * why refusing before the abend is worth more than the wire-level tidiness.
+ *
+ * The resource is the DATASET profile name. For a member operation that is the
+ * PDS, never dsname(member): RACF profiles cover data sets, and there is no
+ * member granularity to ask for. A job submitted from a data set is a read of
+ * that data set in every sense that matters here, so `attr` is RACF_ATTR_READ
+ * there too.
+ *
+ * Returns 0 when permitted. On refusal the response has already been sent and
+ * the caller must return without touching the data set.
+ */
+__asm__("\n&FUNC    SETC 'require_access'");
+int
+require_access(Session *session, const char *dsname, int attr)
+{
+	int rc = http_check_auth(session->httpc, "DATASET", dsname, attr);
+
+	/* The contract is 0 = permitted, 8 and up = refused, -1 = unauthenticated,
+	 * with SAF rc 4 ("no profile covers the resource") normalized to 0 by
+	 * httpd. Both non-zero cases are spelled out on purpose: `rc != 0` would
+	 * report an unauthenticated request as a permission problem, and the
+	 * natural widened idiom `rc <= 4` would read -1 as ALLOWED. */
+	if (rc == 0) {
+		return 0;
+	}
+
+	if (rc < 0) {
+		/* Unreachable by construction -- identity_middleware answers 401 for a
+		 * request with no resolved ACEE before any handler runs. Handled anyway
+		 * so a future change to that gate cannot turn "no identity" into
+		 * "identity refused". */
+		sendErrorResponse(session, HTTP_STATUS_UNAUTHORIZED,
+			CATEGORY_AUTHORIZATION, RC_ERROR, REASON_NOT_AUTHORIZED,
+			ERR_MSG_NOT_AUTHORIZED, NULL, 0);
+	} else {
+		send_not_authorized(session, NULL);
+	}
+
+	/* -1, NOT the send's return code. Both senders answer 0 when the response
+	 * went out fine, so returning theirs would tell the caller "permitted" for
+	 * every refusal that was successfully delivered -- the handler sends the
+	 * refusal and then does the thing anyway. The client sees a correct 500,
+	 * the data set is opened regardless, and the only trace is the S913 on the
+	 * console. Measured exactly that way before this line existed. */
+	return -1;
+}
+
 /* An X-IBM-Data-Type fileEncoding this server has no table for (issue #391).
    The shape is the reference's -- see CATEGORY_ENCODING in common.h. */
 __asm__("\n&FUNC    SETC 'send_bad_encoding'");

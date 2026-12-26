@@ -29,6 +29,7 @@
 #include "reclines.h"
 #include "reclimit.h"
 #include "ispfstat.h"
+#include "dsnchk.h"
 
 // Record format flags
 #define FIXED     0x0001
@@ -64,7 +65,6 @@ static int dataset_etag(Session *session, const char *dataset,
                         long max_records, char *out, size_t outlen);
 static int check_if_match(Session *session, const char *dataset,
                           long max_records);
-static int require_access(Session *session, const char *dsname, int attr);
 static int volume_gate(Session *session, const char *dsname);
 static int normalize_dsn(const char *value, char *out, size_t outlen);
 static size_t dsn44_len(const char *dsname);
@@ -339,68 +339,6 @@ model_alloc(const char *dsname, unsigned *pri_trks, unsigned *sec_trks)
 	*sec_trks = sec;
 
 	return 0;
-}
-
-/* Authorization gate for a data set operation (issue #228).
- *
- * Every operation in this file used to authorize by accident: it ends in an
- * fopen()/remove()/rename(), and OPEN performs a RACF check under whatever ACEE
- * sits in ASXBSENV. That gate is real -- measured, RAKF refuses with RAKF0005
- * and an S913 -- but the field is address-space-wide, so the identity it runs
- * under is shared between httpd's workers and outlives an abend
- * (mvslovers/httpd#176). http_check_auth() passes the caller's own ACEE in the
- * parameter list to racf_auth(), which serializes set/RACHECK/restore under
- * lock(asxb), so the decision here is race-free whatever another worker is
- * doing to ASXBSENV.
- *
- * It closes ONE direction, and knowing which matters when reading this. If
- * ASXBSENV holds a MORE privileged identity, OPEN permits what the caller may
- * not have -- nothing catches that today, and this does. If it holds a LESS
- * privileged one, OPEN refuses an entitled caller and the request abends; this
- * said yes, so that case is unchanged. And because a denial leaves the client's
- * ACEE behind (httpd#176), every denial today seeds the first case -- which is
- * why refusing before the abend is worth more than the wire-level tidiness.
- *
- * The resource is the DATASET profile name. For a member operation that is the
- * PDS, never dsname(member): RACF profiles cover data sets, and there is no
- * member granularity to ask for.
- *
- * Returns 0 when permitted. On refusal the response has already been sent and
- * the caller must return without touching the data set.
- */
-__asm__("\n&FUNC    SETC 'require_access'");
-static int require_access(Session *session, const char *dsname, int attr)
-{
-    int rc = http_check_auth(session->httpc, "DATASET", dsname, attr);
-
-    /* The contract is 0 = permitted, 8 and up = refused, -1 = unauthenticated,
-     * with SAF rc 4 ("no profile covers the resource") normalized to 0 by
-     * httpd. Both non-zero cases are spelled out on purpose: `rc != 0` would
-     * report an unauthenticated request as a permission problem, and the
-     * natural widened idiom `rc <= 4` would read -1 as ALLOWED. */
-    if (rc == 0) {
-        return 0;
-    }
-
-    if (rc < 0) {
-        /* Unreachable by construction -- identity_middleware answers 401 for a
-         * request with no resolved ACEE before any handler runs. Handled anyway
-         * so a future change to that gate cannot turn "no identity" into
-         * "identity refused". */
-        sendErrorResponse(session, HTTP_STATUS_UNAUTHORIZED,
-            CATEGORY_AUTHORIZATION, RC_ERROR, REASON_NOT_AUTHORIZED,
-            ERR_MSG_NOT_AUTHORIZED, NULL, 0);
-    } else {
-        send_not_authorized(session, NULL);
-    }
-
-    /* -1, NOT the send's return code. Both senders answer 0 when the response
-     * went out fine, so returning theirs would tell the caller "permitted" for
-     * every refusal that was successfully delivered -- the handler sends the
-     * refusal and then does the thing anyway. The client sees a correct 500,
-     * the data set is opened regardless, and the only trace is the S913 on the
-     * console. Measured exactly that way before this line existed. */
-    return -1;
 }
 
 // Helper function for HTTP headers
@@ -1875,6 +1813,15 @@ int datasetGetHandler(Session *session)
     }
     dsname = dsn_buf;
 
+    /* The alphabet, not just the length (dsnchk.h): a name holding a
+       character outside the set an MVS data set name may have -- a colon, a
+       quote, a parenthesis, a leading '*' -- must not reach require_access()
+       or a catalog call, let alone fopen(). */
+    if (!dsname_chars_ok(dsname)) {
+        return handle_error(session, ERR_INVALID_PARAM,
+            "Dataset name contains an invalid character");
+    }
+
     /* Authorize before anything looks at the data set (issue #228).
        Ahead of is_pds(), not after it: is_pds() reads the catalog and the VTOC
        (__locate + __dscbdv), so gating later would let a caller without READ
@@ -1996,6 +1943,12 @@ int datasetPutHandler(Session *session)
             "Dataset name is too long");
     }
     dsname = dsn_buf;
+
+    /* The alphabet, not just the length (dsnchk.h). */
+    if (!dsname_chars_ok(dsname)) {
+        return handle_error(session, ERR_INVALID_PARAM,
+            "Dataset name contains an invalid character");
+    }
 
     // z/OSMF control request (rename): Content-Type: application/json.
     // Must be handled before the existence/PDS checks because the target
@@ -2693,6 +2646,13 @@ int memberListHandler(Session *session)
 	}
 	dsname = dsn_buf;
 
+	/* The alphabet, not just the length (dsnchk.h). */
+	if (!dsname_chars_ok(dsname)) {
+		rc = handle_error(session, ERR_INVALID_PARAM,
+				"Dataset name contains an invalid character");
+		goto quit;
+	}
+
 	/* Authorize before the directory is read (issue #228). This listing is
 	   unlike the dslevel one in #229: it opens the PDS with BPAM, so it has
 	   always been gated implicitly, and the explicit check replaces an accident
@@ -2858,11 +2818,22 @@ int memberGetHandler(Session *session)
     }
     dsname = dsn_buf;
 
+    /* The alphabet, not just the length (dsnchk.h). */
+    if (!dsname_chars_ok(dsname)) {
+        return handle_error(session, ERR_INVALID_PARAM,
+            "Dataset name contains an invalid character");
+    }
+
     if (!normalize_dsn(member, mbr_buf, sizeof(mbr_buf))) {
         return handle_error(session, ERR_INVALID_PARAM,
             "Member name is too long");
     }
     member = mbr_buf;
+
+    if (!member_chars_ok(member)) {
+        return handle_error(session, ERR_INVALID_PARAM,
+            "Member name contains an invalid character");
+    }
 
     // Create dataset path
     snprintf(dataset, sizeof(dataset), "%s(%s)", dsname, member);
@@ -2978,11 +2949,22 @@ int memberPutHandler(Session *session)
     }
     dsname = dsn_buf;
 
+    /* The alphabet, not just the length (dsnchk.h). */
+    if (!dsname_chars_ok(dsname)) {
+        return handle_error(session, ERR_INVALID_PARAM,
+            "Dataset name contains an invalid character");
+    }
+
     if (!normalize_dsn(member, mbr_buf, sizeof(mbr_buf))) {
         return handle_error(session, ERR_INVALID_PARAM,
             "Member name is too long");
     }
     member = mbr_buf;
+
+    if (!member_chars_ok(member)) {
+        return handle_error(session, ERR_INVALID_PARAM,
+            "Member name contains an invalid character");
+    }
 
     // z/OSMF control request (rename): Content-Type: application/json.
     // Must be handled before opening the (new) member for writing.
@@ -3518,6 +3500,15 @@ process_rename(Session *session, const char *target_dsn,
 				ERR_MSG_INVALID_RENAME_REQUEST, NULL, 0);
 		}
 
+		/* The alphabet, not just the length (dsnchk.h): this member name
+		   never passes through a handler's own check, it is read straight
+		   out of the control body. */
+		if (!member_chars_ok(from_member)) {
+			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
+				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_RENAME_REQUEST,
+				ERR_MSG_INVALID_RENAME_REQUEST, NULL, 0);
+		}
+
 		/* UPDATE on the library (issue #228): both the old and the new member
 		   are in target_dsn, so one check covers the whole STOW. */
 		if (require_access(session, target_dsn, RACF_ATTR_UPDATE) != 0) {
@@ -3563,6 +3554,14 @@ process_rename(Session *session, const char *target_dsn,
 		/* Same fold as the member branch above, and for the same reason: this
 		   name is authorized and then renamed (#334). */
 		if (!normalize_dsn(json_val, from_dsn, sizeof(from_dsn))) {
+			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
+				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_RENAME_REQUEST,
+				ERR_MSG_INVALID_RENAME_REQUEST, NULL, 0);
+		}
+
+		/* The alphabet, not just the length (dsnchk.h): same reason as the
+		   member branch above. */
+		if (!dsname_chars_ok(from_dsn)) {
 			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
 				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_RENAME_REQUEST,
 				ERR_MSG_INVALID_RENAME_REQUEST, NULL, 0);
@@ -3652,6 +3651,12 @@ int datasetCreateHandler(Session *session)
 			"Dataset name is too long");
 	}
 	dsname = dsn_buf;
+
+	/* The alphabet, not just the length (dsnchk.h). */
+	if (!dsname_chars_ok(dsname)) {
+		return handle_error(session, ERR_INVALID_PARAM,
+			"Dataset name contains an invalid character");
+	}
 
 	/*
 	 * Try POST_STRING first — HTTPD sets this when the request
@@ -3760,6 +3765,12 @@ int datasetCreateHandler(Session *session)
 	   buffer would turn an over-long name into a valid, different one. */
 	if (extract_json_string(body, "like", json_val, sizeof(json_val)) == 0) {
 		if (!normalize_dsn(json_val, like, sizeof(like))) {
+			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
+				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_ALLOC_PARAMS,
+				ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
+		}
+		/* The alphabet, not just the length (dsnchk.h). */
+		if (!dsname_chars_ok(like)) {
 			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
 				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_ALLOC_PARAMS,
 				ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
@@ -3957,6 +3968,12 @@ int datasetDeleteHandler(Session *session)
 	}
 	dsname = dsn_buf;
 
+	/* The alphabet, not just the length (dsnchk.h). */
+	if (!dsname_chars_ok(dsname)) {
+		return handle_error(session, ERR_INVALID_PARAM,
+			"Dataset name contains an invalid character");
+	}
+
 	/* ALTER before the catalog is even consulted (issue #228). The order is
 	   deliberate: authorizing after the locate would make the 404 an existence
 	   oracle for anyone who may not delete the name -- they would learn whether
@@ -4025,11 +4042,22 @@ int memberDeleteHandler(Session *session)
 	}
 	dsname = dsn_buf;
 
+	/* The alphabet, not just the length (dsnchk.h). */
+	if (!dsname_chars_ok(dsname)) {
+		return handle_error(session, ERR_INVALID_PARAM,
+			"Dataset name contains an invalid character");
+	}
+
 	if (!normalize_dsn(member, mbr_buf, sizeof(mbr_buf))) {
 		return handle_error(session, ERR_INVALID_PARAM,
 			"Member name is too long");
 	}
 	member = mbr_buf;
+
+	if (!member_chars_ok(member)) {
+		return handle_error(session, ERR_INVALID_PARAM,
+			"Member name contains an invalid character");
+	}
 
 	snprintf(dataset, sizeof(dataset), "%s(%s)", dsname, member);
 

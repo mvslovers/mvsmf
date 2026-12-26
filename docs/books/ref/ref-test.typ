@@ -383,7 +383,7 @@ issued.
 The function shows the raw completion data of the jobs with the name in
 #cmd("jobname"). It reads only. Only jobs that the spool policy lets the user
 read are shown. Without #cmd("jobname") the answer is
-#cmd("{ \"fn\": \"job\", \"error\": \"jobname= required\" }"); if the JES2
+#cmd("{ \"fn\": \"job\", \"error\": \"jobname= required\" }")\; if the JES2
 access cannot be opened, the error is #cmd("jesopen failed").
 
 The answer has the fields #cmd("fn"), #cmd("jobname"), #cmd("count") and

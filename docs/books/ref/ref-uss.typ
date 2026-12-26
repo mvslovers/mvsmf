@@ -238,7 +238,7 @@ The body is JSON.
 #tab(caption: [Body of the create request])[
   #table(columns: (0.8in, 1fr),
     [Field], [Meaning],
-    [#cmd("type")], [Required. #cmd("file"), #cmd("directory") or #cmd("dir"); the last two mean the same.],
+    [#cmd("type")], [Required. #cmd("file"), #cmd("directory") or #cmd("dir")\; the last two mean the same.],
     [#cmd("mode")], [Optional. Nine characters of #cmd("r"), #cmd("w"), #cmd("x") and #cmd("-"), as in #cmd("rwxr-xr-x"). Any character but #cmd("-") counts as a set bit. A value of another length, and a value of nine #cmd("-"), is ignored. mvsMF passes the mode to UFSD, which does not use it: a new file gets #cmd("rw-r--r--") and a new directory #cmd("rwxr-xr-x") in every case.],
   )
 ]
@@ -340,7 +340,7 @@ where VALUE is the value sent, cut after 64 characters. The accepted names are
 In text mode, mvsMF translates every byte of the body with a table of 256
 entries: on PUT from ASCII to the EBCDIC code page, on GET back. It does not
 decode UTF-8, so a UTF-8 sequence is translated byte by byte. The bytes
-#cmd("0A") and #cmd("85") both become the EBCDIC line end #cmd("15"); the EBCDIC
+#cmd("0A") and #cmd("85") both become the EBCDIC line end #cmd("15")\; the EBCDIC
 bytes #cmd("15") and #cmd("25") become #cmd("0A") and #cmd("85"). The byte
 #cmd("0D") stays #cmd("0D").
 
@@ -435,7 +435,7 @@ before) has two failures with an error report of their own:
 
 #idx("error", "UFSD")#idx("error report")
 A request that UFSD refuses answers with a JSON error report. The fields come in
-the order #cmd("rc"), #cmd("category"), #cmd("reason"), #cmd("message"); an
+the order #cmd("rc"), #cmd("category"), #cmd("reason"), #cmd("message")\; an
 array #cmd("details") follows when there is one. For these errors #cmd("rc") is
 8 and #cmd("reason") is 1. The status, the category and the message follow the
 return code of UFSD:

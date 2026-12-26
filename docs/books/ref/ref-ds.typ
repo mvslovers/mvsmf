@@ -44,8 +44,7 @@ mvsMF 1.4.1 does.
 
 No other method and path pair is routed. A request for one of the nine paths
 with a method that the path does not offer (a POST to a member, a PUT to the
-member list) gets #cmd("405") with the report #cmd("Http method POST is not
-supported by this URL") (category 6, rc 4, reason 7). A request that matches
+member list) gets #cmd("405") with the report #cmd("Http method POST is not supported by this URL") (category 6, rc 4, reason 7). A request that matches
 none of the paths (a GET below #cmd("/member")) gets #cmd("404") with the
 report #cmd("Not Found") (category 6, rc 4, reason 7). An HTTP method that
 mvsMF does not know at all gets #cmd("405") with no body.
@@ -451,8 +450,7 @@ truncated.
 #idx("record mode")#idx("RECFM=V")
 A read with the type #cmd("record") of a data set or a member with the record
 format V, VB, VS or VBS answers #cmd("400") with category 6, return code 8 and
-reason code 12, and the message #cmd("Record mode (X-IBM-Data-Type: record) is
-not supported for RECFM=V data sets; use X-IBM-Data-Type: binary or text").
+reason code 12, and the message #cmd("Record mode (X-IBM-Data-Type: record) is not supported for RECFM=V data sets; use X-IBM-Data-Type: binary or text").
 mvsMF checks this before the headers go out and before the first record is
 read, so no data is sent. Before 1.4.0 such a
 read answered #cmd("200") with chunks of the length LRECL that ran across the

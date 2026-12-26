@@ -436,7 +436,7 @@ mvsMF rewrites the JOB statement of the JCL from either source:
   does not fit then either, mvsMF refuses the request.
 
 The refusals of steps 3, 4 and 5 are one error, the 400 of @ref-jobs-submiterr
-with the message #cmd("JOB card cannot be continued: no room for the comma that joins it to the NOTIFY, USER and PASSWORD operands mvsMF adds").
+with the message #cmd("JOB card cannot be continued:") #cmd("no room for the comma that joins it") #cmd("to the NOTIFY, USER and PASSWORD") #cmd("operands mvsMF adds").
 The length of the added line follows from its parts. The fixed text is
 26 characters: #cmd("//") and nine blanks, #cmd("USER="), and #cmd(",PASSWORD=").
 The user ID and the password add their own length. #cmd("NOTIFY=$MVSMF,") adds
@@ -550,8 +550,7 @@ After JES2 took the request, mvsMF looks up the job on the queue again, up to
 five times with a pause of 0.2 seconds between the looks, and stops at the
 first look that does not find it. If the job is gone, the answer is the object
 above. If the job is still there, the status stays 200 and #cmd("status") stays
-0, and #cmd("message") reads #cmd("Purge requested. JES2 keeps the job marked
-for purge until the output it holds is released."). The looks cost nothing when
+0, and #cmd("message") reads #cmd("Purge requested.") #cmd("JES2 keeps the job marked for purge") #cmd("until the output it holds is released."). The looks cost nothing when
 the purge completes at once and about a second when the job stays.
 
 The code does not treat a running job differently from a job on the output

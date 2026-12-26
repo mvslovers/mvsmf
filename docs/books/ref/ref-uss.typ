@@ -154,8 +154,7 @@ gives 404, and a path that is a directory gives 400 with the message
 When a read fails after the headers went out, mvsMF writes #cmd("MVSMF301E")
 (@ref-uss-msgs) and closes the connection in the middle of the body. It sends no
 final chunk and no error report. The bytes read before the failure were sent
-already. A client sees a failed transfer: curl exits with 18 (#cmd("transfer
-closed with outstanding read data remaining")). The loop ends as a failure when
+already. A client sees a failed transfer: curl exits with 18 (#cmd("transfer closed with outstanding read data remaining")). The loop ends as a failure when
 UFSD reports an error on the file, and also when it ends without UFSD having
 reported the end of the file. A failed open is answered with an error report as in
 @ref-uss-errors, because the headers are not out yet.

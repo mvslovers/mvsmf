@@ -11,6 +11,10 @@
    needs it; a data set qualifier does not. */
 #define DSNCHK_REST_MBR	"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$#@{"
 
+/* A list level is a pattern, not a name: the data set name characters, the dot
+   and the pattern characters. */
+#define DSNCHK_LEVEL	"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$#@-.*?%"
+
 #define DSNCHK_MAX_PART	8	/* length of a qualifier or a member name */
 
 /* One qualifier (or the member name, which follows the same first-character
@@ -76,4 +80,23 @@ member_chars_ok(const char *member)
 	}
 
 	return dsnchk_part_ok(member, strlen(member), DSNCHK_REST_MBR);
+}
+
+#ifdef __MVS__
+__asm__("\n&FUNC	SETC 'dslevel_chars_ok'");
+#endif
+int
+dslevel_chars_ok(const char *dslevel)
+{
+	if (!dslevel || !*dslevel) {
+		return 0;
+	}
+
+	for (; *dslevel; dslevel++) {
+		if (strchr(DSNCHK_LEVEL, *dslevel) == NULL) {
+			return 0;
+		}
+	}
+
+	return 1;
 }

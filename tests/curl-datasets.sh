@@ -441,6 +441,26 @@ else
 	fail "partial wildcard returned results" "expected >0 items"
 fi
 
+# --- List datasets (character a level may not hold) ---
+echo ""
+echo "--- List Datasets (invalid character in the level) ---"
+
+BODY=$(curl -s -w '\n%{http_code}' -K "$MVSMF_CURLRC" \
+	"${BASE_URL}/zosmf/restfiles/ds?dslevel=${MVSMF_USER}.CURL%21")
+HTTP_CODE=$(echo "$BODY" | tail -1)
+CONTENT=$(echo "$BODY" | sed '$d')
+assert_http_status "400" "$HTTP_CODE" "list datasets refuses the character"
+assert_json_field "$CONTENT" '.message' \
+	"Dataset level contains an invalid character" "message names the level"
+
+if mvsmf_dev_build "${BASE_URL}/zosmf/info"; then
+	HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' -K "$MVSMF_CURLRC" \
+		"${BASE_URL}/zosmf/test?fn=listds&level=${MVSMF_USER}.CURL%21")
+	assert_http_status "400" "$HTTP_CODE" "fn=listds refuses the character"
+else
+	skip "fn=listds level check: not a development build, /zosmf/test is not registered"
+fi
+
 # --- Create PDS (needed before max-items test so two datasets exist) ---
 echo ""
 echo "--- Create PDS ---"
@@ -1462,11 +1482,7 @@ assert_http_status "400" "$HTTP_CODE" "GET with member >8 chars returns 400"
 
 # --- Name alphabet validation (#541) ---
 # A name may be the right length and still hold a character an MVS data set or
-# member name cannot: neither submit_dsname() (#477) nor normalize_dsn() ever
-# checked that before this. dslevel/start/pattern are listing values, not
-# names, and keep * and % -- the wildcard listing tests above (dslevel=*,
-# dslevel=**, dslevel=CURL*) are the regression guard for that; nothing here
-# touches them.
+# member name cannot. That is refused with 400.
 echo ""
 echo "--- Name alphabet validation (#541) ---"
 

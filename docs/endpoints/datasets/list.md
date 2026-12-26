@@ -9,7 +9,7 @@ GET
 `/zosmf/restfiles/ds`
 
 ## Query Parameters
-- `dslevel` (required): Dataset name filter pattern. Upper-cased before use, so `mike.test` and `MIKE.TEST` are equivalent; a value longer than 44 characters is refused with `400`, and so is one holding anything but letters, digits, `$ # @`, `-`, `.`, `*`, `?` and `%`. Supports exact names (`USER.TEST.DATA`), hierarchical prefixes (`USER.TEST`), and wildcard patterns (`USER.*`, `USER.**`, `USER.C*`). Internally, the longest concrete prefix is used for the catalog lookup and any wildcard or extra-qualifier filtering is applied afterwards.
+- `dslevel` (required): Dataset name filter pattern. Upper-cased before use, so `mike.test` and `MIKE.TEST` are equivalent; a value longer than 44 characters is refused with `400`, and so is one holding anything but letters, digits, `$ # @`, `-`, `.`, `*`, `?` and `%`. Supports exact names (`USER.TEST.DATA`), hierarchical prefixes (`USER.TEST`), and wildcard patterns (`USER.*`, `USER.**`, `USER.C*`, `SYS1.MACLI%`); see [Wildcards in dslevel](#wildcards-in-dslevel). Internally, the longest concrete prefix is used for the catalog lookup and any wildcard or extra-qualifier filtering is applied afterwards.
 - `volser` (optional): Read and ignored. The list is not restricted to a volume.
 - `start` (optional): Starting dataset name for pagination. The listing begins
   at this name — **inclusive**, as in z/OSMF — and runs to the end of the list.
@@ -117,6 +117,23 @@ list (issue #232).
 
 Entries skipped by `start` are not charged against `X-IBM-Max-Items`, and
 `moreRows` counts only what is still fetchable from `start` onwards.
+
+## Wildcards in dslevel
+
+| Character | Stands for |
+|-----------|------------|
+| `*`, `**` | a run of characters, across qualifiers: none or more at the end of the level, at least one when more of the level follows |
+| `%`, `?`  | exactly one character |
+
+`SYS1.MACLI%` lists `SYS1.MACLIB`; `SYS1.MACLIB%` does not. The one character
+may also be the dot between two qualifiers: `USER.TEST%DATA` lists
+`USER.TEST.DATA`.
+
+The catalog is searched below the qualifiers in front of the first wildcard. A
+level with a wildcard in its first qualifier (`SYS%.MACLIB`, `SYS*`) has none,
+and answers `200` with an empty list.
+
+In a URL, `%` is written `%25`: `?dslevel=SYS1.MACLI%25`.
 
 ## Error Responses
 - HTTP 500 (Internal Server Error)

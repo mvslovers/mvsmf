@@ -28,8 +28,9 @@ it opens it for the internal reader.
 
 The `dslevel` query parameter of `GET /zosmf/restfiles/ds` is a listing
 pattern, not a name. It may hold letters, digits, `$ # @`, `-`, `.`, `*`, `?`
-and `%`; the qualifier rules do not apply to it. Its wildcards are `*` and `?`;
-`%` is not a wildcard there. Any other character answers `400 Bad Request`.
+and `%`; the qualifier rules do not apply to it. Its wildcards are `*`, `?` and
+`%` ([list](list.md#wildcards-in-dslevel)). Any other character answers
+`400 Bad Request`.
 
 ## Attribute per operation
 

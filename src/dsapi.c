@@ -1611,6 +1611,13 @@ int datasetListHandler(Session *session)
 			goto quit;
 		}
 		dslevel = dslevel_buf;
+
+		/* z/OSMF's "%" stands for exactly one character (#617). The split
+		   below and __patmat() in libc370 know only "?" for that, and "?"
+		   is in no data set name, so from here on the level says "?". */
+		for (i = 0; dslevel_buf[i]; i++) {
+			if (dslevel_buf[i] == '%') dslevel_buf[i] = '?';
+		}
 	}
 
 	extract_level_prefix(dslevel, level_buf, sizeof(level_buf), &filter);

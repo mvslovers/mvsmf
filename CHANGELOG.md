@@ -23,7 +23,7 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   and `pattern` are unaffected.
 - The data set list (`GET /zosmf/restfiles/ds`) checks the characters of
   `dslevel`: letters, digits, `$ # @`, `-`, `.`, `*`, `?` and `%`. Its
-  wildcards are `*` and `?`. Any other character is refused with 400.
+  wildcards are `*`, `?` and `%`. Any other character is refused with 400.
 - Submitting a job from a data set requires READ on that data set, as
   `GET /zosmf/restfiles/ds/{dsn}` does.
 - Creating a data set (`POST /zosmf/restfiles/ds/{dsn}`) reads the request body
@@ -40,6 +40,12 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   the USS utilities and the console command. A longer body is answered with
   413. JCL submitted inline and USS file contents keep their limit of less
   than 16 MB.
+
+### Fixed
+
+- `%` in the `dslevel` value of the data set list stands for exactly one
+  character. It was compared literally, so a level holding it answered 200 with
+  an empty list.
 
 ## [1.4.1] - 2026-11-07
 

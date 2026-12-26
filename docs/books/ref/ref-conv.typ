@@ -571,9 +571,9 @@ area are in its chapter.
     [Request body with JCL or file content], [Less than 16 MB (16,777,216
       bytes): JCL that is submitted inline, and the content of a UNIX file. A
       body of that length or more gets 413. LIBC/370 hands out no block above
-      6 MB, so a body of 6,291,456 bytes or more is answered with 500. A smaller
-      body is held in storage in one block; if the storage is not there, the
-      answer is also 500.],
+      6 MB, so a body from 6,291,456 bytes up to that limit is answered with 500.
+      A body below 6 MB is held in storage in one block; if the storage is not
+      there, the answer is also 500.],
     [Content of a data set or member], [mvsMF writes it record by record and
       sets no limit on the length of the body.],
     [Wait for the request body], [mvsMF reads the body one byte at a time. It

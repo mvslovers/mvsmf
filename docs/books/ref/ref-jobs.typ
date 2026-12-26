@@ -467,7 +467,9 @@ gets #cmd("MVSMF203I") for every submitted job.
     [The body cannot be read: the request has no #cmd("Content-Length") and is
       not chunked, the length is malformed, or the client stops sending],
       [400], [6], [8], [4], [#cmd("Failed to read request content")],
-    [The body is 16 MB or larger], [413], [6], [8], [0],
+    [A body in JSON has more than 65,536 bytes], [413], [6], [8], [0],
+      [#cmd("The request body is too large")],
+    [Inline JCL of 16 MB or more (@ref-conv-limits)], [413], [6], [8], [0],
       [#cmd("The request body is too large")],
     [No storage for the body], [500], [7], [16], [0],
       [#cmd("Storage for the request body could not be obtained")],

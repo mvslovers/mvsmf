@@ -103,7 +103,11 @@ this appendix. They are in the chapters of the routes (@ref-ds, @ref-uss,
        sets the answer is status 500, not an empty list. The address space is
        short of storage. Check the region of HTTPD and look for a leak. The
        function #cmd("storage") of the diagnostic endpoint shows the free
-       storage of a development build (@ref-test-storage).],
+       storage of a development build (@ref-test-storage). For a request body,
+       LIBC/370 can write up to five messages
+       #cmd("Out of memory, bytes needed=")_n_, each with a traceback, ahead of
+       this one. A chunked body that gets its storage only after such a message
+       is answered normally and can leave up to four of them.],
     [#cmd("MVSMF007W")], [#cmd("RECEIVE TIMED OUT AFTER %d RETRIES")],
       [A client stopped sending in the middle of a request body, and the read
        gave up after the waiting time (10 seconds, in steps of 50 ms). The

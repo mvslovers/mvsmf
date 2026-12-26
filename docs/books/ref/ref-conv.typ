@@ -243,8 +243,10 @@ file or of a directory.
       @ref-conv-methods. A method that mvsMF cannot parse, such as HEAD, gets
       no body.],
     [412], [An #cmd("If-Match") that does not match the ETag.],
-    [413], [A request body of 16 MB or more (@ref-conv-limits). The body of a
-      chunked request counts when its chunks add up to 16 MB.],
+    [413], [A request body that is longer than the request accepts: more than
+      65,536 bytes for a body in JSON, 16 MB or more for JCL and for the content
+      of a UNIX file (@ref-conv-limits). HTTPD before 4.5.0 also sends a 413 of
+      its own.],
     [429], [Console: another command holds the correlation lock.],
     [500], [An error in the server, an I/O error, an abend, a denial by the
       security product, a full volume or a full file system.],
@@ -347,7 +349,7 @@ Some conditions have the same report in every area:
     [Encoding not supported], [500], [16], [121], [-1037303780],
       [#cmd("iconv_open() failed."), and a sentence in #cmd("details") that
       names the encoding from #cmd("X-IBM-Data-Type")],
-    [Request body of 16 MB or more], [413], [6], [8], [0],
+    [Request body longer than the request accepts], [413], [6], [8], [0],
       [#cmd("The request body is too large")],
     [No storage for the request body], [500], [7], [16], [0],
       [#cmd("Storage for the request body could not be obtained")],
@@ -562,10 +564,18 @@ area are in its chapter.
     [Files that one request has open at the same time], [4\. A fifth is not
       tracked, so the recovery after an abend does not close it (message
       MVSMF903W).],
-    [Request body], [A request that declares a length of 16 MB (16,777,216
-      bytes) or more gets 413. A chunked request gets 413 when its chunks add
-      up to that size. A smaller body is read into storage in one piece. If
-      the storage is not there, the answer is 500.],
+    [Request body in JSON], [65,536 bytes. This applies to the create of a data
+      set, the rename of a data set or member, the cancel request for a job, the
+      submit of a job from a data set, the create of a file or directory, the
+      utility request (chtag) and the console command. A longer body gets 413.],
+    [Request body with JCL or file content], [Less than 16 MB (16,777,216
+      bytes): JCL that is submitted inline, and the content of a UNIX file. A
+      body of that length or more gets 413. LIBC/370 hands out no block above
+      6 MB, so a body of 6,291,456 bytes or more is answered with 500. A smaller
+      body is held in storage in one block; if the storage is not there, the
+      answer is also 500.],
+    [Content of a data set or member], [mvsMF writes it record by record and
+      sets no limit on the length of the body.],
     [Wait for the request body], [mvsMF reads the body one byte at a time. It
       waits 50 ms for a byte and gives up after 200 waits, that is after 10
       seconds. The operator gets MVSMF007W.],
@@ -577,6 +587,24 @@ area are in its chapter.
       of UFSD for a block size of 4096 bytes. mvsMF has no check of its own.],
   )
 ] <ref-conv-limtab>
+
+#idx("413")#idx("request body", "limits")
+A limit counts the #cmd("Content-Length"), or, for a chunked request, the data of
+all chunks together. For a job submit, a PUT on a UNIX file and a PUT on a data
+set or member, the #cmd("Content-Type") decides: one that contains
+#cmd("application/json") makes the body a body in JSON. The limit of 65,536
+bytes comes with mvsMF 1.5.0.
+
+Before it answers 413, mvsMF reads a body of up to 1 MB (1,048,576 bytes) to its
+end. A longer body it may not read to the end. The client can then see the
+connection reset instead of the 413.
+
+#note[*HTTPD before 4.5.0* answers a POST with a #cmd("Content-Length") of 4000
+bytes or more itself, before mvsMF gets the request: status 413,
+#cmd("Content-Type: text/plain"), the text #cmd("413 Payload Too Large"), and no
+JSON error report. This concerns the create of a data set and the create of a
+file or directory. A PUT and a chunked POST are not affected. With HTTPD 4.5.0
+or later such a body reaches mvsMF, and the limits of @ref-conv-limtab apply.]
 
 @ref-ds, @ref-uss, @ref-jobs and @ref-cons give the limits of names, lists and
 commands.

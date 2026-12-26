@@ -362,9 +362,10 @@ does not tell a full file system from a file that is too long. A file that
 stopped well below the limit points to a full file system.
 
 The body of a request has a limit of its own, before UFSD is asked: mvsMF reads
-the whole body into memory, and a body of 16,777,216 bytes (16 MiB) or more is
-refused with 413 and the message #cmd("The request body is too large"). When
-mvsMF cannot get the storage for a smaller body, it answers 500.
+the whole body into memory, and a file content of 16,777,216 bytes (16 MiB) or
+more is refused with 413 and the message #cmd("The request body is too large").
+When mvsMF cannot get the storage for a smaller body, it answers 500. A body in
+JSON, as the create and the chtag requests send it, has at most 65,536 bytes.
 
 == Deleting Files and Directories <ug-uss-delete>
 

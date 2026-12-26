@@ -626,7 +626,8 @@ the security check for it (@ref-ds-auth), but the allocation passes two RAKF
 checks of its own (@ref-ds-create-rakf). The body is a JSON object. mvsMF finds the fields by
 a plain text search for the name of the field: a field name inside a string
 value can be found by mistake, and a numeric field must be a number, not a
-string. The size of the body is limited as for every route (@ref-conv-limits).
+string. The body has at most 65,536 bytes; @ref-conv-limits also names the lower
+limit of HTTPD before 4.5.0.
 
 #tab(caption: [Fields of the create body])[
   #table(columns: (0.95in, 0.7in, 1fr),
@@ -667,7 +668,7 @@ attributes that were given, and #cmd("SPACE=unit(primary,secondary,dirblk)").
     [201], [], [The data set is allocated and cataloged. Content type #cmd("application/json"), no body, no #cmd("Content-Length") (chunked).],
     [400], [3], [#cmd("Invalid or missing allocation parameters"): the body is empty or cannot be read, a required field is missing or is not of the right type, or the name of the model is too long. A name of the new data set that is too long gives reason 1.],
     [404], [4], [The model of #cmd("like") is not cataloged: #cmd("Dataset not found").],
-    [413], [0], [Category 6, rc 8: #cmd("The request body is too large"). The body is 16,777,216 bytes or more.],
+    [413], [0], [Category 6, rc 8: #cmd("The request body is too large"). The body is longer than 65,536 bytes.],
     [500], [0], [Category 7, rc 16: #cmd("Storage for the request body could not be obtained"). Writes #cmd("MVSMF006E").],
     [500], [7], [Category 8, rc 900: #cmd("Dynamic allocation Error"). The allocation failed.],
   )
@@ -724,7 +725,7 @@ body. A removal that fails answers #cmd("500") (category 6, rc 8, reason 11,
 #cmd("PUT /zosmf/restfiles/ds/{dataset-name}({new-member-name})")
 
 A PUT whose #cmd("Content-Type") contains #cmd("application/json") is a rename
-request, whatever the body is. A body of 16,777,216 bytes or more answers #cmd("413")
+request, whatever the body is. A body of more than 65,536 bytes answers #cmd("413")
 (category 6, rc 8, reason 0, #cmd("The request body is too large")). A storage
 shortage while mvsMF reads the body answers #cmd("500") (category 7, rc 16,
 reason 0, #cmd("Storage for the request body could not be obtained")).
@@ -811,7 +812,7 @@ column "Cat/rc" gives category and rc.
     [404], [7/8], [4], [#cmd("Dataset not found")], [The directory for a member list could not be opened.],
     [404], [6/4], [7], [#cmd("Not Found")], [No route (@ref-ds-sum).],
     [412], [6/8], [10], [#cmd("The resource was modified since the supplied ETag was created")], [@ref-ds-etag.],
-    [413], [6/8], [0], [#cmd("The request body is too large")], [A create or rename body of 16,777,216 bytes or more.],
+    [413], [6/8], [0], [#cmd("The request body is too large")], [A create or rename body of more than 65,536 bytes.],
     [500], [4/8], [0], [#cmd("LMOPEN error")], [A refusal (@ref-ds-denied).],
     [500], [6/8], [2], [#cmd("Memory allocation failed")], [A read or write could not get storage.],
     [500], [6/8], [3], [various (@ref-ds-write)], [An I/O error, a cut record, a data set with record length 0.],

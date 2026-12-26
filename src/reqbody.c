@@ -140,6 +140,11 @@ read_length(void *ctx, const BODY_OPS *ops, const char *content_length,
 	return REQBODY_OK;
 }
 
+struct growth {
+	size_t cap;             /* size of *buf */
+	unsigned step;          /* the storage's refusals so far */
+};
+
 /*
  * Make room for `need` bytes (data plus NUL) in *buf, with room to spare for
  * the chunks that follow: 16 KB, and just under 64 KB once the body is past
@@ -148,9 +153,11 @@ read_length(void *ctx, const BODY_OPS *ops, const char *content_length,
  *
  * A request the storage refuses is repeated with less to spare and finally
  * with none, so a body that fits exactly is still held. -1 when even that
- * fails; *buf is then unchanged.
+ * fails; *buf is then unchanged. For a chunk of more than 64 KB (`large`)
+ * three sizes are asked for: the large step, 16 KB and none. 4096 and 256
+ * are left out.
  *
- * *step is the first entry of spare[] the storage has not refused yet, kept
+ * g->step is the first entry of spare[] the storage has not refused yet, kept
  * by the caller for the whole body. A refused step is never asked for again:
  * each refusal is not only wasted, on MVS malloc() writes it to the console
  * with a traceback. So one body sees at most one refusal per entry.
@@ -159,20 +166,24 @@ read_length(void *ctx, const BODY_OPS *ops, const char *content_length,
 __asm__("\n&FUNC    SETC 'grow'");
 #endif
 static int
-grow(void *ctx, const BODY_OPS *ops, char **buf, size_t *cap, size_t need,
-	size_t max_len, unsigned *step)
+grow(void *ctx, const BODY_OPS *ops, char **buf, struct growth *g,
+	size_t need, size_t max_len, int large)
 {
 	static const size_t spare[] = { 65535, 16384, 4096, 256, 0 };
+	const unsigned exact = sizeof(spare) / sizeof(spare[0]) - 1;
 	size_t last = 0;
 	unsigned i = need > 65536 ? 0 : 1;
 
-	if (i < *step) {
-		i = *step;
+	if (i < g->step) {
+		i = g->step;
 	}
 	for (; i < sizeof(spare) / sizeof(spare[0]); i++) {
 		size_t want = need + spare[i];
 		char *grown;
 
+		if (large && i > 1 && i < exact) {
+			continue;       /* not asked for, so not refused either */
+		}
 		if (want > max_len + 1) {
 			want = max_len + 1;
 		}
@@ -184,10 +195,10 @@ grow(void *ctx, const BODY_OPS *ops, char **buf, size_t *cap, size_t need,
 		grown = *buf ? ops->resize(ctx, *buf, want) : ops->alloc(ctx, want);
 		if (grown) {
 			*buf = grown;
-			*cap = want;
+			g->cap = want;
 			return 0;
 		}
-		*step = i + 1;
+		g->step = i + 1;
 	}
 
 	return -1;
@@ -209,8 +220,7 @@ read_chunked(void *ctx, const BODY_OPS *ops, size_t max_len, char **content,
 {
 	char *buf = NULL;
 	size_t size = 0;        /* data bytes read, kept or thrown away */
-	size_t cap = 0;
-	unsigned step = 0;      /* grow(): the storage's refusals so far */
+	struct growth g = { 0, 0 };
 	int refused = 0;        /* REQBODY_NOMEM or REQBODY_TOO_LARGE */
 
 	for (;;) {
@@ -251,9 +261,9 @@ read_chunked(void *ctx, const BODY_OPS *ops, size_t max_len, char **content,
 		if (!refused) {
 			if (chunk > max_len - size) {
 				refused = REQBODY_TOO_LARGE;
-			} else if (size + chunk + 1 > cap && grow(ctx, ops, &buf,
-					&cap, size + chunk + 1, max_len,
-					&step) < 0) {
+			} else if (size + chunk + 1 > g.cap && grow(ctx, ops,
+					&buf, &g, size + chunk + 1, max_len,
+					chunk > 65536) < 0) {
 				ops->nomem(ctx);
 				refused = REQBODY_NOMEM;
 			}

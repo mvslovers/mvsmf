@@ -3377,6 +3377,107 @@ curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/d
 curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${LIKE_OVR}"
 
 # =========================================================================
+# Create: only known values for dsorg, recfm and alcunit (#616)
+# =========================================================================
+echo ""
+echo "--- Create: values of dsorg, recfm and alcunit (issue #616) ---"
+
+VAL_DS="${MVSMF_USER}.CURL.VALUES"
+VAL_MODEL="${MVSMF_USER}.CURL.VALMODEL"
+
+val_delete() {	# val_delete <dsn>
+	curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" \
+		"${BASE_URL}/zosmf/restfiles/ds/$1" 2>/dev/null || true
+}
+
+val_create() {	# val_create <body> -> HTTP code
+	curl -s -w '%{http_code}' -o /dev/null -X POST -K "$MVSMF_CURLRC" \
+		-H "Content-Type: application/json" -d "$1" \
+		"${BASE_URL}/zosmf/restfiles/ds/${VAL_DS}"
+}
+
+val_body() {	# val_body <dsorg> <recfm> <alcunit>
+	printf '{"dsorg":"%s","recfm":"%s","alcunit":"%s","lrecl":80,"blksize":3120,"primary":1,"secondary":1,"dirblk":%s}' \
+		"$1" "$2" "$3" "$(case "$1" in [Pp][Oo]*) echo 5 ;; *) echo 0 ;; esac)"
+}
+
+val_accepted() {	# val_accepted <label> <body>
+	val_delete "$VAL_DS"
+	assert_http_status "201" "$(val_create "$2")" "values: $1"
+}
+
+# 400, and nothing of that name afterwards
+val_refused() {	# val_refused <label> <body>
+	local count
+	val_delete "$VAL_DS"
+	assert_http_status "400" "$(val_create "$2")" "values: $1"
+	count=$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds?dslevel=${VAL_DS}" \
+		| jq -r '.items | length' 2>/dev/null)
+	if [ "$count" = "0" ]; then
+		pass "values: $1: nothing was created"
+	else
+		fail "values: $1: nothing was created" "${VAL_DS} listed ${count:-?} time(s)"
+	fi
+}
+
+val_delete "$VAL_MODEL"
+assert_http_status "201" "$(curl -s -w '%{http_code}' -o /dev/null -X POST -K "$MVSMF_CURLRC" \
+	-H "Content-Type: application/json" -d "$(val_body PS FB TRK)" \
+	"${BASE_URL}/zosmf/restfiles/ds/${VAL_MODEL}")" "values: create the model"
+
+# --- accepted, without like= ---
+val_accepted "dsorg PS, recfm FB, alcunit TRK" "$(val_body PS FB TRK)"
+val_accepted "lower case values" "$(val_body po fb trk)"
+val_accepted "dsorg DA, recfm F, alcunit CYL" "$(val_body DA F CYL)"
+val_accepted "dsorg PSU, recfm VBA" "$(val_body PSU VBA TRK)"
+val_accepted "recfm FBM" "$(val_body PS FBM TRK)"
+val_accepted "recfm U" '{"dsorg":"PS","recfm":"U","blksize":3120,"lrecl":0,"primary":1}'
+val_accepted "empty dsorg, as before" "$(val_body '' FB TRK)"
+val_accepted "empty recfm, as before" "$(val_body PS '' TRK)"
+val_accepted "empty alcunit" "$(val_body PS FB '')"
+if [[ "$DEV_BUILD" == 1 ]]; then
+	assert_json_field "$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/test?fn=dscb&dsn=${VAL_DS}")" \
+		'.spacu' "TRK" "values: an empty alcunit allocates in tracks"
+else
+	skip "values: an empty alcunit allocates in tracks (needs ?fn=dscb, development builds only)"
+fi
+
+# --- refused, without like= ---
+val_refused "dsorg unknown" "$(val_body PX FB TRK)"
+val_refused "dsorg known value plus one letter" "$(val_body PSX FB TRK)"
+val_refused "dsorg too long" "$(val_body PSUXXXXXXXXXX FB TRK)"
+val_refused "recfm letter twice" "$(val_body PS FBB TRK)"
+val_refused "recfm A and M" "$(val_body PS FAM TRK)"
+val_refused "recfm wrong first letter" "$(val_body PS BF TRK)"
+val_refused "recfm unknown letter" "$(val_body PS FBX TRK)"
+val_refused "recfm with a special character" "$(val_body PS F-B TRK)"
+val_refused "recfm too long" "$(val_body PS FBSTAXXXXXXXX TRK)"
+val_refused "alcunit BLK" "$(val_body PS FB BLK)"
+val_refused "alcunit block length" "$(val_body PS FB 800)"
+val_refused "alcunit known value plus one letter" "$(val_body PS FB TRKS)"
+val_refused "alcunit too long" "$(val_body PS FB TRKXXXXXXXXXX)"
+
+# --- with like= ---
+val_accepted "like: all three given" \
+	"{\"like\":\"${VAL_MODEL}\",\"dsorg\":\"ps\",\"recfm\":\"vb\",\"alcunit\":\"cyl\",\"primary\":1}"
+val_accepted "like: all three empty" \
+	"{\"like\":\"${VAL_MODEL}\",\"dsorg\":\"\",\"recfm\":\"\",\"alcunit\":\"\"}"
+if [[ "$DEV_BUILD" == 1 ]]; then
+	assert_json_field "$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/test?fn=dscb&dsn=${VAL_DS}")" \
+		'.spacu' "TRK" "values: like: an empty alcunit allocates in tracks"
+else
+	skip "values: like: an empty alcunit allocates in tracks (needs ?fn=dscb, development builds only)"
+fi
+val_refused "like: dsorg unknown" "{\"like\":\"${VAL_MODEL}\",\"dsorg\":\"PX\"}"
+val_refused "like: recfm unknown letter" "{\"like\":\"${VAL_MODEL}\",\"recfm\":\"FBX\"}"
+val_refused "like: alcunit BLK" "{\"like\":\"${VAL_MODEL}\",\"alcunit\":\"BLK\"}"
+val_refused "like: alcunit unknown, unit derived from the model" \
+	"{\"like\":\"${VAL_MODEL}\",\"alcunit\":\"XXX\"}"
+
+val_delete "$VAL_DS"
+val_delete "$VAL_MODEL"
+
+# =========================================================================
 # A read error mid-body must reach the client as a broken transfer (#421)
 # =========================================================================
 echo ""

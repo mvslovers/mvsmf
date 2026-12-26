@@ -595,7 +595,7 @@ the queue again. The output stays on the spool until the job is purged
     [#cmd("hold") or #cmd("release")], [400], [6], [8], [15],
       [#cmd("Update request 'hold' is not implemented"), or the same with
       #cmd("'release'")],
-    [The body has more than 65,536 bytes (@ref-conv-limits)], [413], [6], [8],
+    [The body has 16,777,216 bytes or more (@ref-conv-limits)], [413], [6], [8],
       [0], [#cmd("The request body is too large")],
     [No storage for the body], [500], [7], [16], [0],
       [#cmd("Storage for the request body could not be obtained")],

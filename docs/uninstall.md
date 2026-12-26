@@ -5,14 +5,19 @@ data sets, then the two configuration changes the install made.
 
 **This is for *removing* the product. It is not the way to upgrade.** From
 1.2.0 onwards each release's SYSMOD deletes its predecessor, so an upgrade is
-just RECEIVE/APPLY/ACCEPT of the new package — and running the `DELETE` step
-below in between scratches the data sets the new install is about to use.
+just the install job and the accept job of the new package — and running the
+`DELETE` step below in between scratches the data sets the new install is about
+to use.
 
 ## Why UCLIN and not RESTORE/REJECT
 
-Both are refused once the FMID has been accepted, and the install job accepts
-it in the same run as the APPLY (`accept_fmid = true`, so a later PTF can be
-RESTOREd). `UCLIN` edits the inventory directly and is the only way back.
+Both are refused once the FMID has been accepted. The accept job `MVSMFACC`
+accepts it, so that a later RESTORE has a previous level to go back to; the
+install job `MVSMFINS` ends after the APPLY and does not. After the accept job
+`UCLIN` edits the inventory directly and is the only way back. Before it, the
+function is applied and not accepted: the header of the accept job says a RESTORE
+can still take it out (not run on this package), and the next section tells what
+the inventory holds and what to change in the `UCLIN` job.
 
 ## 1. Free the inventory entries
 
@@ -31,9 +36,10 @@ distribution zone. Skip one and the id survives there.
 //UCLIN   EXEC SMPAPP
 //SMPCNTL  DD  *
  UCLIN CDS .
-  DEL SYSMOD(TZMF141) MOD(MVSMF) .
+  DEL SYSMOD(TZMF142) MOD(MVSMF) .
   DEL MOD(MVSMF) .
   DEL LMOD(MVSMF) .
+  DEL SYSMOD(TZMF142) .
   DEL SYSMOD(TZMF141) .
   DEL SYSMOD(TZMF140) .
   DEL SYSMOD(TZMF130) .
@@ -42,8 +48,9 @@ distribution zone. Skip one and the id survives there.
  ENDUCL .
  RESETRC .
  UCLIN ACDS .
-  DEL SYSMOD(TZMF141) MOD(MVSMF) .
+  DEL SYSMOD(TZMF142) MOD(MVSMF) .
   DEL MOD(MVSMF) .
+  DEL SYSMOD(TZMF142) .
   DEL SYSMOD(TZMF141) .
   DEL SYSMOD(TZMF140) .
   DEL SYSMOD(TZMF130) .
@@ -54,6 +61,8 @@ distribution zone. Skip one and the id survives there.
 //LIST    EXEC SMPAPP
 //SMPCNTL  DD  *
  RESETRC .
+ LIST CDS  SYSMOD(TZMF142) .
+ LIST ACDS SYSMOD(TZMF142) .
  LIST CDS  SYSMOD(TZMF141) .
  LIST ACDS SYSMOD(TZMF141) .
  LIST CDS  SYSMOD(TZMF140) .
@@ -73,17 +82,19 @@ id that the system never held reports `HMA2532 ** SYSMOD ENTRY … TO BE DELETED
 DOES NOT EXIST` and `HMA2560 UPDATE PROCESSING TERMINATED`, and the `UCLIN`
 block ends with RC 08. That is no fault: the id is free. A system that did not
 hold every release lacks some of these ids, and the job above ends with RC 08
-there. The job of 1.4.0 (four ids, its first statement `TZMF140`) ended with RC 08
-on a system that had only ever held 1.4.0, which has no `TZMF110`. The job
-above, for 1.4.1, has the `TZMF141` statements on top and was not run.
+there. The job above was run on TK5 test containers: on a system that had held
+1.3.0, 1.4.0 and 1.4.2 it ended RC 08 for `TZMF110` alone, and on one that had
+held 1.4.1 and 1.4.2 it ended RC 08 for `TZMF130`, `TZMF120` and `TZMF110`. After
+it, the `LIST` reported every id as not found.
 
 **The first statement names the id that owns the module.** The job is written
-for a system at 1.4.1. On a system whose newest release is 1.4.0, the module
-belongs to `TZMF140`: write `TZMF140` in the first `DEL` of both blocks instead
-of `TZMF141`. That follows from the ownership rule and from the failure shown
-below for a development build, where the first statement names an id that does
-not own the module. It was not run. If you are not sure, ask SMP which id owns
-the module (see *Ask SMP which id the system carries* below).
+for a system at 1.4.2. On a system whose newest release is 1.4.1, the module
+belongs to `TZMF141`: write `TZMF141` in the first `DEL` of both blocks instead
+of `TZMF142`, and in the same way `TZMF140` on a system at 1.4.0. That follows
+from the ownership rule and from the failure shown below for a development build,
+where the first statement names an id that does not own the module. It was not
+run. If you are not sure, ask SMP which id owns the module (see *Ask SMP which id
+the system carries* below).
 
 **Keep the `RESETRC` between the two blocks.** Without it, SMP ignores the
 whole `UCLIN ACDS` block after the RC 08 of the first one (`HMA2293 ** CONTROL
@@ -95,7 +106,7 @@ means it is free.** A hit prints `TYPE`, `STATUS` and the FMID it belongs to —
 the id is still taken.
 
 **Name every level that was ever installed on the system, not only the current
-one.** The block above lists `TZMF141`, `TZMF140`, `TZMF130`, `TZMF120` and `TZMF110`; add a pair
+one.** The block above lists `TZMF142`, `TZMF141`, `TZMF140`, `TZMF130`, `TZMF120` and `TZMF110`; add a pair
 for each further level if the system has seen more. A level that an upgrade already
 deleted is left as a tombstone — `TYPE = FUNCTION / DELBY = …` — which `LIST`
 reports at **RC 00**, so it still reads as occupied and still has to go.
@@ -104,6 +115,27 @@ reports at **RC 00**, so it still reads as occupied and still has to go.
 SMP-installed, so there is nothing below `TZMF110`.
 
 `LMOD` exists only in the CDS; there is nothing to delete for it in the ACDS.
+
+### Applied, not accepted
+
+If the install job ran and the accept job did not, the two zones differ. Measured
+on a TK5 test container after `MVSMFINS` of 1.4.2 as an upgrade from 1.4.1:
+
+- the target zone (CDS) has `TZMF142` with `STATUS = REC APP`, and `TZMF141` as a
+  tombstone (`DELBY = TZMF142`);
+- the distribution zone (ACDS) does not have `TZMF142` (`LIST` reports it as not
+  found), and `TZMF141` is still there with `STATUS = REC APP ACC RGN`, owning
+  `MOD(MVSMF)`;
+- `MVSMF.MVSMFLOD` still exists, and `MVSMF.AMVSMFLD` still holds the module of
+  1.4.1.
+
+The `UCLIN` job above is written for the accepted state, where the owner of the
+module is `TZMF142` in both zones. In the applied-only state the ACDS names
+`TZMF141` as the owner, so write `TZMF141` in the first `DEL` of the ACDS block
+and keep `TZMF142` in the first `DEL` of the CDS block. That follows from the
+ownership rule; the job was not run on a system in this state. The statement
+`DEL SYSMOD(TZMF142)` in the ACDS block then names an id that zone does not hold
+(`HMA2532`, RC 08, no fault).
 
 ### A development build with a later FMID
 
@@ -126,7 +158,7 @@ HMA2560    UPDATE PROCESSING TERMINATED - UPDATE NOT COMPLETE
 ```
 
 That is the job of 1.4.0, with `TZMF140` as the first id. The first statement of
-the job above names `TZMF141` and fails in the same way for the same reason; that
+the job above names `TZMF142` and fails in the same way for the same reason; that
 was not run.
 
 The statements after it still run. `DEL MOD(MVSMF)` and `DEL LMOD(MVSMF)` remove
@@ -149,7 +181,7 @@ Ask SMP which id the system carries:
 ```
 
 The releases of mvsMF that SMP installs are `TZMF110`, `TZMF120`, `TZMF130`,
-`TZMF140` and `TZMF141`. If `FMID` is one of them, the job above is the one to
+`TZMF140`, `TZMF141` and `TZMF142`. If `FMID` is one of them, the job above is the one to
 run, with that id in the first `DEL` of both blocks. Any other
 `FMID` (`TZMF150` for a build of 1.5.0-dev) means that you are in this section.
 On a system that holds the development build the output reads:
@@ -168,9 +200,9 @@ MVSMF     LASTUPD         = TZMF150  TYPE=ADD
 Run the job above with three changes:
 
 1. The owner of the module is the development id: in both zones, the first
-   `DEL` statement names `TZMF150` instead of `TZMF141`.
+   `DEL` statement names `TZMF150` instead of `TZMF142`.
 2. `DEL SYSMOD(TZMF150) .` is added in both zones, above the one for
-   `TZMF141`.
+   `TZMF142`.
 3. `LIST CDS SYSMOD(TZMF150) .` and `LIST ACDS SYSMOD(TZMF150) .` are added to
    the `LIST` step. It has twelve statements then, and every one of them must show
    its id as not found. The test systems ran the job of 1.4.0, whose `LIST` step
@@ -218,7 +250,7 @@ zone is clean, the distribution zone is not.
 
 If a release is to follow, leave out sections 2 and 3 below: the configuration
 stays, and the install job of the release package copies into the libraries that
-exist. If the product is to go away, continue with sections 2 and 3 as for a
+exist (the accept job follows it). If the product is to go away, continue with sections 2 and 3 as for a
 release; that path has not been run after a development build.
 **Do not run the allocation job `MVSMFALC`**; it allocates the libraries `NEW`
 and fails on libraries that exist. `UCLIN` has not touched the libraries: until
@@ -228,10 +260,12 @@ for the `HMA2380` line (see [installation.md](installation.md)), and check that
 `LIST CDS MOD(MVSMF) .` shows the `FMID` of the release and not `TZMF150`.
 
 The release install over the cleaned system (1.4.0, install job without
-`MVSMFALC`) ended with RC 00. `APPLY` and `ACCEPT` completed, and `HMA2380`
-reported the copy into both libraries. The package of 1.4.1 was not installed
-over a development build; its SYSMOD is `TZMF141`, where the lines below name
-`TZMF140`:
+`MVSMFALC`) ended with RC 00. The package of 1.4.0 was one job: its install job
+ran `APPLY` and `ACCEPT`, and `HMA2380` reported the copy into both libraries. In
+the packages of 1.4.1 and 1.4.2 the `APPLY` of the install job `MVSMFINS` prints the line for
+`LIBRARY=LINKLIB` and the `ACCEPT` of the accept job `MVSMFACC` prints the line
+for `LIBRARY=AMVSMFLD`. The packages of 1.4.1 and 1.4.2 were not installed over
+a development build; the lines below name `TZMF140`:
 
 ```
 HMA2380    COPY SUCCESSFUL - MOD=MVSMF - LMOD=MVSMF - LIBRARY=LINKLIB - SYSMOD=TZMF140 - RETURN CODE=00
@@ -262,9 +296,11 @@ loud is easy to read; the one below is not.
 ends with `APPLY` at RC 00 and the new `MVSMF` in `MVSMF.LINKLIB`, and then
 `ACCEPT` fails with `HMA3792 ** SYSMOD TZMF140 SELECTED FOR ACCEPT IS DELETED`,
 RC 12. The target zone then says `FMID = TZMF140`, while the distribution zone
-still says `FMID = TZMF150`, and `MVSMF.AMVSMFLD` got no `HMA2380` line.
-After every install, check the `ACCEPT` return code and the `HMA2380` line
-for `AMVSMFLD` too, not only the `APPLY`.
+still says `FMID = TZMF150`, and `MVSMF.AMVSMFLD` got no `HMA2380` line. That
+was measured with the install job of 1.4.0, where the `ACCEPT` was a step of the
+job. Since 1.4.1 the `ACCEPT` is a step of the accept job, and this case was not run
+with it. After every accept job, check the `ACCEPT` return code and the `HMA2380`
+line for `AMVSMFLD` too, not only the `APPLY` of the install job.
 
 On the TK5 system, `GET /zosmf/info` reports `zosmf_full_version` as
 `1.5.0-dev` while the development build is in place and as `1.4.0` after the
@@ -285,12 +321,11 @@ install. On both, 1.4.0 was installed by SMP from its release package, then the
 development build over it. A missing id in a `UCLIN` block did not stop the
 statements after it (`TZMF120` followed by `TZMF110` on the MVS/CE system).
 
-**What has not been measured.** The removal job for 1.4.1 (`TZMF141` as the
-owner, `TZMF140` as its tombstone) and the install of 1.4.1 over a development
-build. A system with an older history than `TZMF110`.
-A second development build installed over the first. A development build under
-another throwaway id than `TZMF150`. The removal of the product after a
-development build (sections 2 and 3). A production system.
+**What has not been measured.** The install of 1.4.2 over a development build. A
+system with an older history than `TZMF110`. A second development build
+installed over the first. A development build under another throwaway id than
+`TZMF150`. The removal of the product after a development build (sections 2 and
+3). A production system.
 
 ## 2. Undo the configuration
 

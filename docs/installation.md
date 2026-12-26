@@ -3,9 +3,9 @@
 mvsMF is delivered as an **SMP Release 4** install package — the SMP that ships
 with MVS 3.8j, not SMP/E. `mbt package` builds it; a release attaches it.
 
-FMID **`TZMF141`** (mvsMF 1.4.1). Each release spends one id and **deletes its
-predecessor**, so an upgrade from the release just before needs nothing beyond
-the package. From any older level, see [Upgrading](#upgrading).
+FMID **`TZMF142`** (mvsMF 1.4.2). Each release spends one id and **deletes its
+predecessors**, so an upgrade from 1.4.1 or 1.4.0 needs nothing beyond the
+package. From any older level, see [Upgrading](#upgrading).
 
 ## What you need first
 
@@ -28,14 +28,63 @@ with an older httpd could not install mvsMF, and a system where a newer httpd
 was installed fresh never saw the id we would have named. A floor belongs in
 prose, where it can be written as a floor.
 
+## TK5: mvsMF is already there
+
+TK5 carries mvsMF. On a TK5 Update 6 test system it was mvsMF 1.4.1, as the
+module `MVSMF` in `MVSMF.LINKLIB`, with a sample library `MVSMF.SAMPLIB` and
+**no entry in SMP**. The HTTPD procedure names `HTTPD.LINKLIB` and then
+`MVSMF.LINKLIB` in its STEPLIB. That library had three extents on 12 tracks and
+was full. So there is no upgrade: install mvsMF as on a new system, after you
+have moved that library out of the way. Do not install into it.
+
+1. **Stop HTTPD** (`P HTTPD`). While it runs, it holds `MVSMF.LINKLIB` and the
+   allocation job waits (`IEF863I DSN=MVSMF.LINKLIB`, `IEF099I`). Once HTTPD
+   stopped, the waiting job found the library in the catalog and ended RC 8.
+2. **Rename the library**, or scratch it:
+
+   ```jcl
+   //MVSMFREN JOB (SYS),'MVSMF RENAME',
+   //             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1)
+   //RENAME  EXEC PGM=IKJEFT01
+   //SYSTSPRT DD  SYSOUT=*
+   //SYSTSIN  DD  *
+     RENAME 'MVSMF.LINKLIB' 'MVSMF.TK5.LINKLIB'
+   /*
+   //
+   ```
+
+3. **Allocate, install and accept** as in section 1, with the TK5 volumes in the
+   allocation job. The install job scratches the `MVSMF.SAMPLIB` that TK5
+   carries and receives a new one; copy a member you changed there first.
+4. **Start HTTPD** and check the version (section 5). The STEPLIB needs no
+   change. The new library is on another volume, so a system that authorizes
+   HTTPD by library needs the APF entry for that volume (section 2).
+
 ## 1. Receive and install
 
-The package contains the usual pair of jobs. Run them in order:
+The package contains three jobs. Run them in this order:
 
-| Job | What it does |
-|---|---|
-| `MVSMFALC` | Allocates the target and distribution libraries |
-| `MVSMFINS` | RECEIVE, APPLY CHECK, APPLY, ACCEPT |
+| Job | File | What it does |
+|---|---|---|
+| `MVSMFALC` | `mvsmf-1.4.2-alloc.jcl` | Allocates the target and distribution libraries. Run it once, for the first install; not for an upgrade |
+| `MVSMFINS` | `mvsmf-1.4.2-inst.jcl` | Steps `DELOLD`, `RECV1`, `RECV2`, `RECV` (RECEIVE), `APPLYCHK` (APPLY CHECK) and `APPLY`. It **ends after the APPLY**: the function is applied, not accepted |
+| `MVSMFACC` | `mvsmf-1.4.2-accept.jcl` | Steps `GUARD`, `ACCEPT` and `CLEANUP`. Submit it when you have tried the product |
+
+The package holds six files: these three jobs, the load module and the sample
+library as XMIT files, and this guide as `README.md`.
+
+**The allocation job names a volume for each library.** `TGTVOL` is the volume
+of `MVSMF.LINKLIB`, `DLBVOL` that of `MVSMF.AMVSMFLD`. The defaults, `MVSRES`
+and `SMP000`, are those of MVS/CE. **On TK5 change them**, on the `PROC` or the
+`EXEC ALLOC` statement:
+
+```
+//SMPALLOC PROC TGTVOL=TK5RES,DLBVOL=TK5DLB
+```
+
+The step `CHECK` looks for both libraries in the catalog first. On a first run it
+prints `IDC3012I` for each and ends RC 0. If one is cataloged, it ends RC 8,
+`ALLOC` does not run and nothing is allocated.
 
 **On MVS/CE the install job needs one more change.** Both `RECEIVE` commands in
 it (steps `RECV1` and `RECV2`) need a `VOLUME()` operand naming the volume to
@@ -48,10 +97,51 @@ allocate on — `PUB000` on a stock MVS/CE:
 ```
 
 The job's own comment says the `CHANGE.ME` lines are the only ones to change;
-on MVS/CE that is not so. On TK5 the job runs as shipped.
+on MVS/CE that is not so. On TK5 the install job runs as shipped.
 
-**Verify the install by listing the members of `MVSMF.LINKLIB`, never by the
-condition codes.** SMP keys element ownership on `MOD(name)`, and a SYSMOD that
+**The install job stops after the APPLY, on purpose.** ACCEPT is the point
+without a way back: SMP refuses RESTORE and REJECT for an accepted FMID. The
+header of the accept job says that until the ACCEPT a RESTORE can still take the
+function out again (a RESTORE has not been run on this package). So the install
+job does not make that decision for you. Try the product first, then submit
+`MVSMFACC`.
+
+What the two jobs leave behind, measured on a TK5 test container, as an upgrade
+from 1.4.1:
+
+| | After `MVSMFINS` | After `MVSMFACC` |
+|---|---|---|
+| Job end | CC 0004: steps `DELOLD`, `RECV1`, `RECV2`, `RECV`, `APPLYCHK` end RC 00, `APPLY` ends RC 04 (`HMA2461`, see [Upgrading](#upgrading)) | CC 0000: steps `GUARD`, `ACCEPT`, `CLEANUP` end RC 00 |
+| `TZMF142` in the target zone (CDS) | `REC APP` | `REC APP ACC` |
+| `TZMF142` in the distribution zone (ACDS) | not found | `REC APP ACC RGN` |
+| `TZMF141` | CDS: tombstone (`DELBY = TZMF142`). ACDS: still `REC APP ACC RGN` | tombstone (`DELBY = TZMF142`) in both zones |
+| `MVSMF.LINKLIB` | the new `MVSMF` | the new `MVSMF` |
+| `MVSMF.AMVSMFLD` | still the module of 1.4.1 | the new `MVSMF`, the same as in `MVSMF.LINKLIB` |
+| `MVSMF.MVSMFLOD` (staging library) | present | scratched |
+
+**The accept job.** Nothing in it needs editing. `GUARD` runs
+`LIST CDS SYSMOD(TZMF142)`; only when it ends RC 00 does `ACCEPT` run, and
+`CLEANUP` scratches `MVSMF.MVSMFLOD` only when `GUARD` and `ACCEPT` both ended RC
+00. The gate is the entry of `TZMF142` in the target zone, not the return code of
+the install job: after an upgrade the install job ends CC 0004, and the accept
+job still runs through. The header of the accept job says to submit it
+after an install job whose APPLY CHECK and APPLY ended RC 0, or RC 4 for `HMA2461`
+(a predecessor in delete) or `HMA4441` alone, and not after RC 8 or 12. The
+`ACCEPT` step prints `HMA2380 COPY SUCCESSFUL … LIBRARY=AMVSMFLD`
+for `MVSMF`.
+
+**Submitting the accept job a second time** ends the job with `JCL ERROR`:
+`IEF212I … MVSMFLOD - DATA SET NOT FOUND`, because the first run scratched the
+staging library. `GUARD` ends RC 00 and no step after it runs, so the second
+run changes nothing (measured with 1.4.1).
+
+The accept job of 1.4.2 ran on the test system while HTTPD was up, and ended RC
+00. **Not measured:** the accept job on a system where `TZMF142` is not applied
+(the header says the job ends RC 8 in the step `NOTAPPL` and nothing is
+accepted), and the accept job after an APPLY that printed `NOT SEL`.
+
+**Verify the install by listing the members of `MVSMF.LINKLIB` (and, after the
+accept job, of `MVSMF.AMVSMFLD`), never by the condition codes.** SMP keys element ownership on `MOD(name)`, and a SYSMOD that
 does not own an element skips it: the element summary prints
 
 ```
@@ -60,16 +150,35 @@ TYPE   NAME      STATUS
 MOD    MVSMF     NOT SEL
 ```
 
-nothing is copied, and every other line still says success — RECEIVE, APPLY
-CHECK, APPLY and ACCEPT all RC 00, `HMA2270 … SUCCESSFULLY COMPLETED`, and
-`STATUS = REC APP ACC` in both zones. The message that separates a real install
-from that one is:
+nothing is copied, and every other line still says success. In the one-job
+packages up to 1.4.0, whose install job also ran the ACCEPT, that meant RECEIVE,
+APPLY CHECK, APPLY and ACCEPT all RC 00, `HMA2270 … SUCCESSFULLY COMPLETED`, and
+`STATUS = REC APP ACC` in both zones. Since 1.4.1 the ACCEPT is a job of its own
+(`MVSMFACC`). With 1.4.2 installed over 1.3.0 the install job ends RC 00 in every
+step, prints `NOT SEL`, and the old module keeps running (see
+[Upgrading](#upgrading)). The message that separates a real install from that one is:
 
 ```
 HMA2380 COPY SUCCESSFUL - MOD=MVSMF - LMOD=MVSMF - LIBRARY=…
 ```
 
-If that line is not in the job log, nothing was copied.
+If that line is not in the job log, nothing was copied. The line for
+`LIBRARY=LINKLIB` is in the `APPLY` step of `MVSMFINS`; the one for
+`LIBRARY=AMVSMFLD` is in the `ACCEPT` step of `MVSMFACC`.
+
+After the accept job, check three more things: `MVSMF.AMVSMFLD` holds the member
+`MVSMF`, `MVSMF.MVSMFLOD` is gone, and
+
+```
+//LIST    EXEC SMPAPP
+//SMPCNTL  DD  *
+ LIST CDS  SYSMOD(TZMF142) .
+ LIST ACDS SYSMOD(TZMF142) .
+/*
+```
+
+shows `TZMF142` as accepted in both zones. A first install also shows `TZMF141`
+and `TZMF140` as deleted by `TZMF142`, although the system never held them.
 
 ## 2. Authorization — usually nothing to do
 
@@ -115,9 +224,8 @@ rather than assume the route.
 
 The volume is part of the entry rather than decoration: an entry naming a
 different volume than the allocation authorizes nothing — **so read the volume
-off the allocation rather than assuming it.** `MVSMFALC` allocates with a bare
-`UNIT=SYSDA`, which lets the system choose among the volumes in that group, and
-a second run on a fuller system can choose a different one (`mbt#102`). The
+off the allocation rather than assuming it.** `MVSMFALC` allocates on the volume
+that `TGTVOL` names (section 1). The
 allocation job's `IEF285I` lines name what it actually used; `LISTCAT` or
 `GET /zosmf/restfiles/ds?dslevel=MVSMF` answers it afterwards.
 
@@ -297,7 +405,7 @@ S HTTPD
 ```
 
 Then ask the server what it is actually running. On a **release** (the
-package from a GitHub release, version `1.4.1` and the like):
+package from a GitHub release, version `1.4.2` and the like):
 
 ```
 curl -u USER:PASS 'http://your.host:port/zosmf/info'
@@ -405,17 +513,16 @@ first. HTTPD's own documentation (the *HTTPD User's Guide*, chapter
 
 ## Upgrading
 
-From 1.2.0 onwards each release's SYSMOD **deletes its predecessor**, so an
-upgrade from the release just before is RECEIVE/APPLY/ACCEPT of the new package
-and nothing else. Do **not** run the uninstall job's `DELETE` step in between:
-it names the data sets the new install is about to use.
+From 1.2.0 onwards each release's SYSMOD deletes its predecessor, so an upgrade
+is the install job and the accept job of the new package. Do **not** run the
+uninstall job's `DELETE` step in between: it names the data sets the new install
+is about to use.
 
-**The SYSMOD deletes only the release just before it.** 1.4.1 (`TZMF141`)
-deletes `TZMF140`. On a system still at 1.3.0 (`TZMF130`), `TZMF130` keeps
-owning `MOD(MVSMF)`: by SMP's ownership rule the install is expected to print
-`NOT SEL` for it, copy nothing, and end every step RC 00. That step was not
-run. Install 1.4.0 first, then 1.4.1.
-Check which level owns the module before you start:
+**1.4.2 deletes `TZMF141` and `TZMF140`.** So 1.4.1 and 1.4.0 upgrade to 1.4.2
+directly. **A system at 1.3.0 or older installs 1.4.0 first, then 1.4.2.**
+A TK5 system that still has the mvsMF that TK5 carries follows
+[TK5: mvsMF is already there](#tk5-mvsmf-is-already-there). Check which level
+owns the module before you start:
 
 ```
 //LIST    EXEC SMPAPP
@@ -425,15 +532,15 @@ Check which level owns the module before you start:
 /*
 ```
 
-`TZMF140` is the level this package replaces. An id that is not found means a
-fresh install (or a hand-copied MVSMF, see below).
+`FMID = TZMF141` or `TZMF140` means the direct way, `TZMF130` or older the way
+over 1.4.0. An id that is not found means a fresh install (or a hand-copied
+`MVSMF`, see below).
 
-**Expected return codes of an upgrade from 1.4.0.** RECEIVE and APPLY CHECK end
+**Expected return codes of an upgrade to 1.4.2.** RECEIVE and APPLY CHECK end
 RC 00. The APPLY ends **RC 04**, on `HMA2461 ... NOT FOUND ON SMPSCDS LIBRARY`
-for the deleted `TZMF140`: a deleted SYSMOD has no backup entry. That is
-expected (measured on the step from 1.3.0 to 1.4.0, which deleted `TZMF130`;
-the step to 1.4.1 works the same way), and the install job conditions the ACCEPT to run through it. A fresh
-install ends RC 00 throughout.
+for the deleted id: a deleted SYSMOD has no backup entry. That is expected, the
+install job ends CC 0004, and the accept job runs through. Measured on TK5 test
+containers, from 1.4.1 and from 1.4.0. A fresh install ends RC 00 throughout.
 
 **Stop HTTPD before the install job and start it afterwards:**
 
@@ -449,6 +556,60 @@ while the member is being replaced can find no module, and a copy that lands
 in a new extent may not be visible to the running server. Neither has been
 measured; stopping first avoids both. Upgrading HTTPD in the same window needs
 only the one stop and start. Then check the level as in step 5.
+
+**1.4.2 changes what a request may hold.** A data set or member name must be an
+MVS name, the value of `dslevel` may hold only level characters, and a job submit
+from a data set needs READ on that data set. See the
+[CHANGELOG](https://github.com/mvslovers/mvsmf/blob/main/CHANGELOG.md).
+
+### Do not install 1.4.2 straight over 1.3.0
+
+`TZMF130` keeps owning `MOD(MVSMF)`. The install job of 1.4.2 ends RC 00 in every
+step, the APPLY prints the module as `NOT SEL`, and the old module keeps running.
+`TZMF142` is then applied, and `TZMF140` and `TZMF141` are entered as deleted in
+the target zone. The package of 1.4.0 fails on that with
+`HMA3792 ** SYSMOD TZMF140 SELECTED FOR APPLY IS DELETED`, and its `ACCEPT`
+step still runs.
+
+If you did this, **do not accept `TZMF142`.** While it is only applied, this was
+measured to work (TK5 test container, HTTPD stopped):
+
+1. Restore it. The `RESTORE` takes `TZMF142` out of the inventory, and mvsMF
+   still answers 1.3.0:
+
+   ```
+   //MVSMFRST JOB (SYS),'MVSMF RESTORE',
+   //             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1),
+   //             REGION=4096K
+   //RESTORE EXEC SMPAPP
+   //HMASMP.LINKLIB  DD  DISP=SHR,DSN=MVSMF.LINKLIB
+   //HMASMP.MVSMFLOD DD  DISP=SHR,DSN=MVSMF.MVSMFLOD
+   //HMASMP.AMVSMFLD DD  DISP=SHR,DSN=MVSMF.AMVSMFLD
+   //SMPCNTL  DD  *
+    RESTORE S(TZMF142) .
+   /*
+   //
+   ```
+
+2. Remove the two deletion entries from the target zone:
+
+   ```
+   //MVSMFUTB JOB (SYS),'MVSMF UCLIN',
+   //             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1),
+   //             REGION=4096K
+   //UCLIN   EXEC SMPAPP
+   //SMPCNTL  DD  *
+    UCLIN CDS .
+     DEL SYSMOD(TZMF140) .
+     DEL SYSMOD(TZMF141) .
+    ENDUCL .
+   /*
+   //
+   ```
+
+3. Install 1.4.0, then 1.4.2. On the test system both went through.
+
+### From 1.3.0 to 1.4.0
 
 **Upgrading from 1.3.0 to 1.4.0: define the console profile and add the route.**
 1.4.0 checks READ on the RAKF resource `FACILITY MVSMF.CONSOLE` for every
@@ -486,8 +647,7 @@ no class table and has not been tested with job profiles. Without a profile,
 every user sees only their own jobs, as the prerequisites say.
 
 `RESTORE` and `REJECT` are not the way to make room for a new level. Both are
-refused once the FMID has been accepted, which the install job does in the same
-run as the APPLY.
+refused once the FMID has been accepted.
 
 ## Coming from a hand-copied MVSMF
 

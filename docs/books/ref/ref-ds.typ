@@ -13,7 +13,7 @@ and the operator messages that these requests write are in @ref-ds-msgs. The
 _mvsMF User's Guide_ shows each task with a session.
 
 mvsMF is a clone of the z/OSMF data set service. This chapter describes what
-mvsMF 1.4.1 does.
+mvsMF 1.4.2 does.
 
 == Request Summary <ref-ds-sum>
 
@@ -44,8 +44,7 @@ mvsMF 1.4.1 does.
 
 No other method and path pair is routed. A request for one of the nine paths
 with a method that the path does not offer (a POST to a member, a PUT to the
-member list) gets #cmd("405") with the report #cmd("Http method POST is not
-supported by this URL") (category 6, rc 4, reason 7). A request that matches
+member list) gets #cmd("405") with the report #cmd("Http method POST is not supported by this URL") (category 6, rc 4, reason 7). A request that matches
 none of the paths (a GET below #cmd("/member")) gets #cmd("404") with the
 report #cmd("Not Found") (category 6, rc 4, reason 7). An HTTP method that
 mvsMF does not know at all gets #cmd("405") with no body.
@@ -103,6 +102,32 @@ upper case before it asks RAKF and before it looks at the catalog. The names in
 the body of a rename request and the field #cmd("like") of a create request are
 folded in the same way.
 
+#idx("name rules")#idx("invalid character")
+The folded name must be an MVS name. mvsMF checks it before it asks RAKF and
+before it looks at the catalog. A name of another form answers #cmd("400").
+
+#tab(caption: [Name rules])[
+  #table(columns: (1.2in, 1fr, 1.5in),
+    [Value], [Rule], [Message of the #cmd("400")],
+    [Data set name], [At most 44 characters. One or more qualifiers, separated
+      by periods. A qualifier has 1 to 8 characters: the first is a letter or
+      #cmd("$ # @"), the others are letters, digits, #cmd("$ # @") or
+      #cmd("-").], [#cmd("Dataset name contains an invalid character")],
+    [Member name], [1 to 8 characters: the first is a letter or #cmd("$ # @"),
+      the others are letters, digits, #cmd("$ # @") or #cmd("{").],
+      [#cmd("Member name contains an invalid character")],
+    [#cmd("dslevel")], [A pattern, not a name: letters, digits, #cmd("$ # @"),
+      #cmd("-"), periods, #cmd("*"), #cmd("?") and #cmd("%"). The rules for
+      qualifiers do not apply.],
+      [#cmd("Dataset level contains an invalid character")],
+  )
+]
+
+The report of a name has category 6, rc 8, reason 1. The member list takes
+#cmd("*") and #cmd("%") in its parameter #cmd("pattern"), and #cmd("start") is a
+name without wildcards. _Change from mvsMF 1.4.1:_ a data set name with a
+qualifier of more than 8 characters answered #cmd("404") or #cmd("500") before.
+
 #tab(caption: [Name limits])[
   #table(columns: (1.6in, 0.6in, 1fr),
     [Name], [Limit], [Answer for a longer name],
@@ -142,7 +167,7 @@ response to a request with an #cmd("Authorization") header also carries the
 session cookie when HTTPD has a token for the user.
 
 The framing of a reply depends on the request. A reply that reads (a list, a
-member list, a read) has no #cmd("Content-Length"); HTTPD sends it in chunks.
+member list, a read) has no #cmd("Content-Length")\; HTTPD sends it in chunks.
 The success of a create is #cmd("201") with the content type
 #cmd("application/json") and no body; it is chunked and has no
 #cmd("Content-Length"). The success of a write, a delete and a rename is
@@ -179,7 +204,10 @@ makes no RAKF check for this request (@ref-ds-auth).
 === The Level <ref-ds-level>
 
 #idx("dslevel", "wildcards")
-The level may contain the wildcard characters #cmd("*") and #cmd("?"). The
+The level may hold the characters of @ref-ds-names. Another character answers
+#cmd("400") with #cmd("Dataset level contains an invalid character"). The level
+may contain the wildcard characters #cmd("*") and #cmd("?").
+#cmd("%") is accepted and is not a wildcard here. The
 level #cmd("HLQ.**") gives the same list as the bare level #cmd("HLQ"). A level
 with a dot and no wildcard lists the data set of exactly that name, if it is
 cataloged, and every data set below it.
@@ -451,8 +479,7 @@ truncated.
 #idx("record mode")#idx("RECFM=V")
 A read with the type #cmd("record") of a data set or a member with the record
 format V, VB, VS or VBS answers #cmd("400") with category 6, return code 8 and
-reason code 12, and the message #cmd("Record mode (X-IBM-Data-Type: record) is
-not supported for RECFM=V data sets; use X-IBM-Data-Type: binary or text").
+reason code 12, and the message #cmd("Record mode (X-IBM-Data-Type: record) is not supported for RECFM=V data sets; use X-IBM-Data-Type: binary or text").
 mvsMF checks this before the headers go out and before the first record is
 read, so no data is sent. Before 1.4.0 such a
 read answered #cmd("200") with chunks of the length LRECL that ran across the
@@ -628,8 +655,7 @@ the security check for it (@ref-ds-auth), but the allocation passes two RAKF
 checks of its own (@ref-ds-create-rakf). The body is a JSON object. mvsMF finds the fields by
 a plain text search for the name of the field: a field name inside a string
 value can be found by mistake, and a numeric field must be a number, not a
-string. When mvsMF reads the body from the connection, it takes at most 4095
-bytes of it.
+string. The size of the body is limited as for every route (@ref-conv-limits).
 
 #tab(caption: [Fields of the create body])[
   #table(columns: (0.95in, 0.7in, 1fr),
@@ -668,8 +694,10 @@ attributes that were given, and #cmd("SPACE=unit(primary,secondary,dirblk)").
   #table(columns: (0.6in, 0.5in, 1fr),
     [Status], [Reason], [Cause],
     [201], [], [The data set is allocated and cataloged. Content type #cmd("application/json"), no body, no #cmd("Content-Length") (chunked).],
-    [400], [3], [#cmd("Invalid or missing allocation parameters"): the body is empty, a required field is missing or is not of the right type, or the name of the model is too long. A name of the new data set that is too long gives reason 1.],
+    [400], [3], [#cmd("Invalid or missing allocation parameters"): the body is empty or cannot be read, a required field is missing or is not of the right type, or the name of the model is too long or breaks the name rules. A name of the new data set that is too long or breaks the name rules gives reason 1.],
     [404], [4], [The model of #cmd("like") is not cataloged: #cmd("Dataset not found").],
+    [413], [0], [Category 6, rc 8: #cmd("The request body is too large"). The body is 16,777,216 bytes or more.],
+    [500], [0], [Category 7, rc 16: #cmd("Storage for the request body could not be obtained"). Writes #cmd("MVSMF006E").],
     [500], [7], [Category 8, rc 900: #cmd("Dynamic allocation Error"). The allocation failed.],
   )
 ]
@@ -739,8 +767,8 @@ reason 0, #cmd("Storage for the request body could not be obtained")).
   )
 ]
 
-A body without the field that the form needs, or with a name that is too long,
-answers #cmd("400") with reason 6. A data set rename needs ALTER access to both
+A body without the field that the form needs, or with a name that is too long or
+breaks the name rules, answers #cmd("400") with reason 6. A data set rename needs ALTER access to both
 names, checked before the catalog. A member rename needs UPDATE access to the
 library.
 
@@ -798,6 +826,7 @@ column "Cat/rc" gives category and rc.
     [400], [6/8], [1], [#cmd("Dataset is a partitioned dataset (PDS). Use /ds/{dataset-name}({member-name}) to access members")], [A sequential request for a PDS.],
     [400], [6/8], [1], [#cmd("Dataset is not partitioned (use the dataset endpoint instead)")], [A member request for a data set that is not a PDS.],
     [400], [6/8], [1], [#cmd("Dataset name is too long"), #cmd("Member name is too long"), #cmd("Dataset level is too long")], [A name over the limit (@ref-ds-names).],
+    [400], [6/8], [1], [#cmd("Dataset name contains an invalid character"), #cmd("Member name contains an invalid character"), #cmd("Dataset level contains an invalid character")], [A name or a level that breaks the rules (@ref-ds-names).],
     [400], [6/8], [1], [#cmd("Missing Content-Length or Transfer-Encoding header")], [A write with neither header.],
     [400], [6/8], [1], [#cmd("Invalid volume serial")], [A path with a malformed volume serial (@ref-ds-volume).],
     [400], [6/8], [3], [#cmd("Invalid or missing allocation parameters")], [@ref-ds-create.],
@@ -812,7 +841,7 @@ column "Cat/rc" gives category and rc.
     [404], [7/8], [4], [#cmd("Dataset not found")], [The directory for a member list could not be opened.],
     [404], [6/4], [7], [#cmd("Not Found")], [No route (@ref-ds-sum).],
     [412], [6/8], [10], [#cmd("The resource was modified since the supplied ETag was created")], [@ref-ds-etag.],
-    [413], [6/8], [0], [#cmd("The request body is too large")], [A rename body of 16,777,216 bytes or more.],
+    [413], [6/8], [0], [#cmd("The request body is too large")], [A create or rename body of 16,777,216 bytes or more.],
     [500], [4/8], [0], [#cmd("LMOPEN error")], [A refusal (@ref-ds-denied).],
     [500], [6/8], [2], [#cmd("Memory allocation failed")], [A read or write could not get storage.],
     [500], [6/8], [3], [various (@ref-ds-write)], [An I/O error, a cut record, a data set with record length 0.],
@@ -820,7 +849,7 @@ column "Cat/rc" gives category and rc.
     [500], [6/8], [11], [#cmd("Dataset delete failed")], [@ref-ds-delete.],
     [500], [6/8], [99], [#cmd("Internal server error (abend Sxxx)")], [An abend in the service.],
     [500], [7/16], [0], [#cmd("Storage for the list could not be obtained")], [The data set list or the diagnosis of a failed open found no storage.],
-    [500], [7/16], [0], [#cmd("Storage for the request body could not be obtained")], [A rename body found no storage.],
+    [500], [7/16], [0], [#cmd("Storage for the request body could not be obtained")], [A create or rename body found no storage.],
     [500], [8/900], [7], [#cmd("Dynamic allocation Error")], [A failed create.],
     [500], [16/121], [-1037303780], [#cmd("iconv_open() failed.")], [An encoding that is not supported (@ref-ds-type).],
   )
@@ -836,7 +865,7 @@ message is in @apx-messages.
 #tab(caption: [Messages of the data set services])[
   #table(columns: (1.0in, 1fr),
     [Message], [When],
-    [#cmd("MVSMF006E")], [No storage for the data set list, or for the check of a failed open.],
+    [#cmd("MVSMF006E")], [No storage for the data set list, for the check of a failed open, or for the body of a create or a rename.],
     [#cmd("MVSMF101E")], [The open of a data set or member for output failed.],
     [#cmd("MVSMF103E")], [A delete failed.],
     [#cmd("MVSMF104E")], [A data set rename failed.],

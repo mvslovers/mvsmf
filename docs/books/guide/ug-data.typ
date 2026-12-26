@@ -27,6 +27,17 @@ the names to upper case, so #cmd("my.data") and #cmd("MY.DATA") are the same
 data set. A data set name has at most 44 characters, a member name at most 8.
 A longer name gets the status #cmd("400").
 
+#idx("name rules")#idx("invalid character")
+The names must be MVS names. A data set name is one or more qualifiers,
+separated by periods. A qualifier and a member name have 1 to 8 characters. The
+first is a letter or one of #cmd("$ # @"). The others are letters, digits or
+#cmd("$ # @"), in a qualifier also #cmd("-"), and in a member name also
+#cmd("{"). Another name answers #cmd("400") with
+#cmd("Dataset name contains an invalid character") or
+#cmd("Member name contains an invalid character"). _Change from mvsMF 1.4.1:_
+a name with a qualifier of more than 8 characters answered #cmd("404") or
+#cmd("500") before.
+
 The sessions use three data sets below the user ID of the caller:
 #cmd("MVSMF_USER.DEMO.SEQ") (a sequential data set), #cmd("MVSMF_USER.DEMO.PDS")
 (a PDS) and #cmd("MVSMF_USER.DEMO.BIN") (a sequential data set for binary data).
@@ -84,6 +95,10 @@ the allocation fails, the answer is #cmd("500") with the return code
 #cmd("Dynamic allocation Error"). The report does not say whether RAKF refused
 the name, RAKF refused the catalog, or the system could not meet the
 parameters: the code gives the same answer for all of them.
+
+A body that mvsMF cannot hold answers #cmd("413")
+(#cmd("The request body is too large"), 16,777,216 bytes or more) or
+#cmd("500") (#cmd("Storage for the request body could not be obtained")).
 
 The field #cmd("like") names an existing data set as a model. The other fields
 then override the model, and none is required. The _mvsMF Reference_ describes
@@ -192,7 +207,10 @@ data set, in EBCDIC order of the names, so #cmd("DEMO.BIN") comes before
 #cmd("dsname"), #cmd("vol"), #cmd("dsorg"), #cmd("recfm"), #cmd("lrecl"),
 #cmd("blksz") and others. All values are strings. The field #cmd("returnedRows")
 counts the items. A level that matches nothing gives the status #cmd("200") and
-an empty #cmd("items"). The level may contain the wildcard characters
+an empty #cmd("items"). The level may hold letters, digits, #cmd("$ # @"),
+#cmd("-"), periods, #cmd("*"), #cmd("?") and #cmd("%"). Another character
+answers #cmd("400") with #cmd("Dataset level contains an invalid character").
+The level may contain the wildcard characters
 #cmd("*") and #cmd("?"). The _mvsMF Reference_ lists every field.
 
 mvsMF makes no RAKF check for this request. A user sees every data set that the

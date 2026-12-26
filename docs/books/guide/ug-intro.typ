@@ -78,7 +78,7 @@ A request passes these stations on its way to a data set, a job or a file:
 + mvsMF finds the handler for the method and the path. A request that no
   handler matches gets the status 404, with a JSON error report. A path that
   mvsMF serves, requested with a method that it does not offer, gets the status
-  405.
+  405\.
 + The handler does the work and sends the answer. Most answers are JSON. A file
   or a data set is sent as text or as bytes.
 
@@ -177,6 +177,28 @@ that were typed with #cmd("curl"):
     [start it, stop it, find a problem], [@ug-ops],
     [remove mvsMF], [@ug-remove],
     [look up a word], [@ug-glossary],
+  )
+]
+
+== What Is New in mvsMF 1.4.2 <ug-intro-new-142>
+
+#idx("mvsMF 1.4", "changes in 1.4.2")
+mvsMF 1.4.2 changes these behaviours against 1.4.1:
+
+#tab(caption: [Changes in mvsMF 1.4.2])[
+  #table(columns: (3.4in, 1fr),
+    [Change], [Where],
+    [A data set name and a member name in a request must be MVS names. Another
+      name answers 400. A name with a qualifier of more than 8 characters
+      answers 400 too, where it answered 404 or 500 before.],
+      [@ug-data-names],
+    [The value of #cmd("dslevel") in the data set list may hold only the
+      characters of a level. Another character answers 400.], [@ug-data-list],
+    [A job submit from a data set needs READ access to that data set.],
+      [@ug-jobs-submit-ds],
+    [A create request is no longer limited to 4095 bytes of its body. A body
+      that is too large for the server to hold answers 413, and a storage
+      shortage answers 500.], [@ug-data-create],
   )
 ]
 

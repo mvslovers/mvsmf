@@ -26,7 +26,7 @@ The path always starts with #cmd("/zosmf/"). The next part names the area.
 it accepts. The last column names the chapter that describes the route.
 
 #tab(caption: [Routes of mvsMF])[
-  #table(columns: (0.95in, 1fr, 0.8in),
+  #table(columns: (0.95in, 1fr, 1.3in),
     [Method], [Path], [Chapter],
     [GET], [#cmd("/zosmf/info")], [@ref-auth],
     [POST, DELETE], [#cmd("/zosmf/services/authenticate")], [@ref-auth],
@@ -559,7 +559,7 @@ area are in its chapter.
     [Value of a path variable], [1023 characters.],
     [Routes], [100 can be registered. mvsMF registers 29.],
     [Middleware], [10 can be registered. mvsMF registers three (route matching, path variables and authentication).],
-    [Files that one request has open at the same time], [4. A fifth is not
+    [Files that one request has open at the same time], [4\. A fifth is not
       tracked, so the recovery after an abend does not close it (message
       MVSMF903W).],
     [Request body], [A request that declares a length of 16 MB (16,777,216

@@ -19,9 +19,12 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   value): at most 44 characters in qualifiers of 1 to 8 characters, each
   starting with a letter or `$ # @`, followed by letters, digits, `$ # @` or
   `-`. A member follows the same rule without `-` and also allows `{` after the
-  first character. Any other name is refused with 400. `dslevel` takes the
-  wildcards `*` and `?`; the member list's `pattern` takes `*` and `%`; `start`
-  is a name without wildcards.
+  first character. Any other name is refused with 400. The listing values
+  `start` and `pattern` are unaffected: the member list's `pattern` takes `*`
+  and `%`; `start` is a name without wildcards.
+- The data set list (`GET /zosmf/restfiles/ds`) checks the characters of
+  `dslevel`: letters, digits, `$ # @`, `-`, `.`, `*`, `?` and `%`. Its
+  wildcards are `*` and `?`. Any other character is refused with 400.
 - A data set name with a qualifier of more than 8 characters is now answered
   with 400. Before, such a request was answered with 404 or 500.
 - Submitting a job from a data set requires READ on that data set, as

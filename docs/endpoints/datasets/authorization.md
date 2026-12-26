@@ -27,7 +27,9 @@ value), which authorizes the named data set the same way a `GET` would before
 it opens it for the internal reader.
 
 The `dslevel` query parameter of `GET /zosmf/restfiles/ds` is a listing
-pattern, not a name. Its wildcards are `*` and `?`; `%` is not a wildcard there.
+pattern, not a name. It may hold letters, digits, `$ # @`, `-`, `.`, `*`, `?`
+and `%`; the qualifier rules do not apply to it. Its wildcards are `*` and `?`;
+`%` is not a wildcard there. Any other character answers `400 Bad Request`.
 
 ## Attribute per operation
 

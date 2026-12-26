@@ -36,7 +36,15 @@ The request body is a JSON object referencing a dataset containing JCL:
 The name is written `//'DSN'` or `//'DSN(MEMBER)'`, as on z/OSMF. Zowe CLI wraps a
 name the user typed in quotes once more and sends `//''DSN(MEMBER)''`; that form
 is accepted too (#493). The data set name is at most 44 characters and the
-member at most 8, so the name can be up to 54 characters long.
+member at most 8, so the name can be up to 54 characters long, and both parts
+are folded to upper case and checked against the MVS name rules before anything
+is read: the same rules as on the data set endpoints, see
+[The name is checked before it is authorized](../datasets/authorization.md#the-name-is-checked-before-it-is-authorized).
+
+The named data set is authorized exactly as `GET /zosmf/restfiles/ds/{dsn}`
+is: READ, checked before the internal reader opens it (see
+[Authorization](../datasets/authorization.md)). A caller without READ gets the
+same refusal a `GET` of that data set would.
 
 ## Response
 On successful completion, this request returns HTTP status code 200 (OK) and the job status as a JSON object (same format as the [status](status.md) endpoint).
@@ -63,10 +71,12 @@ a status poll issued inside that same window can still show an empty `owner`.
     - Unsupported `Content-Type` (anything other than `application/json` or `text/plain`)
     - Missing `file` field in JSON body
     - A `file` value that is not of the form `//'DSN'`, `//'DSN(MEMBER)'` or the doubly quoted `//''DSN(MEMBER)''`, whose data set name is longer than 44 characters, or whose member is empty, longer than 8 characters or missing its closing parenthesis (#477)
+    - A `file` value whose data set name or member does not follow the [MVS name rules](../datasets/authorization.md#the-name-is-checked-before-it-is-authorized)
     - Failed to read request content: a malformed `Content-Length`, or a client that stopped sending
 - HTTP 413 (Request entity too large)
     - `Content-Length` of 16 MB or more -- more than 24-bit storage can hold. Nothing is read, and the connection is closed
 - HTTP 500 (Internal Server Error)
+    - Not authorized to read the named data set (see [Authorization](../datasets/authorization.md))
     - `Storage for the request body could not be obtained` (category 7, rc 16). The body is read to its end before the answer goes out, so the answer reaches the client; until #412 the client saw the connection close instead
     - No storage for the JCL line table, or the internal reader refused a card (category 7, rc 16). Until #412 these ended the request with no answer at all
     - Failed to open internal reader

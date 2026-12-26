@@ -6,6 +6,29 @@ under whatever ACEE the address space held at the time; now the operation is
 authorized against the caller's own identity first, and the open is a second
 net rather than the only one.
 
+## The name is checked before it is authorized
+
+A data set or member name taken from a request is folded to upper case and
+checked against the MVS name rules before it is authorized or looked up:
+
+- a data set name is at most 44 characters long and consists of one or more
+  qualifiers, separated by dots;
+- a qualifier has 1 to 8 characters: the first is a letter or `$ # @`, the
+  others are letters, digits, `$ # @` or `-`;
+- a member name has 1 to 8 characters: the first is a letter or `$ # @`, the
+  others are letters, digits, `$ # @` or `{` (some members of `SYS1.LPALIB`
+  end in it).
+
+Any other name answers `400 Bad Request` and is never looked at by RACF or the
+catalog. This runs on every
+handler in this file and on the data-set-reference form of
+[job submit](../jobs/submit.md) (`PUT /zosmf/restjobs/jobs` with a `file`
+value), which authorizes the named data set the same way a `GET` would before
+it opens it for the internal reader.
+
+The `dslevel` query parameter of `GET /zosmf/restfiles/ds` is the one
+exception: it is a listing pattern, not a name, and keeps `*` and `%`.
+
 ## Attribute per operation
 
 The class is always `DATASET`. A member operation is authorized on the

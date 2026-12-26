@@ -91,6 +91,8 @@ On successful completion, this request returns HTTP status code 201 (Created).
 - HTTP 400 (Bad Request)
     - Missing or invalid allocation parameters, or a `like` name longer than 44
       characters
+    - Dataset or `like` name holds a character outside the MVS name alphabet
+      (see [Authorization](authorization.md))
 - HTTP 404 (Not Found)
     - The data set named by `like` is not cataloged
 - HTTP 500 (Internal Server Error)

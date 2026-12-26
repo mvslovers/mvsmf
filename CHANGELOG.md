@@ -23,6 +23,9 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   `pattern`) are unaffected and keep `*` and `%`.
 - Submitting a job from a data set requires READ on that data set, as
   `GET /zosmf/restfiles/ds/{dsn}` does.
+- Creating a data set (`POST /zosmf/restfiles/ds/{dsn}`) reads the request body
+  the same way the other endpoints do. A body too large for the server to hold
+  is answered with 413.
 
 ## [1.4.1] - 2026-11-07
 

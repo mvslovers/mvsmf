@@ -549,6 +549,18 @@ policy vacuum.
 
 ## Recently closed
 
+**1.4.2 release mechanics (#613)**, on `release-1.4.x` (branched at `v1.4.1`):
+`version = "1.4.2"`, `fmid = "TZMF142"`, `delete = ["TZMF141", "TZMF140"]`.
+`TZMF142` was free (`LIST CDS` and `LIST ACDS`) on a throwaway TK5 system.
+Measured there with a locally built package: first installation and upgrades
+over the published 1.4.1 and 1.4.0 packages (upgrade: `APPLY` RC 04 with one
+`HMA2461` for the replaced level; accept job RC 00). CHANGELOG section,
+installation guide, uninstall guide and books follow separately. Two points
+for the installation guide, both seen on TK5 with the mvsMF it ships (no SMP
+entry): the alloc job waits for `MVSMF.LINKLIB` while HTTPD runs and then ends
+RC 08; and installing into that shipped library ends RC 00 but takes it from
+3 to 15 of 16 extents, so rename or scratch it and allocate anew instead.
+
 **1.4.1 release mechanics (#570), PR #581 merged 2026-11-07** (`d0ef4b8`):
 1.4.1 is cut from `main` with #570, #578 and #573, no release branch (Board
 decision). `mbt.toml` sets `version = "1.4.1"`, `fmid = "TZMF141"` and

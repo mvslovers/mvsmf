@@ -32,7 +32,7 @@ mvsMF has six services. All paths begin with #cmd("/zosmf/"):
     [UNIX files], [#cmd("/zosmf/restfiles/fs")], [List, read, write, create and
       delete files and directories in the file systems of UFSD (@ug-uss).],
     [Jobs], [#cmd("/zosmf/restjobs/jobs")], [Submit a job, list jobs, see the
-      status, read the spool output, purge a job (@ug-jobs).],
+      status, read the spool output, cancel and purge a job (@ug-jobs).],
     [Console], [#cmd("/zosmf/restconsoles")], [Issue an operator command, read
       its answer, read the log (@ug-console).],
   )
@@ -121,9 +121,9 @@ mvsMF offers a part of z/OSMF. These points differ from the IBM product:
 
 - *No other services.* A request for any other z/OSMF path gets the status 404
   (a request without a credential gets 401 first).
-- *No change of a job.* A client can submit, list, read and purge jobs. It
-  cannot hold or release a job, and it cannot cancel a job and keep its output
-  (@ug-jobs-purge).
+- *No hold or release of a job.* A client can submit, list, read, cancel and
+  purge jobs. It cannot hold or release a job, and it cannot change the class
+  of a job (@ug-jobs-cancel).
 - *Data sets by volume only when cataloged.* The forms of the data set paths
   that name a volume (#cmd("-(VOLSER)")) check the volume against the catalog.
   A data set that is on a volume but not in the catalog cannot be reached, and
@@ -170,7 +170,8 @@ that were typed with #cmd("curl"):
     [check the connection, log in, or find out why a login fails], [@ug-first],
     [list, read, write, create or delete a data set or a member], [@ug-data],
     [work with a UNIX file or a directory], [@ug-uss],
-    [submit a job, see its status, read its output, purge it], [@ug-jobs],
+    [submit a job, see its status, read its output, cancel it, purge it],
+      [@ug-jobs],
     [issue an operator command and read the answer], [@ug-console],
     [find out what an error answer means], [@ug-errors],
     [decide who may use mvsMF and what they may do], [@ug-security],
@@ -190,9 +191,9 @@ book explains the subject:
 #tab(caption: [Changes in mvsMF 1.4.0])[
   #table(columns: (3.4in, 1fr),
     [Change], [Where],
-    [A user lists, reads and purges the jobs of the own user ID. A job of
+    [A user lists, reads, cancels and purges the jobs of the own user ID. A job of
       another owner needs a profile in the RAKF class #cmd("JESSPOOL"): READ
-      to list and read it, UPDATE to purge it. A job that the user may not see
+      to list and read it, UPDATE to cancel or purge it. A job that the user may not see
       answers 404, as a job that does not exist. The value of #cmd("owner") in
       the job list is compared as a whole. Before, every user who could log on
       could read and purge the jobs of everybody. Define the profiles before

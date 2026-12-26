@@ -212,8 +212,8 @@ record that is too long, produces no console message.
       [The close of the internal reader failed. The job may or may not have
        been queued. Look at the JES2 queue before you submit it again.],
     [#cmd("MVSMF207E")], [#cmd("JESCANJ RETURNED RC=%d")],
-      [The purge of a job returned a code that this build does not know. The
-       client gets status 500. Report the code.],
+      [The cancel or the purge of a job returned a code that this build does
+       not know. The client gets status 500. Report the code.],
   )
 ]
 

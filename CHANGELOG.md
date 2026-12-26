@@ -22,8 +22,8 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   first character. Any other name is refused with 400. The listing values `start`
   and `pattern` are unaffected.
 - The data set list (`GET /zosmf/restfiles/ds`) checks the characters of
-  `dslevel`: letters, digits, `$ # @`, `-`, `.` and the pattern characters
-  `*`, `?` and `%`. Any other character is refused with 400.
+  `dslevel`: letters, digits, `$ # @`, `-`, `.`, `*`, `?` and `%`. Its
+  wildcards are `*` and `?`. Any other character is refused with 400.
 - Submitting a job from a data set requires READ on that data set, as
   `GET /zosmf/restfiles/ds/{dsn}` does.
 - Creating a data set (`POST /zosmf/restfiles/ds/{dsn}`) reads the request body

@@ -632,17 +632,35 @@ limit of HTTPD before 4.5.0.
 #tab(caption: [Fields of the create body])[
   #table(columns: (0.95in, 0.7in, 1fr),
     [Field], [Type], [Meaning],
-    [#cmd("dsorg")], [string], [The organization, for example #cmd("PS") or #cmd("PO"). Required without #cmd("like"). mvsMF keeps at most 7 characters.],
-    [#cmd("recfm")], [string], [The record format, for example #cmd("FB"). Required without #cmd("like"). mvsMF keeps at most 7 characters.],
+    [#cmd("dsorg")], [string], [The organization, for example #cmd("PS") or #cmd("PO"). Required without #cmd("like").],
+    [#cmd("recfm")], [string], [The record format, for example #cmd("FB"). Required without #cmd("like").],
     [#cmd("lrecl")], [number], [Required without #cmd("like").],
     [#cmd("blksize")], [number], [Required without #cmd("like").],
     [#cmd("primary")], [number], [The primary quantity. Required without #cmd("like").],
     [#cmd("secondary")], [number], [The secondary quantity. Default 0.],
-    [#cmd("dirblk")], [number], [The directory blocks. Default 0. With #cmd("like") and a target of organization #cmd("PO"), the default is 20. The target is #cmd("PO") when the body gives #cmd("dsorg") with the value #cmd("PO"), or, when the body gives no #cmd("dsorg"), when the model is partitioned.],
-    [#cmd("alcunit")], [string], [The space unit. Default #cmd("TRK"). Folded to upper case, at most 7 characters. mvsMF passes the value on and does not check it.],
+    [#cmd("dirblk")], [number], [The directory blocks. Default 0. With #cmd("like") and a target of organization #cmd("PO"), the default is 20. The target is #cmd("PO") when the body gives #cmd("dsorg") with the value #cmd("PO") or #cmd("POU"), or, when the body gives no #cmd("dsorg"), when the model is partitioned.],
+    [#cmd("alcunit")], [string], [The space unit. Default #cmd("TRK").],
     [#cmd("like")], [string], [The name of a cataloged data set that serves as a model. The other fields are then overrides and none is required.],
   )
 ]
+
+From mvsMF 1.5.0, #cmd("dsorg"), #cmd("recfm") and #cmd("alcunit") take only
+the values of the next table, in upper or lower case, with and without
+#cmd("like").
+
+#tab(caption: [Accepted values of the create body])[
+  #table(columns: (0.95in, 1fr),
+    [Field], [Accepted values],
+    [#cmd("dsorg")], [#cmd("PS"), #cmd("PSU"), #cmd("PO"), #cmd("POU"), #cmd("DA") or #cmd("DAU").],
+    [#cmd("recfm")], [#cmd("F"), #cmd("V") or #cmd("U"), followed by any of #cmd("B"), #cmd("S"), #cmd("T"), #cmd("A") and #cmd("M"). Each letter occurs at most once, and #cmd("A") and #cmd("M") do not occur together.],
+    [#cmd("alcunit")], [#cmd("TRK") or #cmd("CYL").],
+  )
+]
+
+Any other value answers #cmd("400"), and nothing is allocated. A longer value is
+refused, not shortened. An empty #cmd("alcunit") counts as not given, so the
+unit is #cmd("TRK"). An empty #cmd("dsorg") or #cmd("recfm") is not passed to
+the allocation.
 
 Other fields are not read. With #cmd("like"), the data set takes the
 attributes of the model and the fields override them. When the body has no
@@ -666,7 +684,7 @@ attributes that were given, and #cmd("SPACE=unit(primary,secondary,dirblk)").
   #table(columns: (0.6in, 0.5in, 1fr),
     [Status], [Reason], [Cause],
     [201], [], [The data set is allocated and cataloged. Content type #cmd("application/json"), no body, no #cmd("Content-Length") (chunked).],
-    [400], [3], [#cmd("Invalid or missing allocation parameters"): the body is empty or cannot be read, a required field is missing or is not of the right type, or the name of the model is too long. A name of the new data set that is too long gives reason 1.],
+    [400], [3], [#cmd("Invalid or missing allocation parameters"): the body is empty or cannot be read, a required field is missing or is not of the right type, the value of #cmd("dsorg"), #cmd("recfm") or #cmd("alcunit") is not accepted (from mvsMF 1.5.0), or the name of the model is too long. A name of the new data set that is too long gives reason 1.],
     [404], [4], [The model of #cmd("like") is not cataloged: #cmd("Dataset not found").],
     [413], [0], [Category 6, rc 8: #cmd("The request body is too large"). The body is longer than 65,536 bytes.],
     [500], [0], [Category 7, rc 16: #cmd("Storage for the request body could not be obtained"). Writes #cmd("MVSMF006E").],

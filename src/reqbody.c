@@ -159,9 +159,9 @@ grow(void *ctx, const BODY_OPS *ops, char **buf, size_t *cap, size_t need,
 {
 	static const size_t spare[] = { 65535, 16384, 4096, 256, 0 };
 	size_t last = 0;
-	unsigned i;
 
-	for (i = need > 65536 ? 0 : 1; i < sizeof(spare) / sizeof(spare[0]); i++) {
+	for (unsigned i = need > 65536 ? 0 : 1;
+			i < sizeof(spare) / sizeof(spare[0]); i++) {
 		size_t want = need + spare[i];
 		char *grown;
 

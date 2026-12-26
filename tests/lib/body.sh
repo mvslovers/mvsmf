@@ -21,9 +21,10 @@ pad_json() {
 }
 
 send_body() {
+	local method="$1" url="$2" type="$3" file="$4" framing="${5:-length}"
 	local te=()
-	[ "${5:-length}" = "chunked" ] && te=(-H "Transfer-Encoding: chunked")
-	curl -s -o /dev/null -w '%{http_code}' -K "$MVSMF_CURLRC" -X "$1" \
-		-H "Content-Type: $3" -H "Expect:" ${te[@]+"${te[@]}"} \
-		--data-binary "@$4" "$2"
+	[[ "$framing" == "chunked" ]] && te=(-H "Transfer-Encoding: chunked")
+	curl -s -o /dev/null -w '%{http_code}' -K "$MVSMF_CURLRC" -X "$method" \
+		-H "Content-Type: $type" -H "Expect:" ${te[@]+"${te[@]}"} \
+		--data-binary "@$file" "$url"
 }

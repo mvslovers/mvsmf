@@ -963,7 +963,7 @@ test_body_limit() {
 	local jn ji
 	jn=$(echo "$BODY" | jq -r '.jobname')
 	ji=$(echo "$BODY" | jq -r '.jobid')
-	if [ "$jn" != "null" ] && [ "$ji" != "null" ]; then
+	if [[ "$jn" != "null" && "$ji" != "null" ]]; then
 		wait_for_output "$jn" "$ji" || true
 		do_curl DELETE "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${ji}" >/dev/null 2>&1 || true
 	fi

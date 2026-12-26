@@ -514,7 +514,7 @@ for TE in length chunked; do
 	HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X PUT -K "$MVSMF_CURLRC" \
 		-H "X-IBM-Data-Type: binary" -H "Expect:" \
 		-H "Content-Type: application/octet-stream" \
-		$([ "$TE" = chunked ] && echo '-HTransfer-Encoding:chunked') \
+		$([[ "$TE" == chunked ]] && echo '-HTransfer-Encoding:chunked') \
 		--data-binary "@$BODY_FILE" "$BIG_PATH")
 	assert_http_status "204" "$HTTP_CODE" "write a 100000 byte file ($TE)"
 	curl -s -o "$BACK_FILE" -K "$MVSMF_CURLRC" \

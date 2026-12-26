@@ -333,7 +333,8 @@ test_chunked(void)
 static char *
 chunk_stream(size_t n, size_t step, size_t *len)
 {
-	char *stream = malloc(n + (n / step + 2) * 16);
+	const size_t cap = n + (n / step + 2) * 16;
+	char *stream = malloc(cap);
 	size_t pos = 0;
 	size_t out = 0;
 
@@ -343,7 +344,7 @@ chunk_stream(size_t n, size_t step, size_t *len)
 	while (pos < n) {
 		size_t c = n - pos < step ? n - pos : step;
 
-		out += (size_t)sprintf(stream + out, "%lX\r\n",
+		out += (size_t)snprintf(stream + out, cap - out, "%lX\r\n",
 			(unsigned long)c);
 		for (size_t i = 0; i < c; i++) {
 			stream[out++] = big[(pos + i) % BIG];

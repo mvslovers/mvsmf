@@ -329,11 +329,12 @@ test_chunked(void)
 	CHECK_EQ(e.live, 0L, "nothing leaked");
 }
 
-/* A chunked stream of n bytes of big[] (repeated), in chunks of `step`. */
+/* A chunked stream of n bytes of big[] (repeated): a first chunk of `first`
+   bytes, then chunks of `step`. */
 static char *
-chunk_stream(size_t n, size_t step, size_t *len)
+chunk_stream_first(size_t first, size_t n, size_t step, size_t *len)
 {
-	const size_t cap = n + (n / step + 2) * 16;
+	const size_t cap = n + (n / step + 3) * 16;
 	char *stream = malloc(cap);
 	size_t pos = 0;
 	size_t out = 0;
@@ -342,7 +343,8 @@ chunk_stream(size_t n, size_t step, size_t *len)
 		return NULL;
 	}
 	while (pos < n) {
-		size_t c = n - pos < step ? n - pos : step;
+		const size_t next = pos == 0 ? first : step;
+		size_t c = n - pos < next ? n - pos : next;
 
 		out += (size_t)snprintf(stream + out, cap - out, "%lX\r\n",
 			(unsigned long)c);
@@ -356,6 +358,13 @@ chunk_stream(size_t n, size_t step, size_t *len)
 	memcpy(stream + out, "0\r\n\r\n", 5);
 	*len = out + 5;
 	return stream;
+}
+
+/* A chunked stream of n bytes, in chunks of `step`. */
+static char *
+chunk_stream(size_t n, size_t step, size_t *len)
+{
+	return chunk_stream_first(step, n, step, len);
 }
 
 static int
@@ -586,6 +595,123 @@ test_chunked_refused_requests(void)
 	}
 }
 
+#define LARGE_CHUNK 70000       /* past 65536: no reserve between the two */
+
+/* A chunk past 64 KB that does not fit is asked for twice: with the large
+   reserve and at its exact size. Once as the first chunk, once behind one. */
+static void
+test_chunked_large_chunk_refused(void)
+{
+	static const size_t leads[] = { LARGE_CHUNK, 100 };
+
+	for (unsigned t = 0; t < sizeof(leads) / sizeof(leads[0]); t++) {
+		const size_t lead = leads[t];
+		const size_t n = lead == LARGE_CHUNK ? lead : lead + LARGE_CHUNK;
+		struct env e;
+		char *content = (char *)1;
+		char *stream;
+		size_t size = 0;
+		size_t len = 0;
+		int refused;
+
+		stream = chunk_stream_first(lead, n, LARGE_CHUNK, &len);
+		CHECK(stream != NULL, "host storage for the test body");
+		if (!stream) {
+			return;
+		}
+		env_init(&e, stream, len);
+		e.max_request = LARGE_CHUNK;    /* no room for chunk and NUL */
+		CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_DATA_MAX,
+			&content, &size), REQBODY_NOMEM,
+			"a large chunk that does not fit is NOMEM");
+		CHECK(content == NULL, "no buffer handed out");
+		CHECK(e.pos == len, "the whole stream is consumed");
+		CHECK_EQ(e.nomems, 1, "reported once");
+		refused = e.calls - e.allocs - e.resizes;
+		snprintf(msg, sizeof(msg),
+			"first chunk %lu: %d refused requests, expected 2",
+			(unsigned long)lead, refused);
+		CHECK(refused == 2, msg);
+		CHECK_EQ(e.live, 0L, "nothing leaked");
+		free(stream);
+	}
+}
+
+/* A large chunk that fits only at its exact size: the smaller reserves were
+   not refused, so the small chunks behind it are not asked for one by one. */
+static void
+test_chunked_large_chunk_exact(void)
+{
+	const size_t n = LARGE_CHUNK + 3000;
+	struct env e;
+	char *content = NULL;
+	char *stream;
+	size_t size = 0;
+	size_t len = 0;
+
+	stream = chunk_stream_first(LARGE_CHUNK, n, 1, &len);
+	CHECK(stream != NULL, "host storage for the test body");
+	if (!stream) {
+		return;
+	}
+	env_init(&e, stream, len);
+	e.max_request = 100000;         /* not the large reserve */
+	CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_DATA_MAX,
+		&content, &size), REQBODY_OK, "large chunk, then small ones");
+	CHECK(content && size == n && body_matches(content, n), "all of it");
+	CHECK_EQ(e.calls - e.allocs - e.resizes, 1,
+		"only the large reserve is refused");
+	snprintf(msg, sizeof(msg), "%d blocks obtained, at most 2",
+		e.allocs + e.resizes);
+	CHECK(e.allocs + e.resizes <= 2, msg);
+	done(&e, content);
+	CHECK_EQ(e.live, 0L, "nothing leaked");
+	free(stream);
+}
+
+/* A large chunk and many small ones with storage running out behind it: still
+   no more than five refused requests in one body. */
+static void
+test_chunked_large_then_small_refused(void)
+{
+	static const size_t tails[] = { 50, 500 };
+	static const size_t max_request = LARGE_CHUNK + 100;
+
+	for (unsigned t = 0; t < sizeof(tails) / sizeof(tails[0]); t++) {
+		const size_t n = LARGE_CHUNK + tails[t];
+		const int fits = n + 1 <= max_request;
+		struct env e;
+		char *content = NULL;
+		char *stream;
+		size_t size = 0;
+		size_t len = 0;
+		int refused;
+
+		stream = chunk_stream_first(LARGE_CHUNK, n, 1, &len);
+		CHECK(stream != NULL, "host storage for the test body");
+		if (!stream) {
+			return;
+		}
+		env_init(&e, stream, len);
+		e.max_request = max_request;
+		CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_DATA_MAX,
+			&content, &size),
+			fits ? REQBODY_OK : REQBODY_NOMEM,
+			"large chunk, then small ones, short storage");
+		CHECK(fits ? content && size == n && body_matches(content, n)
+			: content == NULL, "all of it, or no buffer");
+		CHECK(e.pos == len, "the whole stream is consumed");
+		refused = e.calls - e.allocs - e.resizes;
+		snprintf(msg, sizeof(msg),
+			"%lu bytes: %d refused requests, at most 5",
+			(unsigned long)n, refused);
+		CHECK(refused <= 5, msg);
+		done(&e, content);
+		CHECK_EQ(e.live, 0L, "nothing leaked");
+		free(stream);
+	}
+}
+
 /* --- the caller's limit -------------------------------------------------- */
 
 static void
@@ -746,6 +872,9 @@ main(void)
 	test_chunked_nomem_drains();
 	test_chunked_tight_storage();
 	test_chunked_refused_requests();
+	test_chunked_large_chunk_refused();
+	test_chunked_large_chunk_exact();
+	test_chunked_large_then_small_refused();
 	test_limit_length();
 	test_limit_chunked();
 	test_drain_bound();

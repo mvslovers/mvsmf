@@ -148,7 +148,8 @@ read_length(void *ctx, const BODY_OPS *ops, const char *content_length,
  *
  * A request the storage refuses is repeated with less to spare and finally
  * with none, so a body that fits exactly is still held. -1 when even that
- * fails; *buf is then unchanged.
+ * fails; *buf is then unchanged. For a chunk of more than 64 KB (`large`)
+ * the steps between the large one and none are left out.
  *
  * *step is the first entry of spare[] the storage has not refused yet, kept
  * by the caller for the whole body. A refused step is never asked for again:
@@ -160,9 +161,10 @@ __asm__("\n&FUNC    SETC 'grow'");
 #endif
 static int
 grow(void *ctx, const BODY_OPS *ops, char **buf, size_t *cap, size_t need,
-	size_t max_len, unsigned *step)
+	size_t max_len, int large, unsigned *step)
 {
 	static const size_t spare[] = { 65535, 16384, 4096, 256, 0 };
+	const unsigned exact = sizeof(spare) / sizeof(spare[0]) - 1;
 	size_t last = 0;
 	unsigned i = need > 65536 ? 0 : 1;
 
@@ -173,6 +175,9 @@ grow(void *ctx, const BODY_OPS *ops, char **buf, size_t *cap, size_t need,
 		size_t want = need + spare[i];
 		char *grown;
 
+		if (large && i > 0 && i < exact) {
+			continue;       /* not asked for, so not refused either */
+		}
 		if (want > max_len + 1) {
 			want = max_len + 1;
 		}
@@ -253,7 +258,7 @@ read_chunked(void *ctx, const BODY_OPS *ops, size_t max_len, char **content,
 				refused = REQBODY_TOO_LARGE;
 			} else if (size + chunk + 1 > cap && grow(ctx, ops, &buf,
 					&cap, size + chunk + 1, max_len,
-					&step) < 0) {
+					chunk > 65536, &step) < 0) {
 				ops->nomem(ctx);
 				refused = REQBODY_NOMEM;
 			}

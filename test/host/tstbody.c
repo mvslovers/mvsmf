@@ -322,9 +322,8 @@ test_chunked_many_small(void)
 	char *content = NULL;
 	size_t size = 0;
 	size_t len = 0;
-	unsigned i;
 
-	for (i = 0; i < SMALL_CHUNKS; i++) {
+	for (unsigned i = 0; i < SMALL_CHUNKS; i++) {
 		memcpy(stream + len, "1\r\n", 3);
 		len += 3;
 		stream[len++] = big[i];
@@ -380,14 +379,15 @@ test_chunked_limit(void)
 #else
 	{
 		static const char tail[] = "\r\n0\r\n\r\n";
-		char *stream = malloc(sizeof(head) + 16 + rest + sizeof(tail));
+		const size_t cap = sizeof(head) + 16 + rest + sizeof(tail);
+		char *stream = malloc(cap);
 		size_t n;
 
 		CHECK(stream != NULL, "host storage for the test body");
 		if (!stream) {
 			return;
 		}
-		n = (size_t)sprintf(stream, "%s%lX\r\n", head,
+		n = (size_t)snprintf(stream, cap, "%s%lX\r\n", head,
 			(unsigned long)rest);
 		memset(stream + n, 'B', rest);
 		n += rest;

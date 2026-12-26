@@ -147,8 +147,8 @@ read_length(void *ctx, const BODY_OPS *ops, const char *content_length,
  * request goes past max_len + 1.
  *
  * A request the storage refuses is repeated with less to spare and finally
- * with none, so a body that fits exactly is still held. -1 when even that
- * fails; *buf is then unchanged. For a chunk of more than 64 KB (`large`)
+ * with none, so a body that fits exactly is still held. Returns the new size
+ * of *buf, or 0 when even that fails; *buf is then unchanged. For a chunk of more than 64 KB (`large`)
  * the steps between the large one and none are left out.
  *
  * *step is the first entry of spare[] the storage has not refused yet, kept
@@ -159,8 +159,8 @@ read_length(void *ctx, const BODY_OPS *ops, const char *content_length,
 #ifdef __MVS__
 __asm__("\n&FUNC    SETC 'grow'");
 #endif
-static int
-grow(void *ctx, const BODY_OPS *ops, char **buf, size_t *cap, size_t need,
+static size_t
+grow(void *ctx, const BODY_OPS *ops, char **buf, size_t need,
 	size_t max_len, int large, unsigned *step)
 {
 	static const size_t spare[] = { 65535, 16384, 4096, 256, 0 };
@@ -189,13 +189,12 @@ grow(void *ctx, const BODY_OPS *ops, char **buf, size_t *cap, size_t need,
 		grown = *buf ? ops->resize(ctx, *buf, want) : ops->alloc(ctx, want);
 		if (grown) {
 			*buf = grown;
-			*cap = want;
-			return 0;
+			return want;
 		}
 		*step = i + 1;
 	}
 
-	return -1;
+	return 0;
 }
 
 /*
@@ -256,11 +255,13 @@ read_chunked(void *ctx, const BODY_OPS *ops, size_t max_len, char **content,
 		if (!refused) {
 			if (chunk > max_len - size) {
 				refused = REQBODY_TOO_LARGE;
-			} else if (size + chunk + 1 > cap && grow(ctx, ops, &buf,
-					&cap, size + chunk + 1, max_len,
-					chunk > 65536, &step) < 0) {
-				ops->nomem(ctx);
-				refused = REQBODY_NOMEM;
+			} else if (size + chunk + 1 > cap) {
+				cap = grow(ctx, ops, &buf, size + chunk + 1,
+					max_len, chunk > 65536, &step);
+				if (cap == 0) {
+					ops->nomem(ctx);
+					refused = REQBODY_NOMEM;
+				}
 			}
 			if (refused && buf) {
 				ops->release(ctx, buf);

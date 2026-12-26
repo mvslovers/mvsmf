@@ -537,6 +537,55 @@ test_chunked_tight_storage(void)
 	free(stream);
 }
 
+/*
+ * A refused request is not silent on MVS: malloc() writes a message and a
+ * traceback to the console for each one. So a step the storage has refused is
+ * not asked for again within the same body, whether the body fits in the end
+ * or not.
+ */
+static void
+test_chunked_refused_requests(void)
+{
+	static const size_t max_request = 200000;
+	static const size_t lengths[] = { 199999, 200000 };
+
+	for (unsigned t = 0; t < sizeof(lengths) / sizeof(lengths[0]); t++) {
+		const size_t n = lengths[t];
+		const int fits = n + 1 <= max_request;
+		struct env e;
+		char *content = NULL;
+		char *stream;
+		size_t size = 0;
+		size_t len = 0;
+		int refused;
+
+		stream = chunk_stream(n, 1, &len);
+		CHECK(stream != NULL, "host storage for the test body");
+		if (!stream) {
+			return;
+		}
+		env_init(&e, stream, len);
+		e.max_request = max_request;
+		snprintf(msg, sizeof(msg), "%lu bytes with requests up to %lu",
+			(unsigned long)n, (unsigned long)max_request);
+		CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_DATA_MAX,
+			&content, &size),
+			fits ? REQBODY_OK : REQBODY_NOMEM, msg);
+		CHECK(fits ? content && size == n && body_matches(content, n)
+			: content == NULL, "all of it, or no buffer");
+		CHECK(e.pos == len, "the whole stream is consumed");
+		CHECK_EQ(e.nomems, fits ? 0 : 1, "reported only if refused");
+		refused = e.calls - e.allocs - e.resizes;
+		snprintf(msg, sizeof(msg),
+			"%lu bytes: %d refused requests, at most 5",
+			(unsigned long)n, refused);
+		CHECK(refused <= 5, msg);
+		done(&e, content);
+		CHECK_EQ(e.live, 0L, "nothing leaked");
+		free(stream);
+	}
+}
+
 /* --- the caller's limit -------------------------------------------------- */
 
 static void
@@ -696,6 +745,7 @@ main(void)
 	test_chunked_limit();
 	test_chunked_nomem_drains();
 	test_chunked_tight_storage();
+	test_chunked_refused_requests();
 	test_limit_length();
 	test_limit_chunked();
 	test_drain_bound();

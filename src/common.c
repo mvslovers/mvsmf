@@ -943,9 +943,10 @@ static const BODY_OPS body_ops = {
 // Supports both Content-Length and Transfer-Encoding: chunked.
 // Caller must free the returned buffer via free().
 //
-// Any failure clears keepalive. Only a storage failure drains the body; every
-// other one may leave bytes of it on the socket, and the next request read
-// from that socket would start inside them.
+// Any failure clears keepalive. A storage failure drains the body, and a body
+// past max_len is drained up to REQBODY_DRAIN_MAX; every other failure may
+// leave bytes of it on the socket, and the next request read from that socket
+// would start inside them.
 //
 
 int

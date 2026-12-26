@@ -14,7 +14,8 @@
  * long as it is no longer than REQBODY_DRAIN_MAX: without that the reset
  * takes the 413 with it.
  *
- * A chunked body's buffer grows in steps of at least 16 KB.
+ * A chunked body's buffer grows in steps of at least 16 KB. A step the storage
+ * refuses is replaced by a smaller one for the rest of that body.
  *
  * A body with a Content-Length is allocated once, at its exact size. It used
  * to start at 4 KB and double: a 72 KB body asked for one contiguous 128 KB

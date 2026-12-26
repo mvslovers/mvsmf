@@ -207,7 +207,7 @@ The cases of the submit request are:
       [400], [#cmd("Cannot open dataset:") and the value],
     [The data set cannot be opened],
       [404], [#cmd("Cannot open dataset:") and the name],
-    [The body is 16 MB or larger],
+    [Inline JCL of 16 MB or more, or a body in JSON of more than 65,536 bytes],
       [413], [#cmd("The request body is too large")],
   )
 ]

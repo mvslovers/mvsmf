@@ -153,10 +153,12 @@ text and numbers between a client and MVS.
 - *Size of a UNIX file.* A file in a file system of UFSD cannot be larger than
   4.06 MB: 4,259,840 bytes with the usual block size of 4096 bytes. That is a
   limit of UFSD, not of mvsMF.
-- *Size of a request.* mvsMF refuses a request that declares a body of 16 MB
-  (16,777,216 bytes) or more with the status 413. The free storage of the
-  address space of HTTPD is the more likely limit: a body that does not fit is
-  answered with the status 500.
+- *Size of a request.* mvsMF refuses with the status 413 a body in JSON, such as
+  a create request or a console command, of more than 65,536 bytes. JCL and the
+  content of a UNIX file must be less than 16 MB (16,777,216 bytes). For them the
+  free storage of the address space of HTTPD is the more likely limit: a body
+  that does not fit is answered with the status 500. The content of a data set
+  is written record by record and has no such limit.
 
 == Finding a Task <ug-intro-tasks>
 

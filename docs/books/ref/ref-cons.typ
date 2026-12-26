@@ -164,8 +164,8 @@ Any other field of the body is ignored.
 - The string ends at the next double quote. Escapes are not decoded, so a
   backslash is part of the value and #cmd("\\\"") does not hold a quote.
 - The body is converted from ASCII to EBCDIC as a whole before it is searched.
-- The body may be as large as the request-body limit of mvsMF allows; a body over
-  the limit gets #cmd("413") (@ref-cons-errors).
+- The body has at most 65,536 bytes; a longer body gets #cmd("413")
+  (@ref-cons-errors).
 
 === Order of Checks <ref-cons-order>
 

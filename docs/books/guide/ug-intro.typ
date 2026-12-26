@@ -78,7 +78,7 @@ A request passes these stations on its way to a data set, a job or a file:
 + mvsMF finds the handler for the method and the path. A request that no
   handler matches gets the status 404, with a JSON error report. A path that
   mvsMF serves, requested with a method that it does not offer, gets the status
-  405.
+  405\.
 + The handler does the work and sends the answer. Most answers are JSON. A file
   or a data set is sent as text or as bytes.
 

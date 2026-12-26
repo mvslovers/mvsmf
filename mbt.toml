@@ -2,7 +2,7 @@ schema = 3
 
 [project]
 name = "mvsmf"
-version = "1.4.1"
+version = "1.5.0-dev"
 kind = "application"
 
 [toolchain]
@@ -398,9 +398,11 @@ readme = "docs/installation.md"
 # A patch release (1.2.1) needs an explicit `fmid` and `delete` until mbt
 # builds PTFs -- mbt refuses to spend the minor's id a second time -- and the
 # next minor after it an explicit `delete` naming the patch's id.
-prefix = "TZMF"  # FMID and delete follow from the version
-fmid = "TZMF141"                # 1.4.1 is a patch: its own id until mbt builds PTFs
-delete = ["TZMF140"]            # the level this one replaces
+prefix = "TZMF"  # the FMID follows from the version: 1.5.0 is TZMF150
+# Explicit, because the derived list would name only TZMF140: 1.4.1 and 1.4.2
+# are patches with ids of their own, and MOD(MVSMF) belongs to whichever of
+# the three a system has installed.
+delete = ["TZMF142", "TZMF141", "TZMF140"]
 
 # EMPTY ON PURPOSE, and httpd is not an oversight. mvsMF is a CGI: it does not
 # run without httpd. But SMP's REQ() takes exact SYSMOD ids and has no range

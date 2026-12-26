@@ -3556,34 +3556,17 @@ process_rename(Session *session, const char *target_dsn,
 	}
 }
 
+static int create_from_body(Session *session, const char *dsname,
+                            const char *body);
+
 __asm__("\n&FUNC    SETC 'DAPI0004'");
 int datasetCreateHandler(Session *session)
 {
 	int rc = 0;
 	char *dsname = NULL;
 	char *body = NULL;
-	char local_body[4096];
-	size_t body_size = 0;
-
-	char dsorg[8] = {0};
-	char alcunit[8] = {0};
-	char recfm[8] = {0};
-	int primary = 0;
-	int secondary = 0;
-	int dirblk = 0;
-	int lrecl = 0;
-	int blksize = 0;
-
-	char like[MAX_DATASET_NAME + 1] = {0};
-	char json_val[64] = {0};	/* see the note at the like= extraction */
-	int have_like = 0;
-	int have_primary = 0;
-	int have_secondary = 0;
-	int have_dirblk = 0;
-	int have_alcunit = 0;
-
-	char ddname[9] = {0};
-	char opts[512];
+	char *content = NULL;
+	size_t content_size = 0;
 
 	char		dsn_buf[MAX_DATASET_NAME + 1];
 	dsname = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_dataset-name");
@@ -3607,92 +3590,58 @@ int datasetCreateHandler(Session *session)
 	 */
 	body = (char *) http_get_env(session->httpc,
 		(const UCHAR *) "POST_STRING");
-
-	if (!body || !*body) {
-		const char *te = (const char *) http_get_env(session->httpc,
-			(const UCHAR *) "HTTP_TRANSFER-ENCODING");
-		const char *cl = (const char *) http_get_env(session->httpc,
-			(const UCHAR *) "HTTP_CONTENT-LENGTH");
-		int is_chunked = (te && strstr(te, "chunked") != NULL);
-
-		memset(local_body, 0, sizeof(local_body));
-		body_size = 0;
-
-		if (is_chunked) {
-			/* Read chunked transfer encoding */
-			while (1) {
-				char chunk_hdr[10] = {0};
-				size_t chunk_size;
-				int i = 0;
-				char c;
-				size_t n;
-
-				/* Read chunk size line (ASCII hex + CRLF) */
-				while (i < (int)sizeof(chunk_hdr) - 1) {
-					if (receive_raw_data(session->httpc, &c, 1) != 1) break;
-					if (c == 0x0D) {	/* ASCII CR */
-						receive_raw_data(session->httpc, &c, 1); /* LF */
-						break;
-					}
-					chunk_hdr[i++] = c;
-				}
-				chunk_hdr[i] = '\0';
-
-				/* Convert ASCII hex to EBCDIC for strtoul */
-				http_xlate((unsigned char *)chunk_hdr, strlen(chunk_hdr), httpx->xlate_cp037->atoe);
-				chunk_size = strtoul(chunk_hdr, NULL, 16);
-
-				if (chunk_size == 0) {
-					/* Read trailing CRLF */
-					char crlf[2];
-					receive_raw_data(session->httpc, crlf, 2);
-					break;
-				}
-
-				/* Read chunk data */
-				n = 0;
-				while (n < chunk_size) {
-					int r = receive_raw_data(session->httpc, local_body + body_size + n, 1);
-					if (r != 1) break;
-					n++;
-					if (body_size + n >= sizeof(local_body) - 1) break;
-				}
-				body_size += n;
-
-				/* Read chunk trailing CRLF */
-				{
-					char crlf[2];
-					receive_raw_data(session->httpc, crlf, 2);
-				}
-			}
-		} else if (cl) {
-			/* Read Content-Length bytes */
-			size_t content_length = strtoul(cl, NULL, 10);
-			if (content_length >= sizeof(local_body))
-				content_length = sizeof(local_body) - 1;
-
-			while (body_size < content_length) {
-				int r = receive_raw_data(session->httpc,
-					local_body + body_size, 1);
-				if (r != 1) break;
-				body_size++;
-			}
-		}
-
-		if (body_size == 0) {
-			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
-				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_ALLOC_PARAMS,
-				ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
-		}
-
-		local_body[body_size] = '\0';
-
-		/* Convert from ASCII to EBCDIC (CP037 for dataset API) */
-		http_xlate((unsigned char *)local_body, body_size, httpx->xlate_cp037->atoe);
-		body = local_body;
-	} else {
-		body_size = strlen(body);
+	if (body && *body) {
+		return create_from_body(session, dsname, body);
 	}
+
+	rc = read_request_content(session, &content, &content_size);
+	if (rc != REQBODY_OK && rc != REQBODY_BAD) {
+		return send_body_error(session, rc);
+	}
+	if (rc != REQBODY_OK || content_size == 0) {
+		free(content);
+		return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
+			CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_ALLOC_PARAMS,
+			ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
+	}
+
+	/* Convert from ASCII to EBCDIC (CP037 for dataset API) */
+	http_xlate((unsigned char *)content, content_size,
+		httpx->xlate_cp037->atoe);
+
+	rc = create_from_body(session, dsname, content);
+	free(content);
+
+	return rc;
+}
+
+// Allocate the data set described by the create request's JSON body, which is
+// NUL-terminated EBCDIC and stays owned by the caller.
+__asm__("\n&FUNC    SETC 'ds_crtbody'");
+static int
+create_from_body(Session *session, const char *dsname, const char *body)
+{
+	int rc = 0;
+
+	char dsorg[8] = {0};
+	char alcunit[8] = {0};
+	char recfm[8] = {0};
+	int primary = 0;
+	int secondary = 0;
+	int dirblk = 0;
+	int lrecl = 0;
+	int blksize = 0;
+
+	char like[MAX_DATASET_NAME + 1] = {0};
+	char json_val[64] = {0};	/* see the note at the like= extraction */
+	int have_like = 0;
+	int have_primary = 0;
+	int have_secondary = 0;
+	int have_dirblk = 0;
+	int have_alcunit = 0;
+
+	char ddname[9] = {0};
+	char opts[512];
 
 	/* like= -- allocate modelled on an existing data set (#338). This is what
 	   `zowe files cp ds` sends: {"like":"SRC","blksize":19040}, a body with

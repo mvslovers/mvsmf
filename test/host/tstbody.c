@@ -312,6 +312,101 @@ test_chunked(void)
 	CHECK_EQ(e.live, 0L, "nothing leaked");
 }
 
+#define SMALL_CHUNKS 10000
+
+static void
+test_chunked_many_small(void)
+{
+	static char stream[SMALL_CHUNKS * 6 + 8];
+	struct env e;
+	char *content = NULL;
+	size_t size = 0;
+	size_t len = 0;
+	unsigned i;
+
+	for (i = 0; i < SMALL_CHUNKS; i++) {
+		memcpy(stream + len, "1\r\n", 3);
+		len += 3;
+		stream[len++] = big[i];
+		memcpy(stream + len, "\r\n", 2);
+		len += 2;
+	}
+	memcpy(stream + len, "0\r\n\r\n", 5);
+	len += 5;
+
+	env_init(&e, stream, len);
+	CHECK_EQ(read_body(&e, &ops, NULL, 1, &content, &size), REQBODY_OK,
+		"a body of one-byte chunks is read");
+	CHECK_EQ((long)size, (long)SMALL_CHUNKS, "all of it");
+	CHECK(content && memcmp(content, big, SMALL_CHUNKS) == 0 &&
+		content[SMALL_CHUNKS] == '\0', "byte for byte and NUL-terminated");
+	snprintf(msg, sizeof(msg), "each request fits what is held (largest %lu)",
+		(unsigned long)e.largest);
+	CHECK(e.largest == SMALL_CHUNKS + 1, msg);
+	done(&e, content);
+	CHECK_EQ(e.live, 0L, "nothing leaked");
+}
+
+/*
+ * The limit is on the sum of the chunks: one byte, then a second chunk that
+ * brings the body to REQBODY_MAX - 1 (still attempted) or to REQBODY_MAX.
+ */
+static void
+test_chunked_limit(void)
+{
+	static const char head[] = "1\r\nA\r\n";
+	const size_t rest = REQBODY_MAX - 2;
+	char over[32];
+	struct env e;
+	char *content = NULL;
+	size_t size = 0;
+	int len;
+
+	len = snprintf(over, sizeof(over), "%s%lX\r\n", head,
+		(unsigned long)(rest + 1));
+	env_init(&e, over, (size_t)len);
+	CHECK_EQ(read_body(&e, &ops, NULL, 1, &content, &size),
+		REQBODY_TOO_LARGE, "chunks adding up to 16 MB are TOO_LARGE");
+	CHECK(content == NULL, "no buffer handed out");
+	CHECK(e.largest == 2, "nothing was requested for the refused chunk");
+	CHECK_EQ(e.live, 0L, "nothing leaked");
+
+#ifdef __MVS__
+	len = snprintf(over, sizeof(over), "%s%lX\r\n", head,
+		(unsigned long)rest);
+	env_init(&e, over, (size_t)len);
+	CHECK_EQ(read_body(&e, &ops, NULL, 1, &content, &size), REQBODY_NOMEM,
+		"one byte less is attempted, and 24-bit storage refuses");
+#else
+	{
+		static const char tail[] = "\r\n0\r\n\r\n";
+		char *stream = malloc(sizeof(head) + 16 + rest + sizeof(tail));
+		size_t n;
+
+		CHECK(stream != NULL, "host storage for the test body");
+		if (!stream) {
+			return;
+		}
+		n = (size_t)sprintf(stream, "%s%lX\r\n", head,
+			(unsigned long)rest);
+		memset(stream + n, 'B', rest);
+		n += rest;
+		memcpy(stream + n, tail, sizeof(tail) - 1);
+		n += sizeof(tail) - 1;
+
+		env_init(&e, stream, n);
+		CHECK_EQ(read_body(&e, &ops, NULL, 1, &content, &size),
+			REQBODY_OK, "one byte less is read");
+		CHECK(size == REQBODY_MAX - 1, "all of it");
+		CHECK(content && content[0] == 'A' && content[size - 1] == 'B' &&
+			content[size] == '\0', "both chunks, NUL-terminated");
+		done(&e, content);
+		free(stream);
+	}
+#endif
+	CHECK_EQ(e.live, 0L, "nothing leaked");
+}
+
 static void
 test_chunked_nomem_drains(void)
 {
@@ -369,6 +464,8 @@ main(void)
 	test_short_body();
 	test_empty();
 	test_chunked();
+	test_chunked_many_small();
+	test_chunked_limit();
 	test_chunked_nomem_drains();
 	test_chunked_bad();
 

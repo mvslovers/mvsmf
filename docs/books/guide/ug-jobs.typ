@@ -6,7 +6,7 @@
 Besides data sets and files, mvsMF (mvsmf) gives a client the jobs of JES2. The
 jobs service lives under the path #cmd("/zosmf/restjobs/jobs"). A client submits
 a job, lists the jobs, asks for the status and the return code of a job, reads
-its output, and purges it. This chapter goes through these tasks, one session
+its output, cancels it, and purges it. This chapter goes through these tasks, one session
 for each. The sessions run in order on one system, and they depend on each
 other: the first one submits a job, and the following ones find it, read it
 and purge it. The _mvsMF Reference_ (chapter "Job Services") lists every
@@ -30,6 +30,7 @@ request to submit a job from a session without a password is refused
 
 The jobs of the sessions have the names #cmd("MVSMFDM1") to #cmd("MVSMFDM5"). They
 run in the class #cmd("A") and send their output to the class #cmd("H"). The
+job of @ug-jobs-cancel, #cmd("MVSMFDM7"), does the same. The
 output of a job can be read only as long as it is on the spool, so the
 installation must keep the class #cmd("H"). An output class that the system
 purges at once leaves nothing to read.
@@ -424,17 +425,72 @@ and the client receives the part that was sent. mvsMF writes the message
 #cmd("MVSMF202W") to the operator console in that case. A client that reads a
 job must check that it has received all of the lines it expects.
 
-== Cancelling and Purging a Job <ug-jobs-purge>
+== Cancelling a Job <ug-jobs-cancel>
 
-#idx("job", "purge")#idx("job", "cancel")#idx("DELETE")#idx("purge")
-mvsMF offers one request to end a job: DELETE. It purges the job. mvsMF has no
-request to cancel a job and keep its output, and none to hold or release one.
-The z/OSMF request for this is a PUT on the job with a JSON body that names the
-request. The path of the job exists, but it has no PUT. mvsMF answers with 405 and
-an error report:
+#idx("job", "cancel")#idx("cancel")#idx("PUT")#idx("S222")
+A job that loops or waits is stopped with a PUT request on the job, with the body
+#cmd("{\"request\":\"cancel\"}"). The job ends and moves to the output queue,
+and its output stays on the spool, so you can still read what it wrote. To
+remove the job together with its output, purge it (@ug-jobs-purge).
+
+The session first submits a job that runs long enough to be cancelled. The job
+#cmd("MVSMFDM7") assembles, link-edits and runs a program that does nothing but
+wait for ten minutes. It uses the procedure #cmd("ASMFCLG"):
+
+#screen(raw(read("../ex/ug-jobs/j-cancel-submit.txt"), block: true))
+
+Set #var("CJOBID") to the job ID of the answer. After the job is assembled and
+link-edited, the program waits. The status is #cmd("ACTIVE"):
+
+#screen(raw(read("../ex/ug-jobs/j-cancel-active.txt"), block: true))
+
+Now cancel the job. The header #cmd("Content-Type: application/json") says what
+the body is. z/OSMF clients also send the field #cmd("version")\; mvsMF accepts
+it and ignores it:
 
 #screen(raw(read("../ex/ug-jobs/j-cancel.txt"), block: true))
 
+The answer is 200 and an object with the ID, the name and the owner of the job.
+It says that JES2 took the request. A job that runs may need a moment to end, so
+ask for its status until it is #cmd("OUTPUT"):
+
+#screen(raw(read("../ex/ug-jobs/j-cancel-status.txt"), block: true))
+
+#cmd("ABEND S222") is the code of a job that the operator has cancelled. The job
+log, the file #cmd("JESMSGLG"), shows the same. The output of the job is read as
+any other (@ug-jobs-output):
+
+#screen(raw(read("../ex/ug-jobs/j-cancel-log.txt"), block: true))
+
+The warning #cmd("IEF677I") comes from the procedure #cmd("ASMFCLG") and has
+nothing to do with the cancel.
+
+A job that has not started yet, for example one submitted with
+#cmd("TYPRUN=HOLD"), is cancelled with the same request. It never runs. Its
+status becomes #cmd("OUTPUT"), the field #cmd("retcode") stays #cmd("null"),
+and its job log says that the job was deleted or cancelled before execution.
+
+A job that has ended has nothing left to stop. The same request gets 400:
+
+#screen(raw(read("../ex/ug-jobs/j-cancel-again.txt"), block: true))
+
+mvsMF refuses a cancel in these cases too:
+
+#idx("job", "cancel", "refused")#idx("job", "hold")#idx("job", "release")
+- A running started task and a logged-on TSO user cannot be cancelled: 400,
+  #cmd("Cannot cancel a started task or a TSO user"). One that has ended gets
+  the answer of any job that has ended.
+- The job of another user needs the same access as a purge
+  (@ug-jobs-others). A user who may see the job but has no right to change it
+  gets 500 with the text
+  #cmd("Authorization failed - You may not cancel this job.") in the field
+  #cmd("details").
+- The requests #cmd("hold") and #cmd("release") are not implemented: 400,
+  #cmd("Update request 'hold' is not implemented").
+
+== Purging a Job <ug-jobs-purge>
+
+#idx("job", "purge")#idx("DELETE")#idx("purge")
 A DELETE request to #cmd("MVSMF_URL/zosmf/restjobs/jobs/name/id") purges the job:
 
 #screen(raw(read("../ex/ug-jobs/j-purge.txt"), block: true))
@@ -456,8 +512,10 @@ the answer is still 200, and the field #cmd("message") says
 instead. A client that must know that the spool is free reads the message or
 lists the job again (sessions in @ug-jobs-purge-pending).
 
-A started task cannot be purged. The answer is 400 with the message
-#cmd("Cannot purge a started task"). A user who may see a job of another user
+A running started task cannot be purged, and neither can the job of a
+logged-on TSO user. The answer is 400 with the message
+#cmd("Cannot purge a started task"). Once it has ended, such a job is purged
+like any other. A user who may see a job of another user
 but has no right to purge it gets the answer 500 with the text
 #cmd("Authorization failed - You may not purge this job.") in the field
 #cmd("details") (@ug-jobs-others).
@@ -526,7 +584,8 @@ is 404.
 #idx("job", "other users")#idx("JESSPOOL")#idx("owner=*")
 A session lists, reads and purges the own jobs without any profile. For the job
 of another user mvsMF asks RAKF, in the class #cmd("JESSPOOL"), whether the
-user may read it, and for a purge whether the user may update it. The
+user may read it, and for a cancel or a purge whether the user may update it.
+The
 administrator answers with profiles (@ug-security). The user can only see what
 the profiles allow. A job that the user may not see is hidden: for every
 request it is as if the job does not exist.
@@ -611,6 +670,9 @@ profiles.]
 #idx("job", "change from 1.3.0")#idx("JESSPOOL", "change from 1.3.0")
 mvsMF 1.4.0 changes the jobs service in these places:
 
+- *Cancel.* A PUT on a job with the request #cmd("cancel") cancels the job
+  (@ug-jobs-cancel). In mvsMF 1.3.0 the job has no PUT, and the request is
+  answered with 405.
 - *Jobs of other users.* In mvsMF 1.3.0 every user who could log on listed,
   read and purged the jobs of every owner. In 1.4.0 a user sees only the own
   jobs, until the administrator writes JESSPOOL profiles. An administrator who

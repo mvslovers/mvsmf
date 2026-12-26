@@ -49,7 +49,7 @@ entry of its own.
   [JES2], [The job entry subsystem of MVS 3.8j. It runs the jobs and keeps
     their output.],
   [JESSPOOL class], [The resource class in which mvsMF asks RAKF whether a
-    user may see or purge a job. The resource is named
+    user may see, cancel or purge a job. The resource is named
     #cmd("<owner>.<jobname>.<jobid>") (@ug-security-jesspool).],
   [JOB statement], [The first statement of the JCL of a job. mvsMF adds
     operands to it before the submit (@ug-jobs-jobcard).],

@@ -18,7 +18,7 @@ Four decisions are involved:
       [@ug-security-access],
     [Which data sets a user may read, write and delete],
       [mvsMF, with DATASET profiles], [@ug-security-dsn],
-    [Which jobs a user sees, reads and purges],
+    [Which jobs a user sees, reads, cancels and purges],
       [mvsMF, with JESSPOOL profiles], [@ug-security-jesspool],
     [Who may use the console services],
       [mvsMF and HTTPD, with a FACILITY profile], [@ug-security-console],
@@ -791,7 +791,9 @@ Endpoint".
 #idx("JESSPOOL")#idx("job", "security")#idx("RAKF", "JESSPOOL")
 This section needs RAKF 2.0.0 or later, the release whose class table
 contains #cmd("JESSPOOL"). mvsMF 1.4.0 decides for every job whether the caller
-may list it, read its output and purge it. These are the decisions that FTPD
+may list it, read its output, cancel it and purge it. A cancel follows the
+rule of a purge, so what this section says about a purge holds for a cancel as
+well. These are the decisions that FTPD
 1.3.0 makes in its JES view, so one set of profiles governs both servers.
 
 *mvsMF always shows, reads and purges the own jobs of a caller. A profile of

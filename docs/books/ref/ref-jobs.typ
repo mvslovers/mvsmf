@@ -29,6 +29,8 @@ request without one gets the 401 of @ref-conv-401. The job services need no
     [GET], [#cmd("/zosmf/restjobs/jobs/{job-name}/{jobid}/files/{ddid}/records")],
       [The records of one output file (@ref-jobs-records).],
     [PUT], [#cmd("/zosmf/restjobs/jobs")], [Submit a job (@ref-jobs-submit).],
+    [PUT], [#cmd("/zosmf/restjobs/jobs/{job-name}/{jobid}")],
+      [Cancel a job (@ref-jobs-cancel).],
     [DELETE], [#cmd("/zosmf/restjobs/jobs/{job-name}/{jobid}")],
       [Purge a job (@ref-jobs-purge).],
   )
@@ -506,6 +508,117 @@ request is refused. The failures of the write and of the close happen after the
 internal reader has taken cards. The code does not say whether JES2 keeps those
 cards as a job.
 
+== Cancel a Job <ref-jobs-cancel>
+
+#idx("job", "cancel")#idx("cancel")#idx("PUT")#idx("S222")
+#cmd("PUT /zosmf/restjobs/jobs/{job-name}/{jobid}") with the request
+#cmd("cancel") in its body cancels a job that has not ended. JES2 stops the job
+and keeps its output on the spool. The caller needs UPDATE-level access, as for
+a purge (@ref-jobs-auth). The route comes with mvsMF 1.4.0.
+
+=== The Body <ref-jobs-cancel-body>
+
+#idx("request", "field of the job body")#idx("version")
+The body is a JSON object. mvsMF converts it from ASCII to EBCDIC (CP037) and
+does not test the header #cmd("Content-Type"). For example:
+
+#screen(raw("{\"request\":\"cancel\",\"version\":\"2.0\"}"))
+
+#tab(caption: [Fields of the body])[
+  #table(columns: (0.9in, 1fr),
+    [Field], [Meaning],
+    [#cmd("request")], [Required. #cmd("cancel") is the only request that mvsMF
+      carries out. #cmd("hold") and #cmd("release") are refused as not
+      implemented. The value is compared as a whole and with regard to case.],
+    [#cmd("version")], [Ignored. z/OSMF uses it to choose between a synchronous
+      and an asynchronous answer. mvsMF always answers synchronously.],
+  )
+]
+
+Every other field is ignored. Only a field of the outer object counts: the word
+#cmd("request") in a nested object or inside a string is not the request. When
+the field occurs twice, the last one counts. A body that is not exactly one
+complete JSON object carries no request: for example a body that is cut off,
+one with a comma before the closing brace, or one with text after the object.
+The syntax of a value that is not a string is not checked:
+#cmd("{\"request\":\"cancel\",\"x\":abc}") is taken as a cancel.
+
+mvsMF reads and checks the body before it looks for the job. A body that is
+refused is refused also when the job does not exist.
+
+=== What a Cancel Does <ref-jobs-cancel-effect>
+
+#idx("job", "cancel", "effect")#idx("TYPRUN=HOLD")
+#tab(caption: [The effect of a cancel])[
+  #table(columns: (2.3in, 1fr),
+    [The job], [Effect],
+    [waits to run, for example after #cmd("TYPRUN=HOLD") (status
+      #cmd("ACTIVE"))], [It does not run. It moves to the output queue: the
+      status is #cmd("OUTPUT") and #cmd("retcode") is #cmd("null").],
+    [is a batch job that runs (status #cmd("ACTIVE"))], [It ends with the system abend
+      #cmd("S222") and moves to the output queue. #cmd("retcode") is
+      #cmd("ABEND S222").],
+    [is on the output queue], [Nothing to stop: the answer is 400 with
+      reason~14. A second cancel of the same job gets this answer, and so does
+      a started task or a TSO session that has ended.],
+    [is a started task that runs, or the job of a logged-on TSO user], [JES2
+      refuses: the answer is 400 with reason~13.],
+  )
+]
+
+The answer 200 says that JES2 took the request. A job that runs may need a
+moment to end. To know that it has ended, ask for the status until it is
+#cmd("OUTPUT") (@ref-jobs-status). Unlike after a purge, mvsMF does not look at
+the queue again. The output stays on the spool until the job is purged
+(@ref-jobs-purge).
+
+=== Answers <ref-jobs-cancel-answers>
+
+#idx("job", "cancel", "errors")
+#tab(caption: [Answers of the cancel request])[
+  #table(columns: (1.7in, 0.4in, 0.4in, 0.35in, 0.45in, 1fr),
+    [Condition], [Status], [Cat.], [rc], [Reason], [Message],
+    [JES2 took the cancel], [200], [], [], [], [#cmd("Request was successful.")
+      in the object of a purge (@ref-jobs-purge).],
+    [No body, a body that cannot be read or is not one JSON object, or no field
+      #cmd("request")], [400], [6], [8], [4],
+      [#cmd("Request does not contain a valid job update request")],
+    [Another value of #cmd("request"), or a value that is not a string], [400],
+      [6], [8], [4],
+      [#cmd("Update request is not 'cancel', 'hold' or 'release'")],
+    [#cmd("hold") or #cmd("release")], [400], [6], [8], [15],
+      [#cmd("Update request 'hold' is not implemented"), or the same with
+      #cmd("'release'")],
+    [The body has more than 65,536 bytes (@ref-conv-limits)], [413], [6], [8],
+      [0], [#cmd("The request body is too large")],
+    [No storage for the body], [500], [7], [16], [0],
+      [#cmd("Storage for the request body could not be obtained")],
+    [No such job, or the caller may not see it], [404], [6], [4], [2],
+      [#cmd("Job 'name(id)' not found")],
+    [The job vanished between the lookup and the cancel], [404], [6], [4], [2],
+      [The same message.],
+    [The caller may read the job and has no right to cancel it], [500], [4], [8],
+      [0], [#cmd("LMOPEN error"), and #cmd("details") with the sentence
+      #cmd("Authorization failed - You may not cancel this job.")],
+    [The job is a running started task or a logged-on TSO user], [400], [6], [4],
+      [13],
+      [#cmd("Cannot cancel a started task or a TSO user")],
+    [The job is on the output queue], [400], [6], [4], [14],
+      [#cmd("Job 'name(id)' is on the output queue and is not running")],
+    [The cancel function returns a code mvsMF does not know], [500], [8], [16],
+      [1], [#cmd("Internal server error occurred")],
+  )
+]
+
+mvsMF looks the job up as for the status, and it cancels the job by the name and
+the ID that the lookup found, not by the spelling of the path. The object of the
+answer 200 has the fields of the purge answer, in the same order:
+
+#screen(raw("{\"jobid\":\"JOB00123\",\"message\":\"Request was successful.\",\"original-jobid\":\"JOB00123\",\"jobname\":\"MYJOB\",\"owner\":\"USER\",\"status\":0}"))
+
+The operator console gets #cmd("MVSMF207E") for a code that mvsMF does not
+know.
+
 == Purge a Job <ref-jobs-purge>
 
 #idx("job", "purge")#idx("DELETE")#idx("purge")
@@ -513,7 +626,8 @@ cards as a job.
 asks JES2 to remove the job and its output. The caller needs UPDATE-level access
 (@ref-jobs-auth). The request has no body. mvsMF looks the job up as for the
 status, and it purges the job by the name and the ID that the lookup found,
-not by the spelling of the path.
+not by the spelling of the path. A started task or a TSO session that has
+ended is purged like a batch job.
 
 #tab(caption: [Answers of the purge request])[
   #table(columns: (1.6in, 0.4in, 0.4in, 0.35in, 0.45in, 1fr),
@@ -527,7 +641,8 @@ not by the spelling of the path.
       [#cmd("Job 'name(id)' not found")],
     [The job vanished between the lookup and the purge], [404], [6], [4], [2],
       [The same message.],
-    [The job is a started task], [400], [6], [4], [5],
+    [The job is a running started task or a logged-on TSO user], [400], [6], [4],
+      [5],
       [#cmd("Cannot purge a started task")],
     [The caller may read the job and has no right to purge it], [500], [4], [8],
       [0], [#cmd("LMOPEN error"), and #cmd("details") with the sentence
@@ -596,26 +711,26 @@ and every request for it gets the 404 of @ref-jobs-purge.
 
 == Requests That mvsMF Does Not Have <ref-jobs-absent>
 
-#idx("job", "cancel")#idx("job", "hold")#idx("job", "release")
-These requests of the z/OSMF jobs service are not in mvsMF. The routes do not
-exist. A request for a path that no route serves gets the 404 of
-@ref-conv-fixed, and a request for a path that another route serves, with a
-method that route does not offer (the PUT on a job, for example), gets the 405
-of @ref-conv-methods:
+#idx("job", "hold")#idx("job", "release")#idx("job", "class change")
+These requests of the z/OSMF jobs service are not in mvsMF:
 
-- the PUT request on a job that carries a JSON body with the field
-  #cmd("request") to cancel, hold or release the job (and the class change
-  and the status request that go with it),
+- holding and releasing a job: the #cmd("PUT") on a job answers the requests
+  #cmd("hold") and #cmd("release") with 400 (@ref-jobs-cancel),
+- changing the class of a job: a body with a field #cmd("class") and no field
+  #cmd("request") is answered with 400 (@ref-jobs-cancel),
 - a route that returns the JCL of a job,
 - a route that returns all files of a job in one answer,
 - a record range for the records request (@ref-jobs-records),
 - a query parameter for the #cmd("user-correlator").
 
+A route that is not there gets the answers of @ref-conv-fixed and
+@ref-conv-methods.
+
 == Job Authorization <ref-jobs-auth>
 
 #idx("JESSPOOL")#idx("job", "authorization")#idx("authorization", "jobs")
-mvsMF 1.4.0 decides for every job whether the caller may see it, read it or
-purge it. The decision uses the RACF class #cmd("JESSPOOL") (RAKF). The rules are in the module that decides, which
+mvsMF 1.4.0 decides for every job whether the caller may see it, read it,
+cancel it or purge it. The decision uses the RACF class #cmd("JESSPOOL") (RAKF). The rules are in the module that decides, which
 has no MVS headers and also runs on the host in the tests. The test endpoint
 (@ref-test) of a development build applies the same policy.
 
@@ -630,8 +745,8 @@ that is empty, longer than eight characters or has another character is
 hidden.
 
 mvsMF asks RAKF in the class #cmd("JESSPOOL") with the entity. It asks once for
-READ. For a purge it asks a second time for UPDATE. The answers are used in
-the order of @ref-jobs-auth-decision.
+READ. For a purge or a cancel it asks a second time for UPDATE. The answers
+are used in the order of @ref-jobs-auth-decision.
 
 === The Decision <ref-jobs-auth-decision>
 
@@ -644,8 +759,8 @@ mvsMF applies these rules in this order and stops at the first that applies:
     [1], [The request has no ACEE or no user ID.], [Hidden, also for the
       own jobs.],
     [2], [The owner of the job equals the user ID of the caller as a whole,
-      and contains no blank and no control character.], [Allowed to read and
-      to purge. mvsMF asks RAKF nothing. The owner #cmd("MIKE1") is not the
+      and contains no blank and no control character.], [Allowed to read,
+      to cancel and to purge. mvsMF asks RAKF nothing. The owner #cmd("MIKE1") is not the
       user #cmd("MIKE10").],
     [3], [A component of the entity is invalid (@ref-jobs-auth-entity).],
       [Hidden.],
@@ -653,14 +768,15 @@ mvsMF applies these rules in this order and stops at the first that applies:
       [Hidden.],
     [5], [RAKF returns 8 for the READ request, or any value other than 0 and
       4.], [Hidden.],
-    [6], [For any request other than a purge: RAKF returns 0 for READ.],
+    [6], [For any request other than a cancel or a purge: RAKF returns 0 for
+      READ.],
       [Allowed.],
-    [7], [For a purge: RAKF returns 0 for READ, and 0 for UPDATE.],
-      [Allowed to purge (UPDATE, CONTROL and ALTER all give it).],
-    [8], [For a purge: RAKF returns 0 for READ, and 8 for UPDATE.],
-      [Visible, but not allowed to purge. The purge is refused with the 500
-      of @ref-jobs-purge.],
-    [9], [For a purge: RAKF returns 0 for READ, and any other value for
+    [7], [For a cancel or a purge: RAKF returns 0 for READ, and 0 for UPDATE.],
+      [Allowed to cancel and purge (UPDATE, CONTROL and ALTER all give it).],
+    [8], [For a cancel or a purge: RAKF returns 0 for READ, and 8 for UPDATE.],
+      [Visible, but not allowed. The request is refused with the 500 of
+      @ref-jobs-cancel or @ref-jobs-purge.],
+    [9], [For a cancel or a purge: RAKF returns 0 for READ, and any other value for
       UPDATE.], [Hidden.],
   )
 ]
@@ -680,7 +796,8 @@ The decision is made by the operation that the request needs:
     [List files, read records], [READ.],
     [Submit], [READ for the lookup of the new job. The owner of the new job is
       the caller.],
-    [Purge], [UPDATE-level access. READ alone gives the 500 category 4.],
+    [Cancel, purge], [UPDATE-level access. READ alone gives the 500
+      category 4.],
   )
 ]
 
@@ -724,7 +841,8 @@ A probe needs an ACEE. Without one, the answer is no.
 #idx("JESSPOOL", "cache")
 mvsMF keeps the answers of RAKF for the duration of one request. The cache
 holds 16 keys. The key is the first eight characters of the entity, which is
-what RAKF compares, and the question (READ, or READ and UPDATE for a purge).
+what RAKF compares, and the question (READ, or READ and UPDATE for a cancel
+or a purge).
 A seventeenth key is not stored, and mvsMF asks RAKF each time for it. An
 answer that is none of the return codes 0, 4 and 8 is not stored either. The
 cache is gone when the request ends.
@@ -734,14 +852,15 @@ cache is gone when the request ends.
 #tab(caption: [Answers of the authorization])[
   #table(columns: (2.2in, 0.45in, 1fr),
     [Case], [Status], [Answer],
-    [Hidden job: status, files, records, purge], [404],
+    [Hidden job: status, files, records, cancel, purge], [404],
       [category 6, rc 4, reason 2, message #cmd("Job 'name(id)' not found")],
     [Hidden job in the list], [200], [The job is not in the array.],
     [An owner the caller may not list], [200], [#cmd("[]")],
     [#cmd("owner=*") without the right], [200], [The jobs of the caller.],
-    [Purge of a visible job without UPDATE], [500],
+    [Cancel or purge of a visible job without UPDATE], [500],
       [category 4, rc 8, reason 0, message #cmd("LMOPEN error"), details
-      #cmd("Authorization failed - You may not purge this job.")],
+      #cmd("Authorization failed - You may not purge this job."), for a cancel
+      #cmd("... cancel this job.")],
   )
 ]
 
@@ -762,7 +881,7 @@ has the texts and the actions.
     [#cmd("MVSMF204E")], [The internal reader cannot be opened.],
     [#cmd("MVSMF205E")], [A write to the internal reader failed.],
     [#cmd("MVSMF206E")], [The close of the internal reader failed.],
-    [#cmd("MVSMF207E")], [The purge function returned a code mvsMF does not
+    [#cmd("MVSMF207E")], [The cancel or purge function returned a code mvsMF does not
       know.],
   )
 ]
@@ -780,6 +899,8 @@ has the texts and the actions.
       owner only up to the shorter of the two lengths, so a short value matched
       every owner that begins with it. In 1.4.0 it is compared as a whole. #cmd("owner=*") lists
       the own jobs unless a profile gives READ for the probe #cmd("..").],
+    [Cancel], [The #cmd("PUT") on a job with the request #cmd("cancel") is new
+      (@ref-jobs-cancel). 1.3.0 has no #cmd("PUT") on a job.],
     [Hidden jobs], [They get the 404 of a missing job (new).],
     [Purge], [A purge by a caller with READ access and no UPDATE access gets the
       500 of category 4 (new).],

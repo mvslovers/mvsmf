@@ -121,9 +121,17 @@ report. The connection closes in the middle of the body, and curl exits with
     system, or the job exists and RAKF does not let the user see it. The
     answer is the same for both.], [@ug-jobs, @ug-security],
   [#cmd("500"), #cmd("category") 4, “LMOPEN error”, detail “Authorization
-    failed - You may not purge this job.”], [The user may see the job but not
-    purge it. Purging needs UPDATE access to the JESSPOOL resource of the
-    job.], [@ug-security],
+    failed - You may not purge this job.” or “... cancel this job.”], [The user
+    may see the job but not change it. Cancelling and purging need UPDATE
+    access to the JESSPOOL resource of the job.], [@ug-security],
+  [#cmd("400"), #cmd("reason") 14, “Job '…' is on the output queue and is not
+    running”], [The job to cancel has ended. To remove it, purge it.],
+    [@ug-jobs],
+  [#cmd("400"), #cmd("reason") 13, “Cannot cancel a started task or a TSO
+    user”], [The job is a running started task or a logged-on TSO user. A cancel
+    does not stop it.], [@ug-jobs],
+  [#cmd("400"), #cmd("reason") 15, “Update request 'hold' is not
+    implemented”], [mvsMF has no hold and no release.], [@ug-jobs],
 )
 ]
 

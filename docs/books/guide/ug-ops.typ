@@ -211,7 +211,7 @@ information, #cmd("W") warning, #cmd("E") error. The ranges are:
   )
 ]
 
-The range #cmd("MVSMF4xx") for the console services holds no message in 1.4.0.
+The range #cmd("MVSMF4xx") for the console services holds no message in 1.4.2.
 The range #cmd("MVSMF3xx") holds one: #cmd("MVSMF301E"), a read of a UFS file
 that failed after the answer had started. A message of mvsMF is for what an
 operator can act on. What a client causes, for

@@ -86,18 +86,18 @@ The step `CHECK` looks for both libraries in the catalog first. On a first run i
 prints `IDC3012I` for each and ends RC 0. If one is cataloged, it ends RC 8,
 `ALLOC` does not run and nothing is allocated.
 
-**On MVS/CE the install job needs one more change.** Both `RECEIVE` commands in
-it (steps `RECV1` and `RECV2`) need a `VOLUME()` operand naming the volume to
-allocate on — `PUB000` on a stock MVS/CE:
+**On MVS/CE the install job may need one more change.** Each of its two
+`RECEIVE` commands (steps `RECV1` and `RECV2`) carries a `VOLUME()` operand in
+comment marks. Where your system needs it, take the marks off and name the
+volume to allocate on — `PUB000` on a stock MVS/CE:
 
 ```
   RECEIVE INDSN('CHANGE.ME.MVSMFLOD') -
-    DATASET('MVSMF.MVSMFLOD') -
-    VOLUME('PUB000')
+    VOLUME('PUB000') -
+    DATASET('MVSMF.MVSMFLOD')
 ```
 
-The job's own comment says the `CHANGE.ME` lines are the only ones to change;
-on MVS/CE that is not so. On TK5 the install job runs as shipped.
+On TK5 leave those two lines as they are.
 
 **The install job stops after the APPLY, on purpose.** ACCEPT is the point
 without a way back: SMP refuses RESTORE and REJECT for an accepted FMID. The

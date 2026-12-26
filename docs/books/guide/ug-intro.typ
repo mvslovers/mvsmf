@@ -89,10 +89,10 @@ are the rules of HTTPD and of the security product. They are described in
 == What mvsMF Needs <ug-intro-needs>
 
 #idx("requirements")
-mvsMF runs on MVS 3.8j as a module of HTTPD. The build file of mvsMF 1.4.0
+mvsMF runs on MVS 3.8j as a module of HTTPD. The build file of mvsMF 1.4.2
 names these products as dependencies:
 
-#tab(caption: [Products that mvsMF 1.4.0 is built with])[
+#tab(caption: [Products that mvsMF 1.4.2 is built with])[
   #table(columns: (1.2in, 1.1in, 1fr),
     [Product], [Version], [Used for],
     [HTTPD (httpd)], [4.2.0 or later], [The web server that runs mvsMF. The

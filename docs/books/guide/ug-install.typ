@@ -218,16 +218,22 @@ with record format FB and logical record length 80. Any data set names are fine.
 Upload them with a method that does not change a byte of the content.
 
 *Edit the install job.* In #cmd("mvsmf-1.4.2-inst.jcl") replace the two names
-that start with #cmd("CHANGE.ME") with the names of the uploaded data sets. These
-two are the only lines you change:
+after #cmd("INDSN") that start with #cmd("CHANGE.ME") with the names of the
+uploaded data sets:
 
 ```
   RECEIVE INDSN('CHANGE.ME.MVSMFLOD') -
+    /* VOLUME('CHANGE.ME') */ -
     DATASET('MVSMF.MVSMFLOD')
 ...
   RECEIVE INDSN('CHANGE.ME.SAMPLIB') -
+    /* VOLUME('CHANGE.ME') */ -
     DATASET('MVSMF.SAMPLIB')
 ```
+
+On TK5 these two names are the only changes. On MVS/CE a #cmd("RECEIVE") may
+need a volume. In that case take the comment marks off the #cmd("VOLUME") line
+of both commands and name the volume, #cmd("PUB000") on a stock MVS/CE.
 
 *Submit it.* The job runs these steps:
 
@@ -734,8 +740,8 @@ every console request with the 500 of @ug-errors.
 == Access to the JES2 Data Sets <ug-install-jes>
 
 #idx("HASPCKPT")#idx("HASPACE1")#idx("JES2", "checkpoint")
-The jobs service reads the JES2 checkpoint and spool data sets. mvsMF 1.4.0 is
-linked with libc370 2.25.1. The library uses the data definitions
+The jobs service reads the JES2 checkpoint and spool data sets. mvsMF 1.4.2 is
+linked with libc370 2.29.1. The library uses the data definitions
 #cmd("HASPCKPT") and #cmd("HASPACE1") of the HTTPD procedure when they exist.
 Without them it allocates #cmd("SYS1.HASPCKPT") and #cmd("SYS1.HASPACE") by name.
 So a standard JES2 with the data set prefix #cmd("SYS1") needs nothing. A JES2

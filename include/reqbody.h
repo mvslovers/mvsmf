@@ -7,6 +7,15 @@
  * @file reqbody.h
  * @brief Reading a request body into one buffer (issue #412).
  *
+ * The caller sets the largest body it accepts: REQBODY_CONTROL_MAX for a
+ * JSON control body, REQBODY_DATA_MAX for JCL and file contents.
+ *
+ * A body past that limit is read and thrown away before the 413 as well, as
+ * long as it is no longer than REQBODY_DRAIN_MAX: without that the reset
+ * takes the 413 with it.
+ *
+ * A chunked body's buffer grows in steps of at least 16 KB.
+ *
  * A body with a Content-Length is allocated once, at its exact size. It used
  * to start at 4 KB and double: a 72 KB body asked for one contiguous 128 KB
  * block while the 64 KB one was still held, so a region with no 128 KB hole
@@ -44,17 +53,29 @@
 #define REQBODY_NOMEM       (-2)
 
 /**
- * @brief The declared length can never be held: it is at least the whole
- *        24-bit address space. Nothing was read. Answer 413.
+ * @brief The body is longer than the caller accepts: the declared length, or
+ *        the chunks read so far, pass max_len. Up to REQBODY_DRAIN_MAX bytes
+ *        of the body have been drained. Answer 413.
  */
 #define REQBODY_TOO_LARGE   (-3)
 
 /**
- * @brief The smallest length answered REQBODY_TOO_LARGE: 16 MB, all of 24-bit
- *        storage. Anything below it is attempted and fails, if it fails, as
- *        REQBODY_NOMEM -- the storage decides, not a guess at a limit.
+ * @brief 16 MB, all of 24-bit storage: no body of this size can be held.
  */
 #define REQBODY_MAX         0x01000000UL
+
+/**
+ * @brief The limit for JCL and file contents. Anything up to it is attempted
+ *        and fails, if it fails, as REQBODY_NOMEM -- the storage decides, not
+ *        a guess at a limit.
+ */
+#define REQBODY_DATA_MAX    (REQBODY_MAX - 1)
+
+/** @brief The limit for a JSON control body: 64 KB. */
+#define REQBODY_CONTROL_MAX 0x00010000UL
+
+/** @brief The longest refused body that is still read to its end: 1 MB. */
+#define REQBODY_DRAIN_MAX   0x00100000UL
 
 /**
  * @brief The services the reader needs.
@@ -74,7 +95,7 @@ typedef struct body_ops {
 	/** malloc(): the body buffer the caller later free()s. */
 	void *(*alloc)(void *ctx, size_t size);
 
-	/** realloc(), for a chunked body. */
+	/** realloc(), for a chunked body; on failure ptr stays valid. */
 	void *(*resize)(void *ctx, void *ptr, size_t size);
 
 	/** free(). */
@@ -95,11 +116,14 @@ typedef struct body_ops {
  * @param content_length The Content-Length header value, or NULL.
  * @param chunked        Non-zero for Transfer-Encoding: chunked, which wins
  *                       over a Content-Length.
+ * @param max_len        The longest body accepted; capped at
+ *                       REQBODY_DATA_MAX.
  * @param content        Out: the body, NUL-terminated; NULL on failure.
  * @param content_size   Out: its length, without the NUL.
  * @return REQBODY_OK, or one of the negative REQBODY_* codes.
  */
 int read_body(void *ctx, const BODY_OPS *ops, const char *content_length,
-	int chunked, char **content, size_t *content_size) asm("RBD0001");
+	int chunked, size_t max_len, char **content, size_t *content_size)
+	asm("RBD0001");
 
 #endif /* REQBODY_H */

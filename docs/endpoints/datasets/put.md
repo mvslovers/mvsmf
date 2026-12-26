@@ -52,6 +52,9 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 - HTTP 412 (Precondition Failed)
     - `If-Match` was supplied and the dataset no longer matches it (`reason` 10).
       Nothing was written.
+- HTTP 413 (Request Entity Too Large)
+    - A rename request (`Content-Type: application/json`) longer than 65536
+      bytes (see [Request body size](../README.md#request-body-size))
 - HTTP 500 (Internal Server Error)
     - `fileEncoding` names a code page other than IBM-037 or IBM-1047
       (`category` 16, `rc` 121, see [encoding.md](encoding.md)); nothing was

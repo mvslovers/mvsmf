@@ -21,6 +21,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 . "${SCRIPT_DIR}/lib/conn.sh"
+. "${SCRIPT_DIR}/lib/body.sh"
 
 CONSOLE="${BASE_URL}/zosmf/restconsoles/consoles/defcn"
 
@@ -538,6 +539,20 @@ RESP=$(issue '{"cmd":"D T","system":"NOTASYS"}')
 CODE=$(echo "$RESP" | tail -1); BODY=$(echo "$RESP" | sed '$d')
 assert_http_status "400" "$CODE" "foreign system"
 assert_json_field  "$BODY" '.["reason-code"]' "5" "foreign system: reason-code 5"
+
+# the body is limited to 64 KB
+BODY_FILE=$(mktemp)
+for TE in length chunked; do
+	pad_json "$BODY_FILE" 65536 '"cmd":"D T"'
+	assert_http_status "200" \
+		"$(send_body PUT "$CONSOLE" application/json "$BODY_FILE" "$TE")" \
+		"command body of 65536 bytes ($TE)"
+	pad_json "$BODY_FILE" 65537 '"cmd":"D T"'
+	assert_http_status "413" \
+		"$(send_body PUT "$CONSOLE" application/json "$BODY_FILE" "$TE")" \
+		"command body of 65537 bytes ($TE)"
+done
+rm -f "$BODY_FILE"
 
 # =========================================================================
 # Summary

@@ -727,7 +727,7 @@ int consoleIssueHandler(Session *session)
 	}
 
 	/* read + EBCDIC-convert the JSON body */
-	rc = read_request_content(session, &body, &body_len);
+	rc = read_request_content(session, REQBODY_CONTROL_MAX, &body, &body_len);
 	if (rc == REQBODY_NOMEM) {
 		send_console_error(session, HTTP_STATUS_INTERNAL_SERVER_ERROR, 8, 1,
 		    "Storage for the request body could not be obtained.");

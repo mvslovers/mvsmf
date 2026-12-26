@@ -3425,7 +3425,7 @@ process_rename(Session *session, const char *target_dsn,
 	int	rc;
 
 	// Read and EBCDIC-translate the JSON control body
-	rc = read_request_content(session, &body, &body_len);
+	rc = read_request_content(session, REQBODY_CONTROL_MAX, &body, &body_len);
 	if (rc != REQBODY_OK && rc != REQBODY_BAD) {
 		return send_body_error(session, rc);
 	}
@@ -3594,7 +3594,8 @@ int datasetCreateHandler(Session *session)
 		return create_from_body(session, dsname, body);
 	}
 
-	rc = read_request_content(session, &content, &content_size);
+	rc = read_request_content(session, REQBODY_CONTROL_MAX, &content,
+		&content_size);
 	if (rc != REQBODY_OK && rc != REQBODY_BAD) {
 		return send_body_error(session, rc);
 	}

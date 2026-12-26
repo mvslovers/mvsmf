@@ -107,7 +107,8 @@ strings of the request. See [Job spool authorization](../../jesspool.md).
       are identical. This also covers a jobid JES2 rejects as malformed (on
       3.8j anything outside `JOB00001`–`JOB09999`).
 - HTTP 413 (Request Entity Too Large)
-    - The request body is too large.
+    - The request body is longer than 65536 bytes (see
+      [Request body size](../README.md#request-body-size)).
 - HTTP 500 (Internal Server Error)
     - A foreign job the caller may read but not cancel (READ without UPDATE),
       category 4.

@@ -35,6 +35,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 . "${SCRIPT_DIR}/lib/conn.sh"
+. "${SCRIPT_DIR}/lib/body.sh"
 
 # mvsMF reads the userid from the ACEE, where RACF keeps it canonical (upper
 # case). conn.sh folds MVSMF_USER already; this copy keeps the comparisons
@@ -905,6 +906,69 @@ test_submit_body_length_errors() {
 		"${BASE_URL}/zosmf/restjobs/jobs")
 	split_response "$resp"
 	assert_http_status "400" "$HTTP_STATUS" "submit with a malformed Content-Length"
+}
+
+test_body_limit() {
+	echo ""
+	echo "--- Jobs: a JSON control body is limited to 64 KB, JCL is not ---"
+
+	local f te
+	f=$(mktemp)
+	local job="${BASE_URL}/zosmf/restjobs/jobs/NOSUCH/JOB09999"
+	local jobs="${BASE_URL}/zosmf/restjobs/jobs"
+
+	for te in length chunked; do
+		pad_json "$f" 65536 '"request":"cancel"'
+		assert_http_status "404" \
+			"$(send_body PUT "$job" application/json "$f" "$te")" \
+			"cancel with 65536 bytes is read ($te)"
+		pad_json "$f" 65537 '"request":"cancel"'
+		assert_http_status "413" \
+			"$(send_body PUT "$job" application/json "$f" "$te")" \
+			"cancel with 65537 bytes ($te)"
+
+		pad_json "$f" 65536 "\"file\":\"//'${MVSMF_USER}.NOSUCH.DS'\""
+		assert_http_status "404" \
+			"$(send_body PUT "$jobs" application/json "$f" "$te")" \
+			"submit by reference with 65536 bytes is read ($te)"
+		pad_json "$f" 65537 "\"file\":\"//'${MVSMF_USER}.NOSUCH.DS'\""
+		assert_http_status "413" \
+			"$(send_body PUT "$jobs" application/json "$f" "$te")" \
+			"submit by reference with 65537 bytes ($te)"
+
+		# still answered when the body is far past the limit
+		pad_json "$f" 1000000 '"request":"cancel"'
+		assert_http_status "413" \
+			"$(send_body PUT "$job" application/json "$f" "$te")" \
+			"cancel with 1000000 bytes ($te)"
+	done
+
+	# a Content-Type job submit does not take is still answered, body and all
+	for te in length chunked; do
+		assert_http_status "400" \
+			"$(send_body PUT "$jobs" application/xml "${JCL_DIR}/largejcl.jcl" "$te")" \
+			"unsupported Content-Type with a large body ($te)"
+	done
+
+	# inline JCL past 64 KB, sent in chunks (with a length: issue #39 above)
+	local resp
+	resp=$(do_curl PUT \
+		-H "Content-Type: text/plain" \
+		-H "Transfer-Encoding: chunked" \
+		--data-binary @"${JCL_DIR}/largejcl.jcl" \
+		"$jobs")
+	split_response "$resp"
+	assert_http_status "200" "$HTTP_STATUS" "submit large JCL, chunked"
+
+	local jn ji
+	jn=$(echo "$BODY" | jq -r '.jobname')
+	ji=$(echo "$BODY" | jq -r '.jobid')
+	if [ "$jn" != "null" ] && [ "$ji" != "null" ]; then
+		wait_for_output "$jn" "$ji" || true
+		do_curl DELETE "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${ji}" >/dev/null 2>&1 || true
+	fi
+
+	rm -f "$f"
 }
 
 test_submit_from_dataset_without_notify() {
@@ -2624,6 +2688,7 @@ test_submit_invalid_intrdr_header
 test_submit_invalid_content_type
 test_submit_large_jcl
 test_submit_body_length_errors
+test_body_limit
 test_submit_from_dataset
 test_submit_from_dataset_without_notify
 test_submit_dataset_missing_file_field

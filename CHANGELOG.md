@@ -24,8 +24,13 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 - Submitting a job from a data set requires READ on that data set, as
   `GET /zosmf/restfiles/ds/{dsn}` does.
 - Creating a data set (`POST /zosmf/restfiles/ds/{dsn}`) reads the request body
-  the same way the other endpoints do. A body too large for the server to hold
-  is answered with 413.
+  the same way the other endpoints do.
+- A JSON control body is limited to 65536 bytes: creating a data set, renaming
+  a data set or member, cancelling a job, submitting a job from a data set or
+  file (`Content-Type: application/json`), creating a USS file or directory,
+  the USS utilities and the console command. A longer body is answered with
+  413. JCL submitted inline and USS file contents keep their limit of less
+  than 16 MB.
 
 ## [1.4.1] - 2026-11-07
 

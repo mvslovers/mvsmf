@@ -558,8 +558,9 @@ over the published 1.4.1 and 1.4.0 packages (upgrade: `APPLY` RC 04 with one
 installation guide, uninstall guide and books follow separately. Two points
 for the installation guide, both seen on TK5 with the mvsMF it ships (no SMP
 entry): the alloc job waits for `MVSMF.LINKLIB` while HTTPD runs and then ends
-RC 08; and installing into that shipped library ends RC 00 but takes it from
-3 to 15 of 16 extents, so rename or scratch it and allocate anew instead.
+RC 08; and installing into that shipped library (with `MVSMF.AMVSMFLD`
+allocated by hand) ends RC 00 but takes it from 3 to 15 of 16 extents, so
+rename or scratch it and allocate anew instead.
 
 **1.4.1 release mechanics (#570), PR #581 merged 2026-11-07** (`d0ef4b8`):
 1.4.1 is cut from `main` with #570, #578 and #573, no release branch (Board

@@ -96,7 +96,8 @@ On successful completion, this request returns HTTP status code 201 (Created).
 - HTTP 404 (Not Found)
     - The data set named by `like` is not cataloged
 - HTTP 413 (Request Entity Too Large)
-    - The request body is too large for the server to hold
+    - The request body is longer than 65536 bytes (see
+      [Request body size](../README.md#request-body-size))
 - HTTP 500 (Internal Server Error)
     - Storage for the request body could not be obtained
     - `{"category":8,"rc":900,"reason":7,"message":"Dynamic allocation Error"}`

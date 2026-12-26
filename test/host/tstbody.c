@@ -32,7 +32,9 @@ static char msg[160];
 /*
  * A client and an allocator in one. The client is a byte stream read from
  * the front; the allocator records every request and fails the fail_at-th one
- * (0-based, across alloc and resize; -1 = never).
+ * (0-based, across alloc and resize; -1 = never) and every request larger
+ * than max_request (0 = no limit). allocs and resizes count the successful
+ * ones, calls every attempt.
  */
 struct env {
 	const char *data;
@@ -40,6 +42,7 @@ struct env {
 	size_t      pos;          /* bytes the reader consumed */
 
 	int         fail_at;
+	size_t      max_request;
 	int         calls;        /* alloc + resize calls */
 	int         allocs;
 	int         resizes;
@@ -68,7 +71,8 @@ op_alloc(void *ctx, size_t size)
 	struct env *e = (struct env *)ctx;
 	void *p;
 
-	if (e->calls++ == e->fail_at) {
+	if (e->calls++ == e->fail_at ||
+			(e->max_request && size > e->max_request)) {
 		return NULL;
 	}
 	e->allocs++;
@@ -87,7 +91,8 @@ op_resize(void *ctx, void *ptr, size_t size)
 {
 	struct env *e = (struct env *)ctx;
 
-	if (e->calls++ == e->fail_at) {
+	if (e->calls++ == e->fail_at ||
+			(e->max_request && size > e->max_request)) {
 		return NULL;
 	}
 	e->resizes++;
@@ -158,7 +163,8 @@ test_exact_size(void)
 	int rc;
 
 	env_init(&e, big, BIG);
-	rc = read_body(&e, &ops, "73728", 0, &content, &size);
+	rc = read_body(&e, &ops, "73728", 0, REQBODY_DATA_MAX,
+		&content, &size);
 
 	CHECK_EQ(rc, REQBODY_OK, "72 KB body is read");
 	CHECK_EQ((long)size, (long)BIG, "all of it");
@@ -187,7 +193,8 @@ test_nomem_drains(void)
 
 	env_init(&e, big, BIG);
 	e.fail_at = 0;
-	rc = read_body(&e, &ops, "73728", 0, &content, &size);
+	rc = read_body(&e, &ops, "73728", 0, REQBODY_DATA_MAX,
+		&content, &size);
 
 	CHECK_EQ(rc, REQBODY_NOMEM, "no storage is NOMEM, not the request's fault");
 	CHECK(content == NULL, "no buffer handed out");
@@ -207,12 +214,14 @@ test_too_large(void)
 	size_t size = 0;
 
 	env_init(&e, big, BIG);
-	CHECK_EQ(read_body(&e, &ops, "16777216", 0, &content, &size),
+	CHECK_EQ(read_body(&e, &ops, "16777216", 0, REQBODY_DATA_MAX,
+		&content, &size),
 		REQBODY_TOO_LARGE, "16 MB cannot be held in 24-bit storage");
 	CHECK(e.pos == 0 && e.calls == 0, "nothing read, nothing allocated");
 
 	env_init(&e, big, BIG);
-	CHECK_EQ(read_body(&e, &ops, "99999999999999999999999", 0, &content, &size),
+	CHECK_EQ(read_body(&e, &ops, "99999999999999999999999", 0, REQBODY_DATA_MAX,
+		&content, &size),
 		REQBODY_TOO_LARGE, "a length past ULONG_MAX does not wrap");
 	CHECK(e.calls == 0, "and allocates nothing");
 
@@ -220,12 +229,14 @@ test_too_large(void)
 #ifdef __MVS__
 	/* No region holds 16 MB below the line: the request is made and the
 	   storage refuses it, which is the point of the length check. */
-	CHECK_EQ(read_body(&e, &ops, "16777215", 0, &content, &size),
+	CHECK_EQ(read_body(&e, &ops, "16777215", 0, REQBODY_DATA_MAX,
+		&content, &size),
 		REQBODY_NOMEM, "16 MB - 1 is attempted, and 24-bit storage refuses");
 	CHECK(e.calls == 1 && e.nomems == 1,
 		"the storage decides, not a limit below 16 MB");
 #else
-	CHECK_EQ(read_body(&e, &ops, "16777215", 0, &content, &size),
+	CHECK_EQ(read_body(&e, &ops, "16777215", 0, REQBODY_DATA_MAX,
+		&content, &size),
 		REQBODY_BAD, "16 MB - 1 is attempted, and the client sent less");
 	CHECK(e.allocs == 1 && e.largest == 16777216UL,
 		"the storage decides, not a limit below 16 MB");
@@ -246,19 +257,22 @@ test_bad_length(void)
 	for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
 		env_init(&e, big, BIG);
 		snprintf(msg, sizeof(msg), "Content-Length \"%s\" is BAD", bad[i]);
-		CHECK_EQ(read_body(&e, &ops, bad[i], 0, &content, &size),
+		CHECK_EQ(read_body(&e, &ops, bad[i], 0, REQBODY_DATA_MAX,
+		&content, &size),
 			REQBODY_BAD, msg);
 		CHECK(e.calls == 0, "and allocates nothing");
 	}
 
 	env_init(&e, "hello", 5);
-	CHECK_EQ(read_body(&e, &ops, " 5 ", 0, &content, &size), REQBODY_OK,
+	CHECK_EQ(read_body(&e, &ops, " 5 ", 0, REQBODY_DATA_MAX,
+		&content, &size), REQBODY_OK,
 		"blanks around the digits are allowed");
 	CHECK(content && strcmp(content, "hello") == 0, "and the body is read");
 	done(&e, content);
 
 	env_init(&e, big, BIG);
-	CHECK_EQ(read_body(&e, &ops, NULL, 0, &content, &size), REQBODY_BAD,
+	CHECK_EQ(read_body(&e, &ops, NULL, 0, REQBODY_DATA_MAX,
+		&content, &size), REQBODY_BAD,
 		"no length and not chunked is BAD");
 }
 
@@ -270,7 +284,8 @@ test_short_body(void)
 	size_t size = 0;
 
 	env_init(&e, big, 40);
-	CHECK_EQ(read_body(&e, &ops, "100", 0, &content, &size), REQBODY_BAD,
+	CHECK_EQ(read_body(&e, &ops, "100", 0, REQBODY_DATA_MAX,
+		&content, &size), REQBODY_BAD,
 		"a client that stops early is BAD");
 	CHECK(content == NULL, "no buffer handed out");
 	CHECK_EQ(e.live, 0L, "nothing leaked");
@@ -284,7 +299,8 @@ test_empty(void)
 	size_t size = 99;
 
 	env_init(&e, "", 0);
-	CHECK_EQ(read_body(&e, &ops, "0", 0, &content, &size), REQBODY_OK,
+	CHECK_EQ(read_body(&e, &ops, "0", 0, REQBODY_DATA_MAX,
+		&content, &size), REQBODY_OK,
 		"an empty body is a body");
 	CHECK(content && content[0] == '\0' && size == 0, "empty and terminated");
 	done(&e, content);
@@ -303,7 +319,8 @@ test_chunked(void)
 	size_t size = 0;
 
 	env_init(&e, chunked, sizeof(chunked) - 1);
-	CHECK_EQ(read_body(&e, &ops, "999", 1, &content, &size), REQBODY_OK,
+	CHECK_EQ(read_body(&e, &ops, "999", 1, REQBODY_DATA_MAX,
+		&content, &size), REQBODY_OK,
 		"chunked wins over a Content-Length");
 	CHECK(content && strcmp(content, "helloabc") == 0 && size == 8,
 		"chunks are joined");
@@ -312,38 +329,85 @@ test_chunked(void)
 	CHECK_EQ(e.live, 0L, "nothing leaked");
 }
 
-#define SMALL_CHUNKS 10000
+/* A chunked stream of n bytes of big[] (repeated), in chunks of `step`. */
+static char *
+chunk_stream(size_t n, size_t step, size_t *len)
+{
+	const size_t cap = n + (n / step + 2) * 16;
+	char *stream = malloc(cap);
+	size_t pos = 0;
+	size_t out = 0;
 
+	if (!stream) {
+		return NULL;
+	}
+	while (pos < n) {
+		size_t c = n - pos < step ? n - pos : step;
+
+		out += (size_t)snprintf(stream + out, cap - out, "%lX\r\n",
+			(unsigned long)c);
+		for (size_t i = 0; i < c; i++) {
+			stream[out++] = big[(pos + i) % BIG];
+		}
+		memcpy(stream + out, "\r\n", 2);
+		out += 2;
+		pos += c;
+	}
+	memcpy(stream + out, "0\r\n\r\n", 5);
+	*len = out + 5;
+	return stream;
+}
+
+static int
+body_matches(const char *content, size_t n)
+{
+	for (size_t i = 0; i < n; i++) {
+		if (content[i] != big[i % BIG]) {
+			return 0;
+		}
+	}
+	return content[n] == '\0';
+}
+
+/* One-byte chunks: the buffer still grows in steps of 16 KB or more. */
 static void
 test_chunked_many_small(void)
 {
-	static char stream[SMALL_CHUNKS * 6 + 8];
-	struct env e;
-	char *content = NULL;
-	size_t size = 0;
-	size_t len = 0;
+	static const size_t lengths[] = { 1, 10000, 16384, 16385, BIG, 300000 };
 
-	for (unsigned i = 0; i < SMALL_CHUNKS; i++) {
-		memcpy(stream + len, "1\r\n", 3);
-		len += 3;
-		stream[len++] = big[i];
-		memcpy(stream + len, "\r\n", 2);
-		len += 2;
+	for (unsigned t = 0; t < sizeof(lengths) / sizeof(lengths[0]); t++) {
+		const size_t n = lengths[t];
+		const int bound = 1 + (int)((n + 16383) / 16384);
+		struct env e;
+		char *content = NULL;
+		char *stream;
+		size_t size = 0;
+		size_t len = 0;
+
+		stream = chunk_stream(n, 1, &len);
+		CHECK(stream != NULL, "host storage for the test body");
+		if (!stream) {
+			return;
+		}
+		env_init(&e, stream, len);
+		CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_DATA_MAX,
+		&content, &size),
+			REQBODY_OK, "a body of one-byte chunks is read");
+		CHECK_EQ((long)size, (long)n, "all of it");
+		CHECK(content && body_matches(content, n),
+			"byte for byte and NUL-terminated");
+		snprintf(msg, sizeof(msg),
+			"%lu bytes in 1-byte chunks: %d storage requests, at most %d",
+			(unsigned long)n, e.calls, bound);
+		CHECK(e.calls <= bound, msg);
+		snprintf(msg, sizeof(msg),
+			"%lu bytes: largest request %lu, at most length + 64 KB",
+			(unsigned long)n, (unsigned long)e.largest);
+		CHECK(e.largest <= n + 65536, msg);
+		done(&e, content);
+		CHECK_EQ(e.live, 0L, "nothing leaked");
+		free(stream);
 	}
-	memcpy(stream + len, "0\r\n\r\n", 5);
-	len += 5;
-
-	env_init(&e, stream, len);
-	CHECK_EQ(read_body(&e, &ops, NULL, 1, &content, &size), REQBODY_OK,
-		"a body of one-byte chunks is read");
-	CHECK_EQ((long)size, (long)SMALL_CHUNKS, "all of it");
-	CHECK(content && memcmp(content, big, SMALL_CHUNKS) == 0 &&
-		content[SMALL_CHUNKS] == '\0', "byte for byte and NUL-terminated");
-	snprintf(msg, sizeof(msg), "each request fits what is held (largest %lu)",
-		(unsigned long)e.largest);
-	CHECK(e.largest == SMALL_CHUNKS + 1, msg);
-	done(&e, content);
-	CHECK_EQ(e.live, 0L, "nothing leaked");
 }
 
 /*
@@ -364,17 +428,19 @@ test_chunked_limit(void)
 	len = snprintf(over, sizeof(over), "%s%lX\r\n", head,
 		(unsigned long)(rest + 1));
 	env_init(&e, over, (size_t)len);
-	CHECK_EQ(read_body(&e, &ops, NULL, 1, &content, &size),
+	CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_DATA_MAX,
+		&content, &size),
 		REQBODY_TOO_LARGE, "chunks adding up to 16 MB are TOO_LARGE");
 	CHECK(content == NULL, "no buffer handed out");
-	CHECK(e.largest == 2, "nothing was requested for the refused chunk");
+	CHECK(e.calls == 1, "nothing was requested for the refused chunk");
 	CHECK_EQ(e.live, 0L, "nothing leaked");
 
 #ifdef __MVS__
 	len = snprintf(over, sizeof(over), "%s%lX\r\n", head,
 		(unsigned long)rest);
 	env_init(&e, over, (size_t)len);
-	CHECK_EQ(read_body(&e, &ops, NULL, 1, &content, &size), REQBODY_NOMEM,
+	CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_DATA_MAX,
+		&content, &size), REQBODY_NOMEM,
 		"one byte less is attempted, and 24-bit storage refuses");
 #else
 	{
@@ -395,7 +461,8 @@ test_chunked_limit(void)
 		n += sizeof(tail) - 1;
 
 		env_init(&e, stream, n);
-		CHECK_EQ(read_body(&e, &ops, NULL, 1, &content, &size),
+		CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_DATA_MAX,
+		&content, &size),
 			REQBODY_OK, "one byte less is read");
 		CHECK(size == REQBODY_MAX - 1, "all of it");
 		CHECK(content && content[0] == 'A' && content[size - 1] == 'B' &&
@@ -416,8 +483,9 @@ test_chunked_nomem_drains(void)
 	int rc;
 
 	env_init(&e, chunked, sizeof(chunked) - 1);
-	e.fail_at = 1;          /* the second chunk's storage */
-	rc = read_body(&e, &ops, NULL, 1, &content, &size);
+	e.max_request = 6;      /* the first chunk fits, the second does not */
+	rc = read_body(&e, &ops, NULL, 1, REQBODY_DATA_MAX,
+		&content, &size);
 
 	CHECK_EQ(rc, REQBODY_NOMEM, "chunked: no storage is NOMEM");
 	CHECK(content == NULL, "no buffer handed out");
@@ -426,6 +494,213 @@ test_chunked_nomem_drains(void)
 	CHECK(e.pos == sizeof(chunked) - 1, msg);
 	CHECK_EQ(e.nomems, 1, "reported once");
 	CHECK_EQ(e.live, 0L, "nothing leaked");
+}
+
+/* A request with room to spare that fails is repeated with less, down to the
+   exact size: what fits the storage is still read. */
+static void
+test_chunked_tight_storage(void)
+{
+	struct env e;
+	char *content = NULL;
+	char *stream;
+	size_t size = 0;
+	size_t len = 0;
+
+	env_init(&e, chunked, sizeof(chunked) - 1);
+	e.max_request = 9;      /* 8 bytes and the NUL, nothing to spare */
+	CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_DATA_MAX,
+		&content, &size), REQBODY_OK, "a body that just fits is read");
+	CHECK(content && strcmp(content, "helloabc") == 0, "all of it");
+	CHECK_EQ(e.nomems, 0, "nothing reported");
+	done(&e, content);
+	CHECK_EQ(e.live, 0L, "nothing leaked");
+
+	content = NULL;
+	stream = chunk_stream(199000, 1, &len);
+	CHECK(stream != NULL, "host storage for the test body");
+	if (!stream) {
+		return;
+	}
+	env_init(&e, stream, len);
+	e.max_request = 200000;
+	CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_DATA_MAX,
+		&content, &size), REQBODY_OK, "read although large requests fail");
+	CHECK(content && size == 199000 && body_matches(content, size),
+		"all of it");
+	snprintf(msg, sizeof(msg),
+		"short storage: %d blocks obtained, at most 40",
+		e.allocs + e.resizes);
+	CHECK(e.allocs + e.resizes <= 40, msg);
+	done(&e, content);
+	CHECK_EQ(e.live, 0L, "nothing leaked");
+	free(stream);
+}
+
+/*
+ * A refused request is not silent on MVS: malloc() writes a message and a
+ * traceback to the console for each one. So a step the storage has refused is
+ * not asked for again within the same body, whether the body fits in the end
+ * or not.
+ */
+static void
+test_chunked_refused_requests(void)
+{
+	static const size_t max_request = 200000;
+	static const size_t lengths[] = { 199999, 200000 };
+
+	for (unsigned t = 0; t < sizeof(lengths) / sizeof(lengths[0]); t++) {
+		const size_t n = lengths[t];
+		const int fits = n + 1 <= max_request;
+		struct env e;
+		char *content = NULL;
+		char *stream;
+		size_t size = 0;
+		size_t len = 0;
+		int refused;
+
+		stream = chunk_stream(n, 1, &len);
+		CHECK(stream != NULL, "host storage for the test body");
+		if (!stream) {
+			return;
+		}
+		env_init(&e, stream, len);
+		e.max_request = max_request;
+		snprintf(msg, sizeof(msg), "%lu bytes with requests up to %lu",
+			(unsigned long)n, (unsigned long)max_request);
+		CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_DATA_MAX,
+			&content, &size),
+			fits ? REQBODY_OK : REQBODY_NOMEM, msg);
+		CHECK(fits ? content && size == n && body_matches(content, n)
+			: content == NULL, "all of it, or no buffer");
+		CHECK(e.pos == len, "the whole stream is consumed");
+		CHECK_EQ(e.nomems, fits ? 0 : 1, "reported only if refused");
+		refused = e.calls - e.allocs - e.resizes;
+		snprintf(msg, sizeof(msg),
+			"%lu bytes: %d refused requests, at most 5",
+			(unsigned long)n, refused);
+		CHECK(refused <= 5, msg);
+		done(&e, content);
+		CHECK_EQ(e.live, 0L, "nothing leaked");
+		free(stream);
+	}
+}
+
+/* --- the caller's limit -------------------------------------------------- */
+
+static void
+test_limit_length(void)
+{
+	static char stream[REQBODY_CONTROL_MAX + 1];
+	struct env e;
+	char *content = NULL;
+	size_t size = 0;
+
+	memset(stream, 'x', sizeof(stream));
+
+	env_init(&e, stream, sizeof(stream));
+	CHECK_EQ(read_body(&e, &ops, "65536", 0, REQBODY_CONTROL_MAX,
+		&content, &size), REQBODY_OK, "65536 bytes are accepted");
+	CHECK_EQ((long)size, 65536L, "all of it");
+	CHECK(e.largest == 65537, "for the body and the NUL");
+	done(&e, content);
+	CHECK_EQ(e.live, 0L, "nothing leaked");
+
+	content = NULL;
+	env_init(&e, stream, sizeof(stream));
+	CHECK_EQ(read_body(&e, &ops, "65537", 0, REQBODY_CONTROL_MAX,
+		&content, &size), REQBODY_TOO_LARGE, "65537 bytes are TOO_LARGE");
+	CHECK(content == NULL && e.calls == 0, "nothing allocated");
+	CHECK_EQ((long)e.pos, 65537L, "the refused body is drained");
+}
+
+/* A refused body is read to its end only up to REQBODY_DRAIN_MAX. */
+static void
+test_drain_bound(void)
+{
+	static const size_t lengths[] = {
+		REQBODY_DRAIN_MAX, REQBODY_DRAIN_MAX + 1
+	};
+
+	for (unsigned t = 0; t < 2; t++) {
+		const size_t n = lengths[t];
+		const int over = n > REQBODY_DRAIN_MAX;
+		char length[24];
+		struct env e;
+		char *content = NULL;
+		char *stream;
+		size_t size = 0;
+		size_t len = 0;
+
+		stream = chunk_stream(n, 4096, &len);
+		CHECK(stream != NULL, "host storage for the test body");
+		if (!stream) {
+			return;
+		}
+
+		env_init(&e, stream, len);
+		CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_CONTROL_MAX,
+			&content, &size), REQBODY_TOO_LARGE, "chunked: refused");
+		snprintf(msg, sizeof(msg),
+			"chunked %lu bytes: consumed %lu of %lu",
+			(unsigned long)n, (unsigned long)e.pos,
+			(unsigned long)len);
+		CHECK(over ? e.pos < len : e.pos == len, msg);
+		CHECK_EQ(e.live, 0L, "nothing leaked");
+		CHECK_EQ(e.nomems, 0, "no storage report");
+
+		/* the bytes behind the header do not matter here */
+		snprintf(length, sizeof(length), "%lu", (unsigned long)n);
+		env_init(&e, stream, len);
+		CHECK_EQ(read_body(&e, &ops, length, 0, REQBODY_CONTROL_MAX,
+			&content, &size), REQBODY_TOO_LARGE, "length: refused");
+		snprintf(msg, sizeof(msg), "length %lu: consumed %lu",
+			(unsigned long)n, (unsigned long)e.pos);
+		CHECK(e.pos == (over ? 0 : n), msg);
+		CHECK(e.calls == 0, "nothing allocated");
+		free(stream);
+	}
+}
+
+static void
+test_limit_chunked(void)
+{
+	static const size_t steps[] = { 1, 1000, 65536, 70000 };
+
+	for (unsigned t = 0; t < sizeof(steps) / sizeof(steps[0]); t++) {
+		for (size_t n = REQBODY_CONTROL_MAX;
+				n <= REQBODY_CONTROL_MAX + 1; n++) {
+			const int over = n > REQBODY_CONTROL_MAX;
+			struct env e;
+			char *content = NULL;
+			char *stream;
+			size_t size = 0;
+			size_t len = 0;
+
+			stream = chunk_stream(n, steps[t], &len);
+			CHECK(stream != NULL, "host storage for the test body");
+			if (!stream) {
+				return;
+			}
+			env_init(&e, stream, len);
+			snprintf(msg, sizeof(msg), "%lu bytes in chunks of %lu",
+				(unsigned long)n, (unsigned long)steps[t]);
+			CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_CONTROL_MAX,
+				&content, &size),
+				over ? REQBODY_TOO_LARGE : REQBODY_OK, msg);
+			CHECK(over ? content == NULL :
+				content && size == n && body_matches(content, n),
+				"all of it, or no buffer");
+			CHECK(e.pos == len, "the whole stream is consumed");
+			snprintf(msg, sizeof(msg),
+				"no request past the limit and the NUL (largest %lu)",
+				(unsigned long)e.largest);
+			CHECK(e.largest <= REQBODY_CONTROL_MAX + 1, msg);
+			done(&e, content);
+			CHECK_EQ(e.live, 0L, "nothing leaked");
+			free(stream);
+		}
+	}
 }
 
 static void
@@ -438,12 +713,14 @@ test_chunked_bad(void)
 	size_t size = 0;
 
 	env_init(&e, huge, sizeof(huge) - 1);
-	CHECK_EQ(read_body(&e, &ops, NULL, 1, &content, &size), REQBODY_TOO_LARGE,
+	CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_DATA_MAX,
+		&content, &size), REQBODY_TOO_LARGE,
 		"a 4 GB chunk is TOO_LARGE, not a negative int");
 	CHECK_EQ(e.live, 0L, "nothing leaked");
 
 	env_init(&e, noeol, sizeof(noeol) - 1);
-	CHECK_EQ(read_body(&e, &ops, NULL, 1, &content, &size), REQBODY_BAD,
+	CHECK_EQ(read_body(&e, &ops, NULL, 1, REQBODY_DATA_MAX,
+		&content, &size), REQBODY_BAD,
 		"a chunk-size line with no CR is BAD");
 	CHECK_EQ(e.live, 0L, "nothing leaked");
 }
@@ -467,6 +744,11 @@ main(void)
 	test_chunked_many_small();
 	test_chunked_limit();
 	test_chunked_nomem_drains();
+	test_chunked_tight_storage();
+	test_chunked_refused_requests();
+	test_limit_length();
+	test_limit_chunked();
+	test_drain_bound();
 	test_chunked_bad();
 
 	return mbt_test_summary("TSTBODY");

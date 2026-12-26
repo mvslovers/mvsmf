@@ -924,7 +924,7 @@ uss_handle_utilities(Session *session, const char *filepath)
 	if (body && *body) {
 		body_len = strlen(body);
 	} else {
-		rc = read_request_content(session, &body, &body_len);
+		rc = read_request_content(session, REQBODY_CONTROL_MAX, &body, &body_len);
 		if (rc != REQBODY_OK && rc != REQBODY_BAD) {
 			return send_body_error(session, rc);
 		}
@@ -1013,7 +1013,7 @@ int ussPutHandler(Session *session)
 	}
 
 	// Read request body (supports Content-Length and chunked encoding)
-	rc = read_request_content(session, &body, &body_len);
+	rc = read_request_content(session, REQBODY_DATA_MAX, &body, &body_len);
 	if (rc != REQBODY_OK && rc != REQBODY_BAD) {
 		send_body_error(session, rc);
 		return -1;
@@ -1290,7 +1290,7 @@ int ussCreateHandler(Session *session)
 	if (body && *body) {
 		body_len = strlen(body);
 	} else {
-		rc = read_request_content(session, &body, &body_len);
+		rc = read_request_content(session, REQBODY_CONTROL_MAX, &body, &body_len);
 		if (rc != REQBODY_OK && rc != REQBODY_BAD) {
 			return send_body_error(session, rc);
 		}

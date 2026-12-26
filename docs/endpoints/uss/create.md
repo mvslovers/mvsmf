@@ -53,7 +53,7 @@ No response body.
 |--------|-----------|
 | 400    | Missing filepath, missing or invalid `type`, file/directory already exists, path too long (`category` 2), or a path that runs through a file |
 | 404    | Parent directory not found |
-| 413    | `Content-Length` of 16 MB or more -- more than 24-bit storage can hold. Nothing is read, and the connection is closed |
+| 413    | Body longer than 65536 bytes (see [Request body size](../README.md#request-body-size)) |
 | 500    | No storage for the request body (`category` 7, `rc` 16). The body is read to its end first, so the answer reaches the client (#412) |
 | 503    | UFSD subsystem not available |
 

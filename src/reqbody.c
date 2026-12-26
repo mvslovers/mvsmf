@@ -25,13 +25,14 @@
 
 /*
  * Parse a Content-Length: decimal digits, blanks allowed around them.
- * Accumulation stops at REQBODY_MAX, so no value can wrap.
+ * Accumulation stops at REQBODY_MAX, so no value can wrap. *out is set for
+ * a well-formed number, saturated if it is REQBODY_MAX or more.
  */
 #ifdef __MVS__
 __asm__("\n&FUNC    SETC 'parse_length'");
 #endif
 static int
-parse_length(const char *s, size_t *out)
+parse_length(const char *s, size_t max_len, size_t *out)
 {
 	unsigned long v = 0;
 	int digits = 0;
@@ -53,12 +54,8 @@ parse_length(const char *s, size_t *out)
 	if (digits == 0 || *s != '\0') {
 		return REQBODY_BAD;
 	}
-	if (v >= REQBODY_MAX) {
-		return REQBODY_TOO_LARGE;
-	}
-
 	*out = (size_t)v;
-	return REQBODY_OK;
+	return v > max_len ? REQBODY_TOO_LARGE : REQBODY_OK;
 }
 
 /* Read and discard n bytes. -1 when the client stops before. */
@@ -109,15 +106,18 @@ __asm__("\n&FUNC    SETC 'read_length'");
 #endif
 static int
 read_length(void *ctx, const BODY_OPS *ops, const char *content_length,
-	char **content, size_t *content_size)
+	size_t max_len, char **content, size_t *content_size)
 {
 	size_t len = 0;
 	char *buf;
 	int rc;
 
-	rc = parse_length(content_length, &len);
+	rc = parse_length(content_length, max_len, &len);
+	if (rc == REQBODY_TOO_LARGE && len <= REQBODY_DRAIN_MAX) {
+		(void)drain(ctx, ops, len);
+	}
 	if (rc != REQBODY_OK) {
-		return rc;      /* nothing read: a 413 closes the connection */
+		return rc;
 	}
 
 	/* Once, at its size. Doubling held the old block while asking for one
@@ -141,21 +141,77 @@ read_length(void *ctx, const BODY_OPS *ops, const char *content_length,
 }
 
 /*
- * Chunked: the size is not known up front, so the buffer grows by each chunk,
- * to exactly what it holds. Once storage has failed, the rest of the chunks
- * are still parsed and thrown away, so the answer is not reset away either.
+ * Make room for `need` bytes (data plus NUL) in *buf, with room to spare for
+ * the chunks that follow: 16 KB, and just under 64 KB once the body is past
+ * 64 KB -- not a doubling, which needs one hole twice the body's size. No
+ * request goes past max_len + 1.
+ *
+ * A request the storage refuses is repeated with less to spare and finally
+ * with none, so a body that fits exactly is still held. -1 when even that
+ * fails; *buf is then unchanged.
+ *
+ * *step is the first entry of spare[] the storage has not refused yet, kept
+ * by the caller for the whole body. A refused step is never asked for again:
+ * each refusal is not only wasted, on MVS malloc() writes it to the console
+ * with a traceback. So one body sees at most one refusal per entry.
+ */
+#ifdef __MVS__
+__asm__("\n&FUNC    SETC 'grow'");
+#endif
+static int
+grow(void *ctx, const BODY_OPS *ops, char **buf, size_t *cap, size_t need,
+	size_t max_len, unsigned *step)
+{
+	static const size_t spare[] = { 65535, 16384, 4096, 256, 0 };
+	size_t last = 0;
+	unsigned i = need > 65536 ? 0 : 1;
+
+	if (i < *step) {
+		i = *step;
+	}
+	for (; i < sizeof(spare) / sizeof(spare[0]); i++) {
+		size_t want = need + spare[i];
+		char *grown;
+
+		if (want > max_len + 1) {
+			want = max_len + 1;
+		}
+		if (want == last) {
+			continue;       /* the limit made two steps one */
+		}
+		last = want;
+
+		grown = *buf ? ops->resize(ctx, *buf, want) : ops->alloc(ctx, want);
+		if (grown) {
+			*buf = grown;
+			*cap = want;
+			return 0;
+		}
+		*step = i + 1;
+	}
+
+	return -1;
+}
+
+/*
+ * Chunked: the size is not known up front, so the buffer grows as the chunks
+ * arrive. Once the body is refused -- no storage, or past max_len -- the rest
+ * of the chunks are still parsed and thrown away, so the answer is not reset
+ * away: all of them for a storage failure, up to REQBODY_DRAIN_MAX bytes of
+ * data for a body that is too long.
  */
 #ifdef __MVS__
 __asm__("\n&FUNC    SETC 'read_chunked'");
 #endif
 static int
-read_chunked(void *ctx, const BODY_OPS *ops, char **content,
+read_chunked(void *ctx, const BODY_OPS *ops, size_t max_len, char **content,
 	size_t *content_size)
 {
 	char *buf = NULL;
-	size_t size = 0;
-	int nomem = 0;
-	int rc = REQBODY_BAD;
+	size_t size = 0;        /* data bytes read, kept or thrown away */
+	size_t cap = 0;
+	unsigned step = 0;      /* grow(): the storage's refusals so far */
+	int refused = 0;        /* REQBODY_NOMEM or REQBODY_TOO_LARGE */
 
 	for (;;) {
 		char line[CHUNK_LINE_MAX];
@@ -183,11 +239,6 @@ read_chunked(void *ctx, const BODY_OPS *ops, char **content,
 		if (end == line) {
 			goto fail;
 		}
-		if (chunk >= REQBODY_MAX - size) {
-			rc = REQBODY_TOO_LARGE;
-			goto fail;
-		}
-
 		if (chunk == 0) {
 			/* The terminating CRLF (RFC 7230 4.1). Left unread, it makes
 			   the close reset the connection, which strict clients (Zowe,
@@ -197,43 +248,42 @@ read_chunked(void *ctx, const BODY_OPS *ops, char **content,
 			break;
 		}
 
-		if (!nomem) {
-			char *grown = buf
-				? ops->resize(ctx, buf, size + chunk + 1)
-				: ops->alloc(ctx, size + chunk + 1);
-
-			if (grown) {
-				buf = grown;
-			} else {
+		if (!refused) {
+			if (chunk > max_len - size) {
+				refused = REQBODY_TOO_LARGE;
+			} else if (size + chunk + 1 > cap && grow(ctx, ops, &buf,
+					&cap, size + chunk + 1, max_len,
+					&step) < 0) {
 				ops->nomem(ctx);
+				refused = REQBODY_NOMEM;
+			}
+			if (refused && buf) {
 				ops->release(ctx, buf);
 				buf = NULL;
-				nomem = 1;
 			}
 		}
 
-		if (nomem) {
-			if (drain(ctx, ops, chunk) < 0) {
-				return REQBODY_NOMEM;
-			}
-		} else {
-			if (read_exact(ctx, ops, buf + size, chunk) < 0) {
+		if (refused) {
+			size_t bound = refused == REQBODY_NOMEM
+				? REQBODY_DATA_MAX : REQBODY_DRAIN_MAX;
+
+			if (size > bound || chunk > bound - size ||
+					drain(ctx, ops, chunk) < 0) {
 				goto fail;
 			}
-			size += chunk;
+		} else if (read_exact(ctx, ops, buf + size, chunk) < 0) {
+			goto fail;
 		}
+		size += chunk;
 
 		/* The CRLF behind the chunk data. */
 		if (ops->recv(ctx, crlf, 2) != 2) {
-			if (nomem) {
-				return REQBODY_NOMEM;
-			}
 			goto fail;
 		}
 	}
 
-	if (nomem) {
-		return REQBODY_NOMEM;
+	if (refused) {
+		return refused;
 	}
 
 	if (!buf) {
@@ -253,7 +303,7 @@ fail:
 	if (buf) {
 		ops->release(ctx, buf);
 	}
-	return nomem ? REQBODY_NOMEM : rc;
+	return refused ? refused : REQBODY_BAD;
 }
 
 #ifdef __MVS__
@@ -261,16 +311,21 @@ __asm__("\n&FUNC    SETC 'read_body'");
 #endif
 int
 read_body(void *ctx, const BODY_OPS *ops, const char *content_length,
-	int chunked, char **content, size_t *content_size)
+	int chunked, size_t max_len, char **content, size_t *content_size)
 {
 	*content = NULL;
 	*content_size = 0;
 
+	if (max_len > REQBODY_DATA_MAX) {
+		max_len = REQBODY_DATA_MAX;
+	}
+
 	if (chunked) {
-		return read_chunked(ctx, ops, content, content_size);
+		return read_chunked(ctx, ops, max_len, content, content_size);
 	}
 	if (content_length) {
-		return read_length(ctx, ops, content_length, content, content_size);
+		return read_length(ctx, ops, content_length, max_len,
+			content, content_size);
 	}
 
 	return REQBODY_BAD;

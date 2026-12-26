@@ -377,7 +377,7 @@ jobCancelHandler(Session *session)
 	char *body = NULL;
 	size_t body_len = 0;
 
-	rc = read_request_content(session, &body, &body_len);
+	rc = read_request_content(session, REQBODY_CONTROL_MAX, &body, &body_len);
 	if (rc == REQBODY_NOMEM || rc == REQBODY_TOO_LARGE) {
 		send_body_error(session, rc);
 		goto quit;
@@ -581,6 +581,8 @@ int jobSubmitHandler(Session *session)
 
 	char *data = NULL;
 	size_t data_size = 0;
+	const char *content_type = NULL;
+	int is_json = 0;
 	char jobname[JOBNAME_STR_SIZE + 1];
 	char jobid[JOBID_STR_SIZE + 1];
 	char jobclass = 'A';
@@ -594,8 +596,13 @@ int jobSubmitHandler(Session *session)
 		goto quit;
 	}
 
-	/* read request content */
-	rc = read_request_content(session, &data, &data_size);
+	/* read request content: application/json names a data set or file to
+	   submit (a control body), anything else may be the JCL itself */
+	content_type = getHeaderParam(session, "Content-Type");
+	is_json = (content_type && strstr(content_type, "application/json") != NULL);
+
+	rc = read_request_content(session,
+		is_json ? REQBODY_CONTROL_MAX : REQBODY_DATA_MAX, &data, &data_size);
 	if (rc != REQBODY_OK && rc != REQBODY_BAD) {
 		send_body_error(session, rc);
 		goto quit;
@@ -609,8 +616,6 @@ int jobSubmitHandler(Session *session)
 
 	/* dispatch based on Content-Type */
 	{
-		const char *content_type = getHeaderParam(session, "Content-Type");
-		int is_json = (content_type && strstr(content_type, "application/json") != NULL);
 		int is_text = (!content_type || strstr(content_type, "text/plain") != NULL);
 
 		if (!is_json && !is_text) {

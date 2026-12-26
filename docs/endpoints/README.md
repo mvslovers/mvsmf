@@ -172,6 +172,29 @@ USS paths.
 | GET | [`/zosmf/restconsoles/consoles/{name}/detections/{key}`](console/detections.md) | Detect keyword in unsolicited messages |
 | GET | [`/zosmf/restconsoles/v1/log`](console/hardcopy-log.md) | Get messages from the hardcopy log |
 
+## Request body size
+
+| Request body | Longest accepted |
+|--------------|------------------|
+| A JSON control body: create a data set, rename a data set or member, cancel a job, submit a job from a data set or file, create a USS file or directory, USS utilities, console command | 65536 bytes |
+| JCL submitted inline, USS file contents | under 16 MB, if the server has the storage for it |
+
+A longer body is answered **413**. The limit applies to the `Content-Length`
+and, for `Transfer-Encoding: chunked`, to the data of all chunks together. It
+belongs to the endpoint: job submit takes a `Content-Type: application/json`
+body as a control body and anything else it accepts as JCL, and a USS `PUT`
+takes `application/json` as a utility request and anything else as file
+contents. Data set and member contents are written record by record and have
+no limit here.
+
+A refused body of up to 1 MB (1048576 bytes) is read to its end before the
+answer goes out. A longer one may not be, and the client can then see the
+connection reset instead of the 413.
+
+An HTTPD before 4.5.0 answers a `POST` with a `Content-Length` above 3999
+bytes (create a data set, create a USS file or directory) with a 413 of its
+own.
+
 ## Slow clients
 
 This applies to every download: a USS file, a data set, a PDS member and the

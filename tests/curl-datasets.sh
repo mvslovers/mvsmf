@@ -43,6 +43,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 . "${SCRIPT_DIR}/lib/conn.sh"
+. "${SCRIPT_DIR}/lib/body.sh"
 . "${SCRIPT_DIR}/lib/ispfstats.sh"
 
 
@@ -176,6 +177,7 @@ cleanup_datasets() {
 	curl -s -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.TESTENC" >/dev/null 2>&1 || true
 	curl -s -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${TEST_HYPH}" >/dev/null 2>&1 || true
 	curl -s -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.VOLDEL" >/dev/null 2>&1 || true
+	curl -s -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.BODY" >/dev/null 2>&1 || true
 }
 
 # =========================================================================
@@ -3881,6 +3883,38 @@ HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
 	-X DELETE -K "$MVSMF_CURLRC" \
 	"${BASE_URL}/zosmf/restfiles/ds/${TEST_PDS}")
 assert_http_status "204" "$HTTP_CODE" "cleanup: delete PDS"
+
+echo ""
+echo "--- A control body is limited to 64 KB (create, rename) ---"
+
+BODY_FILE=$(mktemp)
+BODY_DS="${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.BODY"
+ALLOC_FIELDS='"dsorg":"PS","recfm":"FB","lrecl":80,"blksize":3120,"alcunit":"TRK","primary":1,"secondary":1'
+RENAME_FIELDS="\"request\":\"rename\",\"from-dataset\":{\"dsn\":\"${MVSMF_USER}.CURL.NOSUCH\"}"
+
+for TE in length chunked; do
+	pad_json "$BODY_FILE" 65537 "$ALLOC_FIELDS"
+	assert_http_status "413" \
+		"$(send_body POST "$BODY_DS" application/json "$BODY_FILE" "$TE")" \
+		"create with 65537 bytes ($TE)"
+
+	pad_json "$BODY_FILE" 65536 "$ALLOC_FIELDS"
+	assert_http_status "201" \
+		"$(send_body POST "$BODY_DS" application/json "$BODY_FILE" "$TE")" \
+		"create with 65536 bytes ($TE)"
+	curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "$BODY_DS"
+
+	pad_json "$BODY_FILE" 65537 "$RENAME_FIELDS"
+	assert_http_status "413" \
+		"$(send_body PUT "$BODY_DS" application/json "$BODY_FILE" "$TE")" \
+		"rename with 65537 bytes ($TE)"
+
+	pad_json "$BODY_FILE" 65536 "$RENAME_FIELDS"
+	assert_http_status "404" \
+		"$(send_body PUT "$BODY_DS" application/json "$BODY_FILE" "$TE")" \
+		"rename with 65536 bytes is read ($TE)"
+done
+rm -f "$BODY_FILE"
 
 # =========================================================================
 # Summary

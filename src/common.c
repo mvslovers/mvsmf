@@ -943,13 +943,15 @@ static const BODY_OPS body_ops = {
 // Supports both Content-Length and Transfer-Encoding: chunked.
 // Caller must free the returned buffer via free().
 //
-// Any failure clears keepalive. Only a storage failure drains the body; every
-// other one may leave bytes of it on the socket, and the next request read
-// from that socket would start inside them.
+// Any failure clears keepalive. A storage failure drains the body, and a body
+// past max_len is drained up to REQBODY_DRAIN_MAX; every other failure may
+// leave bytes of it on the socket, and the next request read from that socket
+// would start inside them.
 //
 
 int
-read_request_content(Session *session, char **content, size_t *content_size)
+read_request_content(Session *session, size_t max_len, char **content,
+	size_t *content_size)
 {
 	const char *te = getHeaderParam(session, "Transfer-Encoding");
 	int chunked = te != NULL && strstr(te, "chunked") != NULL;
@@ -957,7 +959,7 @@ read_request_content(Session *session, char **content, size_t *content_size)
 
 	rc = read_body(session, &body_ops,
 		getHeaderParam(session, "Content-Length"), chunked,
-		content, content_size);
+		max_len, content, content_size);
 
 	if (rc != REQBODY_OK && session->httpc) {
 		session->httpc->keepalive = 0;
@@ -969,7 +971,7 @@ read_request_content(Session *session, char **content, size_t *content_size)
 //
 // Answer a body the server could not hold (#412). Neither is the request's
 // fault, so neither is the caller's 400: no storage is the 500 server-error
-// report, and a length no 24-bit address space can hold is 413, which the
+// report, and a body longer than the endpoint accepts is 413, which the
 // z/OSMF status list has for exactly that.
 //
 

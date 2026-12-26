@@ -74,7 +74,9 @@ a status poll issued inside that same window can still show an empty `owner`.
     - A `file` value whose data set name or member does not follow the [MVS name rules](../datasets/authorization.md#the-name-is-checked-before-it-is-authorized)
     - Failed to read request content: a malformed `Content-Length`, or a client that stopped sending
 - HTTP 413 (Request entity too large)
-    - `Content-Length` of 16 MB or more -- more than 24-bit storage can hold. Nothing is read, and the connection is closed
+    - A `Content-Type: application/json` body longer than 65536 bytes
+    - Inline JCL of 16 MB or more -- more than 24-bit storage can hold
+    - See [Request body size](../README.md#request-body-size)
 - HTTP 500 (Internal Server Error)
     - Not authorized to read the named data set (see [Authorization](../datasets/authorization.md))
     - `Storage for the request body could not be obtained` (category 7, rc 16). The body is read to its end before the answer goes out, so the answer reaches the client; until #412 the client saw the connection close instead

@@ -459,18 +459,20 @@ int send_bad_encoding(Session *session, const char *value) asm("CMN0023");
  * REQBODY_BAD with the caller's own 400.
  *
  * @param session Current session context
+ * @param max_len The longest body this endpoint accepts: REQBODY_CONTROL_MAX
+ *                or REQBODY_DATA_MAX (reqbody.h)
  * @param content Output pointer to allocated buffer (caller frees)
  * @param content_size Output size of received content
  * @return REQBODY_OK (0), or a negative REQBODY_* code (reqbody.h)
  */
-int read_request_content(Session *session, char **content,
+int read_request_content(Session *session, size_t max_len, char **content,
                         size_t *content_size) asm("CMN0020");
 
 /** @brief Message for a body there was no storage for (#412). */
 #define ERR_MSG_BODY_NOMEM \
 	"Storage for the request body could not be obtained"
 
-/** @brief Message for a body no 24-bit address space can hold (#412). */
+/** @brief Message for a body longer than the endpoint accepts. */
 #define ERR_MSG_BODY_TOO_LARGE \
 	"The request body is too large"
 

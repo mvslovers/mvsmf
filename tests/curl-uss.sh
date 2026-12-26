@@ -26,6 +26,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 . "${SCRIPT_DIR}/lib/conn.sh"
+. "${SCRIPT_DIR}/lib/body.sh"
 
 
 # Test directory path (root of UFS filesystem)
@@ -478,6 +479,54 @@ if echo "$BODY" | grep -q "Hello from chunked transfer test"; then
 else
 	fail "chunked write+read round-trip" "content mismatch: '$BODY'"
 fi
+
+echo ""
+echo "--- A control body is limited to 64 KB, file contents are not ---"
+
+BODY_FILE=$(mktemp)
+BACK_FILE=$(mktemp)
+CTL_PATH="${BASE_URL}/zosmf/restfiles/fs${WORK_DIR}/body-limit"
+BIG_PATH="${BASE_URL}/zosmf/restfiles/fs${WORK_DIR}/big.bin"
+
+for TE in length chunked; do
+	pad_json "$BODY_FILE" 65537 '"type":"file","mode":"rw-r--r--"'
+	assert_http_status "413" \
+		"$(send_body POST "$CTL_PATH" application/json "$BODY_FILE" "$TE")" \
+		"create with 65537 bytes ($TE)"
+
+	pad_json "$BODY_FILE" 65536 '"type":"file","mode":"rw-r--r--"'
+	assert_http_status "201" \
+		"$(send_body POST "$CTL_PATH" application/json "$BODY_FILE" "$TE")" \
+		"create with 65536 bytes ($TE)"
+
+	pad_json "$BODY_FILE" 65537 '"request":"chtag","action":"list"'
+	assert_http_status "413" \
+		"$(send_body PUT "$CTL_PATH" application/json "$BODY_FILE" "$TE")" \
+		"utility request with 65537 bytes ($TE)"
+
+	pad_json "$BODY_FILE" 65536 '"request":"chtag","action":"list"'
+	assert_http_status "200" \
+		"$(send_body PUT "$CTL_PATH" application/json "$BODY_FILE" "$TE")" \
+		"utility request with 65536 bytes ($TE)"
+	curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "$CTL_PATH"
+
+	head -c 100000 /dev/urandom > "$BODY_FILE"
+	HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X PUT -K "$MVSMF_CURLRC" \
+		-H "X-IBM-Data-Type: binary" -H "Expect:" \
+		-H "Content-Type: application/octet-stream" \
+		$([[ "$TE" == chunked ]] && echo '-HTransfer-Encoding:chunked') \
+		--data-binary "@$BODY_FILE" "$BIG_PATH")
+	assert_http_status "204" "$HTTP_CODE" "write a 100000 byte file ($TE)"
+	curl -s -o "$BACK_FILE" -K "$MVSMF_CURLRC" \
+		-H "X-IBM-Data-Type: binary" "$BIG_PATH"
+	if cmp -s "$BODY_FILE" "$BACK_FILE"; then
+		pass "100000 byte file reads back unchanged ($TE)"
+	else
+		fail "100000 byte file reads back unchanged ($TE)" \
+			"$(wc -c < "$BACK_FILE") bytes"
+	fi
+done
+rm -f "$BODY_FILE" "$BACK_FILE"
 
 echo ""
 echo "--- Write file (binary mode) ---"

@@ -626,8 +626,7 @@ the security check for it (@ref-ds-auth), but the allocation passes two RAKF
 checks of its own (@ref-ds-create-rakf). The body is a JSON object. mvsMF finds the fields by
 a plain text search for the name of the field: a field name inside a string
 value can be found by mistake, and a numeric field must be a number, not a
-string. When mvsMF reads the body from the connection, it takes at most 4095
-bytes of it.
+string. The size of the body is limited as for every route (@ref-conv-limits).
 
 #tab(caption: [Fields of the create body])[
   #table(columns: (0.95in, 0.7in, 1fr),
@@ -666,8 +665,10 @@ attributes that were given, and #cmd("SPACE=unit(primary,secondary,dirblk)").
   #table(columns: (0.6in, 0.5in, 1fr),
     [Status], [Reason], [Cause],
     [201], [], [The data set is allocated and cataloged. Content type #cmd("application/json"), no body, no #cmd("Content-Length") (chunked).],
-    [400], [3], [#cmd("Invalid or missing allocation parameters"): the body is empty, a required field is missing or is not of the right type, or the name of the model is too long. A name of the new data set that is too long gives reason 1.],
+    [400], [3], [#cmd("Invalid or missing allocation parameters"): the body is empty or cannot be read, a required field is missing or is not of the right type, or the name of the model is too long. A name of the new data set that is too long gives reason 1.],
     [404], [4], [The model of #cmd("like") is not cataloged: #cmd("Dataset not found").],
+    [413], [0], [Category 6, rc 8: #cmd("The request body is too large"). The body is 16,777,216 bytes or more.],
+    [500], [0], [Category 7, rc 16: #cmd("Storage for the request body could not be obtained"). Writes #cmd("MVSMF006E").],
     [500], [7], [Category 8, rc 900: #cmd("Dynamic allocation Error"). The allocation failed.],
   )
 ]
@@ -810,7 +811,7 @@ column "Cat/rc" gives category and rc.
     [404], [7/8], [4], [#cmd("Dataset not found")], [The directory for a member list could not be opened.],
     [404], [6/4], [7], [#cmd("Not Found")], [No route (@ref-ds-sum).],
     [412], [6/8], [10], [#cmd("The resource was modified since the supplied ETag was created")], [@ref-ds-etag.],
-    [413], [6/8], [0], [#cmd("The request body is too large")], [A rename body of 16,777,216 bytes or more.],
+    [413], [6/8], [0], [#cmd("The request body is too large")], [A create or rename body of 16,777,216 bytes or more.],
     [500], [4/8], [0], [#cmd("LMOPEN error")], [A refusal (@ref-ds-denied).],
     [500], [6/8], [2], [#cmd("Memory allocation failed")], [A read or write could not get storage.],
     [500], [6/8], [3], [various (@ref-ds-write)], [An I/O error, a cut record, a data set with record length 0.],
@@ -818,7 +819,7 @@ column "Cat/rc" gives category and rc.
     [500], [6/8], [11], [#cmd("Dataset delete failed")], [@ref-ds-delete.],
     [500], [6/8], [99], [#cmd("Internal server error (abend Sxxx)")], [An abend in the service.],
     [500], [7/16], [0], [#cmd("Storage for the list could not be obtained")], [The data set list or the diagnosis of a failed open found no storage.],
-    [500], [7/16], [0], [#cmd("Storage for the request body could not be obtained")], [A rename body found no storage.],
+    [500], [7/16], [0], [#cmd("Storage for the request body could not be obtained")], [A create or rename body found no storage.],
     [500], [8/900], [7], [#cmd("Dynamic allocation Error")], [A failed create.],
     [500], [16/121], [-1037303780], [#cmd("iconv_open() failed.")], [An encoding that is not supported (@ref-ds-type).],
   )
@@ -834,7 +835,7 @@ message is in @apx-messages.
 #tab(caption: [Messages of the data set services])[
   #table(columns: (1.0in, 1fr),
     [Message], [When],
-    [#cmd("MVSMF006E")], [No storage for the data set list, or for the check of a failed open.],
+    [#cmd("MVSMF006E")], [No storage for the data set list, for the check of a failed open, or for the body of a create or a rename.],
     [#cmd("MVSMF101E")], [The open of a data set or member for output failed.],
     [#cmd("MVSMF103E")], [A delete failed.],
     [#cmd("MVSMF104E")], [A data set rename failed.],

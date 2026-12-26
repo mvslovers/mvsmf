@@ -26,7 +26,7 @@ The path always starts with #cmd("/zosmf/"). The next part names the area.
 it accepts. The last column names the chapter that describes the route.
 
 #tab(caption: [Routes of mvsMF])[
-  #table(columns: (0.95in, 1fr, 0.8in),
+  #table(columns: (0.95in, 1fr, 1.3in),
     [Method], [Path], [Chapter],
     [GET], [#cmd("/zosmf/info")], [@ref-auth],
     [POST, DELETE], [#cmd("/zosmf/services/authenticate")], [@ref-auth],

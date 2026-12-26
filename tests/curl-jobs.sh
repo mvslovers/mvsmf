@@ -986,7 +986,7 @@ test_submit_dataset_name_too_long() {
 
 	# a name with a member within both limits gets past the name check: 404,
 	# not 400, as the data set does not exist
-	name=$(printf 'A%.0s' $(seq 1 36))
+	name="AAAAAAAA.AAAAAAAA.AAAAAAAA.AAAAAAA.A"
 	resp=$(do_curl PUT \
 		-H "Content-Type: application/json" \
 		-d "{\"file\":\"//'${name}(MEMBER01)'\"}" \
@@ -1180,7 +1180,7 @@ test_submit_requires_read() {
 			local jn id; jn=$(echo "$body" | jq -r '.jobname' 2>/dev/null)
 			id=$(echo "$body" | jq -r '.jobid' 2>/dev/null)
 			if [ -n "$id" ] && [ "$id" != "null" ]; then
-				wait_for_output "$jn" "$id" || true
+				sleep 5		# the job is test2's: wait_for_output cannot see it
 				curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC2" \
 					"${BASE_URL}/zosmf/restjobs/jobs/${jn}/${id}"
 			fi

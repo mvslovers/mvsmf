@@ -123,6 +123,68 @@ normalize_dsn(const char *value, char *out, size_t outlen)
 	return 1;
 }
 
+/* Fold a data set name from the request (see normalize_dsn()) and check its
+   alphabet (dsnchk.h). Both run before require_access(), the catalog and
+   fopen(): http_check_auth() reads SAF rc 4 ("no profile covers the resource")
+   as permitted, so the name that is authorized has to be the name that is
+   used (#334). Returns 0 with the name in out; otherwise the 400 has been sent
+   and *rc is what the handler returns. */
+__asm__("\n&FUNC    SETC 'take_dsname'");
+static int
+take_dsname(Session *session, const char *value, char *out, size_t outlen,
+	int *rc)
+{
+	const char	*reason;
+
+	if (!normalize_dsn(value, out, outlen)) {
+		reason = "Dataset name is too long";
+	} else if (!dsname_chars_ok(out)) {
+		reason = "Dataset name contains an invalid character";
+	} else {
+		return 0;
+	}
+
+	*rc = handle_error(session, ERR_INVALID_PARAM, reason);
+	return -1;
+}
+
+/* take_dsname() for both names of a member URL. dsn_buf holds
+   MAX_DATASET_NAME + 1 bytes, mbr_buf MAX_MEMBER_NAME + 1. */
+__asm__("\n&FUNC    SETC 'take_member_url'");
+static int
+take_member_url(Session *session, char *dsn_buf, char *mbr_buf, int *rc)
+{
+	const char	*dsname;
+	const char	*member;
+	const char	*reason;
+
+	dsname = (const char *) http_get_env(session->httpc,
+		(const UCHAR *) "HTTP_dataset-name");
+	member = (const char *) http_get_env(session->httpc,
+		(const UCHAR *) "HTTP_member-name");
+
+	if (!dsname || !member) {
+		*rc = handle_error(session, ERR_INVALID_PARAM,
+			"Dataset and member names are required");
+		return -1;
+	}
+
+	if (take_dsname(session, dsname, dsn_buf, MAX_DATASET_NAME + 1, rc) != 0) {
+		return -1;
+	}
+
+	if (!normalize_dsn(member, mbr_buf, MAX_MEMBER_NAME + 1)) {
+		reason = "Member name is too long";
+	} else if (!member_chars_ok(mbr_buf)) {
+		reason = "Member name contains an invalid character";
+	} else {
+		return 0;
+	}
+
+	*rc = handle_error(session, ERR_INVALID_PARAM, reason);
+	return -1;
+}
+
 /* Length of dsname to copy into a 44-byte, blank-padded dsn44 for __locate()
    and __dscbdv().
 
@@ -1803,24 +1865,10 @@ int datasetGetHandler(Session *session)
         return handle_error(session, ERR_INVALID_PARAM, "Dataset name is required");
     }
 
-    /* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-       ("no profile covers the resource") as permitted, so authorizing the name
-       as typed and then operating on the folded one would let a lower-case name
-       pass by no-match. */
-    if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Dataset name is too long");
+    if (take_dsname(session, dsname, dsn_buf, sizeof(dsn_buf), &rc) != 0) {
+        return rc;
     }
     dsname = dsn_buf;
-
-    /* The alphabet, not just the length (dsnchk.h): a name holding a
-       character outside the set an MVS data set name may have -- a colon, a
-       quote, a parenthesis, a leading '*' -- must not reach require_access()
-       or a catalog call, let alone fopen(). */
-    if (!dsname_chars_ok(dsname)) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Dataset name contains an invalid character");
-    }
 
     /* Authorize before anything looks at the data set (issue #228).
        Ahead of is_pds(), not after it: is_pds() reads the catalog and the VTOC
@@ -1934,21 +1982,10 @@ int datasetPutHandler(Session *session)
         return handle_error(session, ERR_INVALID_PARAM, "Dataset name is required");
     }
 
-    /* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-       ("no profile covers the resource") as permitted, so authorizing the name
-       as typed and then operating on the folded one would let a lower-case name
-       pass by no-match. */
-    if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Dataset name is too long");
+    if (take_dsname(session, dsname, dsn_buf, sizeof(dsn_buf), &rc) != 0) {
+        return rc;
     }
     dsname = dsn_buf;
-
-    /* The alphabet, not just the length (dsnchk.h). */
-    if (!dsname_chars_ok(dsname)) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Dataset name contains an invalid character");
-    }
 
     // z/OSMF control request (rename): Content-Type: application/json.
     // Must be handled before the existence/PDS checks because the target
@@ -2629,29 +2666,15 @@ int memberListHandler(Session *session)
 		goto quit;
 	}
 
-	/* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-	   ("no profile covers the resource") as permitted, so authorizing the name
-	   as typed and then operating on the folded one would let a lower-case name
-	   pass by no-match.
-
-	   goto quit, not return: this handler owns an fp by the time it reaches the
+	/* goto quit, not return: this handler owns an fp by the time it reaches the
 	   end, and every other early exit here goes through the label. fp is still
 	   NULL at this point, so the two are equivalent today -- which is exactly
 	   why the wrong one would survive review and then break when something is
 	   allocated above it. */
-	if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-		rc = handle_error(session, ERR_INVALID_PARAM,
-				"Dataset name is too long");
+	if (take_dsname(session, dsname, dsn_buf, sizeof(dsn_buf), &rc) != 0) {
 		goto quit;
 	}
 	dsname = dsn_buf;
-
-	/* The alphabet, not just the length (dsnchk.h). */
-	if (!dsname_chars_ok(dsname)) {
-		rc = handle_error(session, ERR_INVALID_PARAM,
-				"Dataset name contains an invalid character");
-		goto quit;
-	}
 
 	/* Authorize before the directory is read (issue #228). This listing is
 	   unlike the dslevel one in #229: it opens the PDS with BPAM, so it has
@@ -2801,39 +2824,11 @@ int memberGetHandler(Session *session)
     // Validate parameters
     char dsn_buf[MAX_DATASET_NAME + 1];
     char mbr_buf[MAX_MEMBER_NAME + 1];
-    dsname = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_dataset-name");
-    member = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_member-name");
-
-    if (!dsname || !member) {
-        return handle_error(session, ERR_INVALID_PARAM, "Dataset and member names are required");
-    }
-
-    /* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-       ("no profile covers the resource") as permitted, so authorizing the name
-       as typed and then operating on the folded one would let a lower-case name
-       pass by no-match. */
-    if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Dataset name is too long");
+    if (take_member_url(session, dsn_buf, mbr_buf, &rc) != 0) {
+        return rc;
     }
     dsname = dsn_buf;
-
-    /* The alphabet, not just the length (dsnchk.h). */
-    if (!dsname_chars_ok(dsname)) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Dataset name contains an invalid character");
-    }
-
-    if (!normalize_dsn(member, mbr_buf, sizeof(mbr_buf))) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Member name is too long");
-    }
     member = mbr_buf;
-
-    if (!member_chars_ok(member)) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Member name contains an invalid character");
-    }
 
     // Create dataset path
     snprintf(dataset, sizeof(dataset), "%s(%s)", dsname, member);
@@ -2931,40 +2926,11 @@ int memberPutHandler(Session *session)
     // Validate parameters
     char dsn_buf[MAX_DATASET_NAME + 1];
     char mbr_buf[MAX_MEMBER_NAME + 1];
-    dsname = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_dataset-name");
-    member = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_member-name");
-
-    if (!dsname || !member) {
-
-        return handle_error(session, ERR_INVALID_PARAM, "Dataset and member names are required");
-    }
-
-    /* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-       ("no profile covers the resource") as permitted, so authorizing the name
-       as typed and then operating on the folded one would let a lower-case name
-       pass by no-match. */
-    if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Dataset name is too long");
+    if (take_member_url(session, dsn_buf, mbr_buf, &rc) != 0) {
+        return rc;
     }
     dsname = dsn_buf;
-
-    /* The alphabet, not just the length (dsnchk.h). */
-    if (!dsname_chars_ok(dsname)) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Dataset name contains an invalid character");
-    }
-
-    if (!normalize_dsn(member, mbr_buf, sizeof(mbr_buf))) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Member name is too long");
-    }
     member = mbr_buf;
-
-    if (!member_chars_ok(member)) {
-        return handle_error(session, ERR_INVALID_PARAM,
-            "Member name contains an invalid character");
-    }
 
     // z/OSMF control request (rename): Content-Type: application/json.
     // Must be handled before opening the (new) member for writing.
@@ -3493,17 +3459,9 @@ process_rename(Session *session, const char *target_dsn,
 
 		/* The control body carries names too, and they reach __renmem() and
 		   require_access() exactly like the ones in the URL -- so they get the
-		   same fold (#334), and the same length refusal. */
-		if (!normalize_dsn(json_val, from_member, sizeof(from_member))) {
-			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
-				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_RENAME_REQUEST,
-				ERR_MSG_INVALID_RENAME_REQUEST, NULL, 0);
-		}
-
-		/* The alphabet, not just the length (dsnchk.h): this member name
-		   never passes through a handler's own check, it is read straight
-		   out of the control body. */
-		if (!member_chars_ok(from_member)) {
+		   same fold (#334), and the same refusals. */
+		if (!normalize_dsn(json_val, from_member, sizeof(from_member)) ||
+				!member_chars_ok(from_member)) {
 			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
 				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_RENAME_REQUEST,
 				ERR_MSG_INVALID_RENAME_REQUEST, NULL, 0);
@@ -3553,15 +3511,8 @@ process_rename(Session *session, const char *target_dsn,
 
 		/* Same fold as the member branch above, and for the same reason: this
 		   name is authorized and then renamed (#334). */
-		if (!normalize_dsn(json_val, from_dsn, sizeof(from_dsn))) {
-			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
-				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_RENAME_REQUEST,
-				ERR_MSG_INVALID_RENAME_REQUEST, NULL, 0);
-		}
-
-		/* The alphabet, not just the length (dsnchk.h): same reason as the
-		   member branch above. */
-		if (!dsname_chars_ok(from_dsn)) {
+		if (!normalize_dsn(json_val, from_dsn, sizeof(from_dsn)) ||
+				!dsname_chars_ok(from_dsn)) {
 			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
 				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_RENAME_REQUEST,
 				ERR_MSG_INVALID_RENAME_REQUEST, NULL, 0);
@@ -3642,21 +3593,10 @@ int datasetCreateHandler(Session *session)
 			ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
 	}
 
-	/* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-	   ("no profile covers the resource") as permitted, so authorizing the name
-	   as typed and then operating on the folded one would let a lower-case name
-	   pass by no-match. */
-	if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-		return handle_error(session, ERR_INVALID_PARAM,
-			"Dataset name is too long");
+	if (take_dsname(session, dsname, dsn_buf, sizeof(dsn_buf), &rc) != 0) {
+		return rc;
 	}
 	dsname = dsn_buf;
-
-	/* The alphabet, not just the length (dsnchk.h). */
-	if (!dsname_chars_ok(dsname)) {
-		return handle_error(session, ERR_INVALID_PARAM,
-			"Dataset name contains an invalid character");
-	}
 
 	/*
 	 * Try POST_STRING first — HTTPD sets this when the request
@@ -3764,13 +3704,8 @@ int datasetCreateHandler(Session *session)
 	   does not fit and still returns 0, so extracting straight into a 45-byte
 	   buffer would turn an over-long name into a valid, different one. */
 	if (extract_json_string(body, "like", json_val, sizeof(json_val)) == 0) {
-		if (!normalize_dsn(json_val, like, sizeof(like))) {
-			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
-				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_ALLOC_PARAMS,
-				ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
-		}
-		/* The alphabet, not just the length (dsnchk.h). */
-		if (!dsname_chars_ok(like)) {
+		if (!normalize_dsn(json_val, like, sizeof(like)) ||
+				!dsname_chars_ok(like)) {
 			return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
 				CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_ALLOC_PARAMS,
 				ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
@@ -3958,21 +3893,10 @@ int datasetDeleteHandler(Session *session)
 			ERR_MSG_INVALID_ALLOC_PARAMS, NULL, 0);
 	}
 
-	/* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-	   ("no profile covers the resource") as permitted, so authorizing the name
-	   as typed and then operating on the folded one would let a lower-case name
-	   pass by no-match. */
-	if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-		return handle_error(session, ERR_INVALID_PARAM,
-			"Dataset name is too long");
+	if (take_dsname(session, dsname, dsn_buf, sizeof(dsn_buf), &rc) != 0) {
+		return rc;
 	}
 	dsname = dsn_buf;
-
-	/* The alphabet, not just the length (dsnchk.h). */
-	if (!dsname_chars_ok(dsname)) {
-		return handle_error(session, ERR_INVALID_PARAM,
-			"Dataset name contains an invalid character");
-	}
 
 	/* ALTER before the catalog is even consulted (issue #228). The order is
 	   deliberate: authorizing after the locate would make the 404 an existence
@@ -4024,40 +3948,11 @@ int memberDeleteHandler(Session *session)
 
 	char		dsn_buf[MAX_DATASET_NAME + 1];
 	char		mbr_buf[MAX_MEMBER_NAME + 1];
-	dsname = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_dataset-name");
-	member = (char *) http_get_env(session->httpc, (const UCHAR *) "HTTP_member-name");
-
-	if (!dsname || !member) {
-		return handle_error(session, ERR_INVALID_PARAM,
-			"Dataset and member names are required");
-	}
-
-	/* Fold before require_access() (#334): http_check_auth() reads SAF rc 4
-	   ("no profile covers the resource") as permitted, so authorizing the name
-	   as typed and then operating on the folded one would let a lower-case name
-	   pass by no-match. */
-	if (!normalize_dsn(dsname, dsn_buf, sizeof(dsn_buf))) {
-		return handle_error(session, ERR_INVALID_PARAM,
-			"Dataset name is too long");
+	if (take_member_url(session, dsn_buf, mbr_buf, &rc) != 0) {
+		return rc;
 	}
 	dsname = dsn_buf;
-
-	/* The alphabet, not just the length (dsnchk.h). */
-	if (!dsname_chars_ok(dsname)) {
-		return handle_error(session, ERR_INVALID_PARAM,
-			"Dataset name contains an invalid character");
-	}
-
-	if (!normalize_dsn(member, mbr_buf, sizeof(mbr_buf))) {
-		return handle_error(session, ERR_INVALID_PARAM,
-			"Member name is too long");
-	}
 	member = mbr_buf;
-
-	if (!member_chars_ok(member)) {
-		return handle_error(session, ERR_INVALID_PARAM,
-			"Member name contains an invalid character");
-	}
 
 	snprintf(dataset, sizeof(dataset), "%s(%s)", dsname, member);
 

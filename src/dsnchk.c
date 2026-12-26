@@ -26,7 +26,7 @@ dsnchk_part_ok(const char *part, size_t len, const char *rest)
 	if (strchr(DSNCHK_FIRST, part[0]) == NULL) {
 		return 0;
 	}
-	for (i = 1; i < len; i++) {
+	for (i = 1; i < len && part[i] != '\0'; i++) {
 		if (strchr(rest, part[i]) == NULL) {
 			return 0;
 		}

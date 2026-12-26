@@ -3,12 +3,13 @@
 = Installing mvsMF <ug-install>
 
 #idx("installation")#idx("SMP")
-mvsMF (mvsmf) is installed with SMP4 as the function SYSMOD #cmd("TZMF141"). The
+mvsMF (mvsmf) is installed with SMP4 as the function SYSMOD #cmd("TZMF142"). The
 SYSMOD puts one load module, #cmd("MVSMF"), into the library
 #cmd("MVSMF.LINKLIB"). You then add that library to the STEPLIB of HTTPD
 (httpd), add four route lines to the configuration of HTTPD, and restart
 HTTPD. This chapter takes you through these steps, shows how to check them, and
-describes the upgrade from mvsMF 1.4.0 and from 1.3.0. The daily work is in
+describes the upgrade from mvsMF 1.4.1, 1.4.0 and 1.3.0. TK5 carries mvsMF
+without an entry in SMP\; @ug-install-tk5 is the way there. The daily work is in
 @ug-ops and the removal in @ug-remove. The route lines and their options are listed in full in
 the _mvsMF Reference_, in “Configuring HTTPD for mvsMF”.
 
@@ -17,7 +18,7 @@ the _mvsMF Reference_, in “Configuring HTTPD for mvsMF”.
 #idx("prerequisites")
 The installation needs these parts on the system:
 
-#tab(caption: [Prerequisites of mvsMF 1.4.1])[
+#tab(caption: [Prerequisites of mvsMF 1.4.2])[
   #table(columns: (1.4in, 1fr),
     [Part], [What mvsMF needs from it],
     [MVS 3.8j with SMP4], [The install job uses the SMP4 procedures #cmd("SMPREC")
@@ -45,7 +46,7 @@ The installation needs these parts on the system:
 
 #note[The floors of HTTPD and UFSD are prose. SMP4 cannot express a floor: a
 prerequisite (#cmd("REQ")) in a SYSMOD means one exact level. The SYSMOD
-#cmd("TZMF141") therefore names none, and the install job does not check
+#cmd("TZMF142") therefore names none, and the install job does not check
 either. crypto370 and the C library are linked into the load module of mvsMF.
 They need no installation of their own.]
 
@@ -97,17 +98,17 @@ of the release.
 #tab(caption: [The files of the package])[
   #table(columns: (2.1in, 1fr),
     [File], [Content],
-    [#cmd("mvsmf-1.4.1-alloc.jcl")], [The job #cmd("MVSMFALC"): allocates the
+    [#cmd("mvsmf-1.4.2-alloc.jcl")], [The job #cmd("MVSMFALC"): allocates the
       libraries that SMP owns. You run it once.],
-    [#cmd("mvsmf-1.4.1-inst.jcl")], [The job #cmd("MVSMFINS"): receives and
-      applies #cmd("TZMF141"). It ends after the apply. The SYSMOD is part of the
+    [#cmd("mvsmf-1.4.2-inst.jcl")], [The job #cmd("MVSMFINS"): receives and
+      applies #cmd("TZMF142"). It ends after the apply. The SYSMOD is part of the
       job as in-stream text.],
-    [#cmd("mvsmf-1.4.1-accept.jcl")], [The job #cmd("MVSMFACC"): accepts
-      #cmd("TZMF141") and scratches the staging library. You run it when you have
+    [#cmd("mvsmf-1.4.2-accept.jcl")], [The job #cmd("MVSMFACC"): accepts
+      #cmd("TZMF142") and scratches the staging library. You run it when you have
       tried the product (@ug-install-accept).],
-    [#cmd("mvsmf-1.4.1-load.xmit")], [The load module, to be uploaded as a
+    [#cmd("mvsmf-1.4.2-load.xmit")], [The load module, to be uploaded as a
       binary file.],
-    [#cmd("mvsmf-1.4.1-samplib.xmit")], [The sample library, to be uploaded as a
+    [#cmd("mvsmf-1.4.2-samplib.xmit")], [The sample library, to be uploaded as a
       binary file.],
     [A README], [The installation instructions in short form.],
   )
@@ -131,21 +132,83 @@ The install job and the accept job put these data sets on the system:
   )
 ]
 
+== TK5: mvsMF Is Already There <ug-install-tk5>
+
+#idx("TK5")#idx("MVSMF.LINKLIB", "on TK5")#idx("RENAME")
+TK5 carries mvsMF. On a TK5 Update 6 test system it was mvsMF 1.4.1, as the
+module #cmd("MVSMF") in the library #cmd("MVSMF.LINKLIB"), with a sample library
+#cmd("MVSMF.SAMPLIB") and without any entry in SMP. The STEPLIB of the HTTPD
+procedure named #cmd("HTTPD.LINKLIB") and then #cmd("MVSMF.LINKLIB"). The
+library had three extents on 12 tracks and was full. SMP knows nothing about
+the module, so there is no upgrade: you install mvsMF as on a new system, after
+you have moved the library out of the way. Do not install into the library
+that TK5 carries. It is full.
+
++ *Stop HTTPD* (#cmd("P HTTPD")). While HTTPD runs, it holds
+  #cmd("MVSMF.LINKLIB"), and the allocation job waits for the name. The console
+  shows #cmd("IEF863I DSN=MVSMF.LINKLIB") and #cmd("IEF099I"). When HTTPD was
+  stopped, the waiting job ran, found the library in the catalog and ended with
+  the return code 8 (@ug-install-alloc).
++ *Rename the library*, or scratch it if you do not want to keep it. This job
+  renames it:
+
+  ```
+  //MVSMFREN JOB (SYS),'MVSMF RENAME',
+  //             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1)
+  //RENAME  EXEC PGM=IKJEFT01
+  //SYSTSPRT DD  SYSOUT=*
+  //SYSTSIN  DD  *
+    RENAME 'MVSMF.LINKLIB' 'MVSMF.TK5.LINKLIB'
+  /*
+  //
+  ```
++ *Allocate, install and accept* as in the following sections, with the volumes
+  of TK5 in the allocation job. The install job scratches the
+  #cmd("MVSMF.SAMPLIB") that TK5 carries and receives a new one. Copy any member
+  you changed there first.
++ *Start HTTPD* and check the version as in @ug-install-verify.
+
+The library keeps its name, so the STEPLIB of HTTPD needs no change. The new
+library is on another volume than the one that TK5 carries. If your system
+authorizes HTTPD by library, the APF entry has to name that volume
+(@ug-install-apf).
+
 == Allocating the Libraries <ug-install-alloc>
 
-#idx("allocation")#idx("MVSMFALC")
-Submit #cmd("mvsmf-1.4.1-alloc.jcl") once, before the first install. The job
+#idx("allocation")#idx("MVSMFALC")#idx("TGTVOL")#idx("DLBVOL")
+Submit #cmd("mvsmf-1.4.2-alloc.jcl") once, before the first install. The job
 allocates #cmd("MVSMF.LINKLIB") and #cmd("MVSMF.AMVSMFLD"), each with 5
 cylinders primary, 2 secondary and 20 directory blocks, record format U and
-block size 15040. The statements name the unit #cmd("SYSDA") and no volume. Edit
-the unit or add a #cmd("VOL=SER") if your system needs it.
+block size 15040, on the unit #cmd("SYSDA"). Each library goes to a volume that
+you name:
+
+#tab(caption: [The volumes of the allocation job])[
+  #table(columns: (1.0in, 1.0in, 1.0in, 1fr),
+    [Symbol], [Default (MVS/CE)], [TK5], [Libraries],
+    [#cmd("TGTVOL")], [#cmd("MVSRES")], [#cmd("TK5RES")], [The target library
+      #cmd("MVSMF.LINKLIB").],
+    [#cmd("DLBVOL")], [#cmd("SMP000")], [#cmd("TK5DLB")], [The distribution
+      library #cmd("MVSMF.AMVSMFLD").],
+  )
+]
+
+On TK5 you have to change the two values, on the #cmd("PROC") statement or on
+the #cmd("EXEC ALLOC") statement:
+
+```
+//SMPALLOC PROC TGTVOL=TK5RES,DLBVOL=TK5DLB
+```
+
+The job has two steps. The step #cmd("CHECK") looks for the two libraries in the
+catalog. On a first run it prints #cmd("IDC3012I") for each of them and ends with
+the return code 0. If one of them is cataloged, it ends with 8, the step
+#cmd("ALLOC") does not run, and nothing is allocated.
 
 The job has no step that deletes the data sets, on purpose. After the first
 accept, the distribution library holds the accepted copy of the module. If you
 scratched it and installed again, the SMP inventory would still say that the
 SYSMOD is accepted, and the library behind it would be empty. For the same
-reason, do not run the job again for an upgrade: the data sets exist, and a new
-allocation of an existing name fails.
+reason, do not run the job again for an upgrade: the data sets exist.
 
 == Installing with SMP <ug-install-job>
 
@@ -154,7 +217,7 @@ allocation of an existing name fails.
 with record format FB and logical record length 80. Any data set names are fine.
 Upload them with a method that does not change a byte of the content.
 
-*Edit the install job.* In #cmd("mvsmf-1.4.1-inst.jcl") replace the two names
+*Edit the install job.* In #cmd("mvsmf-1.4.2-inst.jcl") replace the two names
 that start with #cmd("CHANGE.ME") with the names of the uploaded data sets. These
 two are the only lines you change:
 
@@ -176,7 +239,7 @@ two are the only lines you change:
       data set that does not exist is not an error.],
     [#cmd("RECV1")], [Receives the load XMIT file into #cmd("MVSMF.MVSMFLOD").],
     [#cmd("RECV2")], [Receives the sample XMIT file into #cmd("MVSMF.SAMPLIB").],
-    [#cmd("RECV")], [Receives the SYSMOD #cmd("TZMF141") into the SMP inventory.
+    [#cmd("RECV")], [Receives the SYSMOD #cmd("TZMF142") into the SMP inventory.
       Runs only when #cmd("RECV2") ended with 0.],
     [#cmd("APPLYCHK")], [#cmd("APPLY") with #cmd("CHECK"): reports what would
       happen and changes nothing. Runs only when #cmd("RECV") ended with 0. The
@@ -190,7 +253,7 @@ Each step from #cmd("RECV") on carries a condition on the return code of an
 earlier step. If the condition is not met, the step does not run. A job where
 an early step failed therefore runs fewer steps than the table lists.
 
-The install job ends after the #cmd("APPLY"). The function #cmd("TZMF141") is
+The install job ends after the #cmd("APPLY"). The function #cmd("TZMF142") is
 applied and not accepted. The staging library #cmd("MVSMF.MVSMFLOD") stays on
 the system until the accept job scratches it. The accept job is described in
 @ug-install-accept.
@@ -204,24 +267,29 @@ the system until the accept job scratches it. The accept job is described in
   Copy the members you want to keep to a library of your own, and change the
   copies. SMP owns the module, and you own the copies of the samples.
 + The earlier level of the product. The SYSMOD says
-  #cmd("++VER(Z038) DELETE(TZMF140)"). SMP deletes the load module of #cmd("TZMF140")
-  from #cmd("MVSMF.LINKLIB") and copies the new one in. The SYSMOD #cmd("TZMF140")
-  stays in the inventory as a deleted function (a tombstone) with the entry
-  #cmd("DELBY") naming #cmd("TZMF141"). @ug-install-upgrade describes the upgrade.
-  The tombstone was measured with the published package of 1.4.1 on a TK5 test
-  system that held 1.4.0: the target zone had it after the install job, and
-  both zones after the accept job.
+  #cmd("++VER(Z038) DELETE(TZMF141,TZMF140)"). SMP deletes the load module of the
+  one that is installed from #cmd("MVSMF.LINKLIB") (#cmd("HMA2240")) and copies
+  the new one in (#cmd("HMA2380")). Both ids stay in the inventory as deleted
+  functions (tombstones) with the entry #cmd("DELBY"). @ug-install-upgrade
+  describes the upgrade.
+
+#idx("tombstone")#idx("DELBY")
+On the TK5 test systems, the #cmd("DELBY") entry of #cmd("TZMF141") named
+#cmd("TZMF142"). The one of #cmd("TZMF140") named #cmd("TZMF141") on a system
+that had been at 1.4.1, and #cmd("TZMF142") on a system that had not. A first
+install of 1.4.2 also enters #cmd("TZMF141") and #cmd("TZMF140") as deleted by
+#cmd("TZMF142"), although the system never held them. These entries are
+expected.
 
 The function SYSMOD ids of mvsMF are #cmd("TZMF110"), #cmd("TZMF120"),
-#cmd("TZMF130"), #cmd("TZMF140") and #cmd("TZMF141"). The id is the letter T,
-the product letters ZMF, and the major and minor version and a last digit. The
-last digit is zero for a minor release. 1.4.1 is a patch release and has the id
-#cmd("TZMF141"), which the build file names. Each id is used once. The SYSMOD of
-1.4.1 deletes only #cmd("TZMF140"). On a system that still holds
-#cmd("TZMF130"), that id keeps owning the module. By the ownership rule of SMP4
-the install of 1.4.1 then prints #cmd("NOT SEL"), copies nothing and ends every
-step with the return code 0. Such a system has to be brought to 1.4.0 first.
-This follows from the rule. The step was not run.
+#cmd("TZMF130"), #cmd("TZMF140"), #cmd("TZMF141") and #cmd("TZMF142"). The id is
+the letter T, the product letters ZMF, and the major and minor version and a
+last digit. The last digit is zero for a minor release. 1.4.1 and 1.4.2 are
+patch releases and have the ids #cmd("TZMF141") and #cmd("TZMF142"), which the
+build file names. Each id is used once. The SYSMOD of 1.4.2 deletes
+#cmd("TZMF141") and #cmd("TZMF140"), and no older id. On a system that still
+holds #cmd("TZMF130"), that id keeps owning the module, the install of 1.4.2
+copies nothing and every step ends with 0 (@ug-install-upgrade-130).
 
 #note[*Ending with 0 is not the proof.* A return code says that the job ran. It
 does not say that the work happened. SMP installs an element only when the SYSMOD
@@ -253,14 +321,14 @@ Third, the inventory has the SYSMOD in both zones. Run a job like this one:
 //LIST    EXEC SMPAPP
 //SMPCNTL  DD *
  RESETRC .
- LIST CDS  SYSMOD(TZMF141) .
- LIST ACDS SYSMOD(TZMF141) .
+ LIST CDS  SYSMOD(TZMF142) .
+ LIST ACDS SYSMOD(TZMF142) .
 /*
 //
 ```
 
-The target zone shows the status of #cmd("TZMF141") as received and applied
-(#cmd("REC APP")). The distribution zone does not hold #cmd("TZMF141") yet: the
+The target zone shows the status of #cmd("TZMF142") as received and applied
+(#cmd("REC APP")). The distribution zone does not hold #cmd("TZMF142") yet: the
 #cmd("LIST ACDS") reports it as not found. That is the state after the install
 job, measured on a TK5 test system. The function is applied and not accepted. The
 module is installed. mvsMF is not yet running, because HTTPD does not know the
@@ -399,7 +467,7 @@ of HTTPD. Then send the request with your user ID and password:
 The answer is 200 and a JSON document. The header #cmd("Set-Cookie") sets the
 cookie #cmd("LtpaToken2"). The field #cmd("zosmf_full_version") has the version
 of mvsMF. #cmd("zos_version") says #cmd("MVS 3.8j"). The released module says
-#cmd("1.4.1"). The session above was recorded with the release of 1.4.0 and
+#cmd("1.4.2"). The session above was recorded with the release of 1.4.0 and
 shows #cmd("1.4.0"). A version that ends in #cmd("-dev") belongs to
 a development build. The field is the way to see that the new module is the one
 that runs (@ug-ops-build). The check needs no profile.
@@ -419,9 +487,9 @@ causes by symptom.
 The install job does not accept the SYSMOD. ACCEPT is the point without a way
 back: SMP4 refuses #cmd("RESTORE") and #cmd("REJECT") for an accepted function
 (@ug-remove-why). The header of the accept job says that until the ACCEPT a
-#cmd("RESTORE") can still take the function out again. A #cmd("RESTORE") was not
-run on this package. The decision is yours, so the accept job is a job of its
-own. Submit #cmd("mvsmf-1.4.1-accept.jcl") when you have tried the product:
+#cmd("RESTORE") can still take the function out again. A #cmd("RESTORE") was run
+only in the case of @ug-install-upgrade-back. The decision is yours, so the accept job is a job of its
+own. Submit #cmd("mvsmf-1.4.2-accept.jcl") when you have tried the product:
 start HTTPD (@ug-install-verify) and check that it works as you expect.
 
 The job needs no edit. It runs these steps:
@@ -429,7 +497,7 @@ The job needs no edit. It runs these steps:
 #tab(caption: [The steps of the accept job])[
   #table(columns: (1.0in, 1fr),
     [Step], [Work],
-    [#cmd("GUARD")], [Runs #cmd("LIST CDS SYSMOD(TZMF141)"). It ends with 0 when
+    [#cmd("GUARD")], [Runs #cmd("LIST CDS SYSMOD(TZMF142)"). It ends with 0 when
       the target zone holds the function.],
     [#cmd("ACCEPT")], [Copies the module into #cmd("MVSMF.AMVSMFLD") and accepts
       the SYSMOD. Runs only when #cmd("GUARD") ended with 0.],
@@ -438,32 +506,30 @@ The job needs no edit. It runs these steps:
   )
 ]
 
-The gate is the entry of #cmd("TZMF141") in the target zone, not the return code
-of the install job. After the upgrade from 1.4.0 the install job ends with
-condition code 4, because the #cmd("APPLY") ends with return code 4 and
-#cmd("HMA2461") (@ug-install-upgrade-140). The #cmd("GUARD") ends with 0, and the
-accept job runs through. The header of the job says to submit it after an install
-job whose #cmd("APPLY CHECK") and #cmd("APPLY") ended with 0, or with 4 for
-#cmd("HMA2461") or #cmd("HMA4441") alone, and not after 8 or 12.
+The gate is the entry of #cmd("TZMF142") in the target zone, not the return code
+of the install job. After an upgrade the install job ends with condition code 4,
+because the #cmd("APPLY") ends with return code 4 and #cmd("HMA2461")
+(@ug-install-upgrade-14x). The #cmd("GUARD") ends with 0, and the accept job runs
+through. The header of the job says to submit it after an install job whose
+#cmd("APPLY CHECK") and #cmd("APPLY") ended with 0, or with 4 for #cmd("HMA2461")
+or #cmd("HMA4441") alone, and not after 8 or 12.
 
-On a TK5 test system, an upgrade from 1.4.0 with the published package of 1.4.1
-ended in this state:
+On a TK5 test system, an upgrade from 1.4.1 to 1.4.2 ended in this state:
 
-#tab(caption: [The system after each job of the upgrade to 1.4.1])[
+#tab(caption: [The system after each job of the upgrade from 1.4.1])[
   #table(columns: (1.5in, 1fr, 1fr),
     [], [After #cmd("MVSMFINS")], [After #cmd("MVSMFACC")],
     [Job end], [Condition code 4. The steps before #cmd("APPLY") ended with 0,
       #cmd("APPLY") with 4.], [Condition code 0. #cmd("GUARD"), #cmd("ACCEPT") and
       #cmd("CLEANUP") ended with 0.],
-    [#cmd("TZMF141"), target zone], [#cmd("REC APP")], [#cmd("REC APP ACC")],
-    [#cmd("TZMF141"), distribution zone], [Not found],
+    [#cmd("TZMF142"), target zone], [#cmd("REC APP")], [#cmd("REC APP ACC")],
+    [#cmd("TZMF142"), distribution zone], [Not found],
       [#cmd("REC APP ACC RGN")],
-    [#cmd("TZMF140")], [Target zone: deleted (#cmd("DELBY = TZMF141")).
+    [#cmd("TZMF141")], [Target zone: deleted (#cmd("DELBY = TZMF142")).
       Distribution zone: still #cmd("REC APP ACC RGN").],
-      [Deleted (#cmd("DELBY = TZMF141")) in both zones, without #cmd("RGN") in the
-      distribution zone.],
+      [Deleted (#cmd("DELBY = TZMF142")) in both zones.],
     [#cmd("MVSMF.LINKLIB")], [The new #cmd("MVSMF").], [The new #cmd("MVSMF").],
-    [#cmd("MVSMF.AMVSMFLD")], [Still the module of 1.4.0.], [The new
+    [#cmd("MVSMF.AMVSMFLD")], [Still the module of 1.4.1.], [The new
       #cmd("MVSMF"), the same as in #cmd("MVSMF.LINKLIB").],
     [#cmd("MVSMF.MVSMFLOD")], [Present.], [Scratched.],
   )
@@ -473,66 +539,97 @@ After the accept job, check the same things as after the install job
 (@ug-install-check), and one more. The #cmd("ACCEPT") step prints
 #cmd("HMA2380 COPY SUCCESSFUL") for #cmd("MVSMF") with
 #cmd("LIBRARY=AMVSMFLD"). Both libraries hold the member #cmd("MVSMF"). The two
-#cmd("LIST") statements of @ug-install-check show #cmd("TZMF141") as
-#cmd("REC APP ACC") in both zones, and #cmd("MVSMF.MVSMFLOD") is gone.
+#cmd("LIST") statements of @ug-install-check show #cmd("TZMF142") as accepted in
+both zones, and #cmd("MVSMF.MVSMFLOD") is gone. The accept job of 1.4.2 ran on
+the test system while HTTPD was up, and ended with 0.
 
 *A second run of the accept job* ends with #cmd("JCL ERROR"). The message is
 #cmd("IEF212I") and names #cmd("MVSMFLOD") as a data set that was not found,
 because the first run scratched the staging library. The #cmd("GUARD") ends with
-0, and no step after it runs. The second run changes nothing.
+0, and no step after it runs. The second run changes nothing. This was measured
+with the accept job of 1.4.1.
 
-*What was not measured.* The accept job on a system where #cmd("TZMF141") is not
+*What was not measured.* The accept job on a system where #cmd("TZMF142") is not
 applied: its header says that the job ends with return code 8 in the step
 #cmd("NOTAPPL"), and that nothing is accepted. The accept job after an apply that
-printed #cmd("NOT SEL"). Whether the accept job may run while HTTPD is up: in the
-test, HTTPD was restarted after both jobs.
+printed #cmd("NOT SEL").
 
 == Upgrading mvsMF <ug-install-upgrade>
 
-#idx("upgrade")#idx("JESSPOOL")#idx("TZMF130")#idx("TZMF140")
-The SYSMOD of a release deletes the SYSMOD of the release just before it, and
-the library keeps its name. An upgrade is therefore the install job and the
-accept job of the new package. The SYSMOD of 1.4.1 deletes #cmd("TZMF140") only. A system at 1.3.0
-installs 1.4.0 first and then 1.4.1. This follows from the ownership rule of
-SMP4 (@ug-install-job). The step from 1.3.0 straight to 1.4.1 was not run.
+#idx("upgrade")#idx("JESSPOOL")#idx("TZMF130")#idx("TZMF140")#idx("TZMF141")
+The library keeps its name, and the SYSMOD of a release deletes the SYSMOD of its
+predecessor. An upgrade is therefore the install job and the accept job of the
+new package. The SYSMOD of 1.4.2 deletes #cmd("TZMF141") and #cmd("TZMF140"). A
+system at 1.4.1 or 1.4.0 takes 1.4.2 directly. A system at 1.3.0 or older installs
+1.4.0 first (@ug-install-upgrade-130). A TK5 system that still has the mvsMF that
+TK5 carries has no entry in SMP and follows @ug-install-tk5.
 
-=== From mvsMF 1.4.0 <ug-install-upgrade-140>
+Ask SMP which level owns the module before you start:
 
-The package of 1.4.1 upgrades 1.4.0 in place: the SYSMOD #cmd("TZMF141") deletes
-#cmd("TZMF140"). It needs no new profile and no new route line. Do these steps
-in this order.
+```
+//MVSMFQRY JOB (SYS),'MVSMF QUERY',
+//             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1)
+//LIST    EXEC SMPAPP
+//SMPCNTL  DD *
+ LIST CDS  MOD(MVSMF) .
+ LIST ACDS MOD(MVSMF) .
+/*
+//
+```
 
+#idx("FMID")
+#cmd("FMID = TZMF141") or #cmd("TZMF140") means the direct way.
+#cmd("TZMF130") or older means the way over 1.4.0.
+
+=== From mvsMF 1.4.1 or 1.4.0 <ug-install-upgrade-14x>
+
+The package of 1.4.2 upgrades 1.4.1 and 1.4.0 in place. It needs no new profile
+and no new route line. Do these steps in this order.
+
++ *Check the clients.* 1.4.2 refuses names that are not MVS names, and a job
+  submit from a data set needs READ on it (@ug-intro-new-142).
 + *Stop HTTPD.* Send #cmd("P HTTPD") and wait for #cmd("HTTPD099I"). Stopped, no
   request reaches the library while SMP replaces the module.
 + *Do not run the allocation job* and do not scratch any data set. The libraries
-  exist, and the accepted copy of 1.4.0 is in them.
-+ *Edit and submit* #cmd("mvsmf-1.4.1-inst.jcl") as in @ug-install-job. SMP
-  deletes the load module of #cmd("TZMF140") and copies in the new one. An APPLY
+  exist, and the accepted copy of the level that you have is in them.
++ *Edit and submit* #cmd("mvsmf-1.4.2-inst.jcl") as in @ug-install-job. SMP
+  deletes the load module of the old level and copies in the new one. An APPLY
   that deletes the predecessor ends with the return code 4 and the message
   #cmd("HMA2461"), because the deleted function has no entry for a restore. The
-  install job then ends with condition code 4. This was measured on a TK5 test
-  system with the published package, from 1.4.0 to 1.4.1. The accept job does
-  not look at that return code, and its #cmd("GUARD") lets it run
-  (@ug-install-accept).
-+ *Check* as in @ug-install-check. The list of #cmd("TZMF140") shows a function
-  that was deleted by #cmd("TZMF141")\; the list of #cmd("TZMF141") shows
+  install job then ends with condition code 4. This was measured on TK5 test
+  systems, from 1.4.1 and from 1.4.0. The accept job does not look at that return
+  code, and its #cmd("GUARD") lets it run (@ug-install-accept).
++ *Check* as in @ug-install-check. The list of the old id shows a function that
+  was deleted by #cmd("TZMF142")\; the list of #cmd("TZMF142") shows
   #cmd("REC APP") in the target zone. The function is applied and not accepted.
 + *Look at the STEPLIB.* It must still name #cmd("MVSMF.LINKLIB") before any
   library that holds a copy of #cmd("MVSMF"). An upgrade where the STEPLIB names
   another library ends with 0 in every step, and the old module keeps serving.
 + *Start HTTPD* and check the build as in @ug-install-verify. It answers
-  #cmd("1.4.1"). Try the product.
-+ *Submit* #cmd("mvsmf-1.4.1-accept.jcl") (@ug-install-accept). The list of
-  #cmd("TZMF141") then shows #cmd("REC APP ACC") in both zones, and
+  #cmd("1.4.2"). Try the product.
++ *Submit* #cmd("mvsmf-1.4.2-accept.jcl") (@ug-install-accept). The list of
+  #cmd("TZMF142") then shows the status accepted in both zones, and
   #cmd("MVSMF.MVSMFLOD") is gone.
 
-=== From mvsMF 1.3.0 <ug-install-upgrade-130>
+=== From mvsMF 1.3.0 or Older <ug-install-upgrade-130>
+
+#idx("NOT SEL")#idx("upgrade", "from 1.3.0")
+A system at 1.3.0 or older goes to 1.4.0 first, and from there to 1.4.2 as
+above. The package of 1.4.2 does not delete the ids before 1.4.0.
+
+#note[*Do not install 1.4.2 straight over 1.3.0.* Every step of the install job
+ends with 0, the #cmd("APPLY") prints the module as #cmd("NOT SEL"), and the old
+module keeps running. #cmd("TZMF142") is then applied, and #cmd("TZMF140") and
+#cmd("TZMF141") are entered as deleted in the target zone. The package of 1.4.0
+fails on that with #cmd("HMA3792 ** SYSMOD TZMF140 SELECTED FOR APPLY IS DELETED"),
+and its #cmd("ACCEPT") step still runs. If you did this, do not accept
+#cmd("TZMF142"). Go back as in @ug-install-upgrade-back.]
 
 The package of 1.4.0 upgrades 1.3.0 in place: the SYSMOD #cmd("TZMF140") deletes
 #cmd("TZMF130"). The package of 1.4.0 is a release of its own, and its file
 names carry 1.4.0. It is a package of one install job: that job runs the
 #cmd("ACCEPT") in the same run as the #cmd("APPLY"), and it has no accept job.
-Do these steps in this order, then continue with 1.4.1 as above.
+Do these steps in this order, then continue with 1.4.2 as above.
 
 + *Check HTTPD.* HTTPD must be 4.2.0 or later, and 4.5.1 or later is advised
   (@ug-install-prereq, @ug-install-httpd-login).
@@ -562,7 +659,7 @@ Do these steps in this order, then continue with 1.4.1 as above.
   exist, and the accepted copy of 1.3.0 is in them.
 + *Edit and submit* #cmd("mvsmf-1.4.0-inst.jcl") as in @ug-install-job. SMP
   deletes the load module of #cmd("TZMF130") and copies in the new one. An APPLY
-  that deletes the predecessor can end with the return code 4 and the message
+  that deletes the predecessor ends with the return code 4 and the message
   #cmd("HMA2461") after the message #cmd("HMA2270"), because the deleted function
   has no entry for a restore. The step #cmd("ACCEPT") accepts a return code up
   to 4 for that reason.
@@ -579,6 +676,48 @@ Do these steps in this order, then continue with 1.4.1 as above.
   does not open or close the console, but it makes HTTPD refuse such a user one
   layer earlier.
 + *Start HTTPD* and check the build as in @ug-install-verify.
++ *Continue* with @ug-install-upgrade-14x.
+
+=== Going Back After 1.4.2 Was Installed Over 1.3.0 <ug-install-upgrade-back>
+
+#idx("RESTORE")#idx("UCLIN", "after NOT SEL")
+This works as long as #cmd("TZMF142") is applied and not accepted. It was run on
+a TK5 test system that held 1.3.0, on which the install job of 1.4.2 had run.
+
++ Stop HTTPD. Restore #cmd("TZMF142") with this job. The #cmd("RESTORE") takes it
+  out of the target zone, and it is no longer in the SMP inventory:
+
+  ```
+  //MVSMFRST JOB (SYS),'MVSMF RESTORE',
+  //             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1),
+  //             REGION=4096K
+  //RESTORE EXEC SMPAPP
+  //HMASMP.LINKLIB  DD  DISP=SHR,DSN=MVSMF.LINKLIB
+  //HMASMP.MVSMFLOD DD  DISP=SHR,DSN=MVSMF.MVSMFLOD
+  //HMASMP.AMVSMFLD DD  DISP=SHR,DSN=MVSMF.AMVSMFLD
+  //SMPCNTL  DD  *
+   RESTORE S(TZMF142) .
+  /*
+  //
+  ```
++ The entries that call #cmd("TZMF140") and #cmd("TZMF141") deleted stay. Remove
+  them from the target zone:
+
+  ```
+  //MVSMFUTB JOB (SYS),'MVSMF UCLIN',
+  //             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1),
+  //             REGION=4096K
+  //UCLIN   EXEC SMPAPP
+  //SMPCNTL  DD *
+   UCLIN CDS .
+    DEL SYSMOD(TZMF140) .
+    DEL SYSMOD(TZMF141) .
+   ENDUCL .
+  /*
+  //
+  ```
++ Then install 1.4.0 as above and 1.4.2 after it. On the test system both went
+  through, and 1.4.2 was accepted.
 
 *Change from mvsMF 1.3.0.* The class #cmd("JESSPOOL") is new in 1.4.0. Version
 1.3.0 does not check it.

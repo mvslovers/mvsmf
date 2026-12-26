@@ -9,7 +9,24 @@ statically linked C runtime, so the libc370 version named in an entry below is
 the one *this* module was built against. Relinking the server does not change
 it, and `HTTPD005I` reports the server's, not mvsMF's.
 
-## [Unreleased]
+## [1.4.2] - 2026-12-26
+
+A fix release for 1.4.1. Names taken from a request are checked before they are
+used, a job submit from a data set requires READ on it, and the create request
+reads its body like the other endpoints. FMID `TZMF142`, and its SYSMOD deletes
+`TZMF141` and `TZMF140`, so an upgrade from 1.4.1 or 1.4.0 needs nothing beyond
+the package. Built against **libc370 2.29.1**, as 1.4.1.
+
+### Read this first
+
+- **From 1.3.0 or older, install 1.4.0 first.** Do not install 1.4.2 straight
+  over 1.3.0: every step of the install job ends RC 00, SMP prints the module as
+  `NOT SEL`, the old module keeps running, and the package of 1.4.0 then no
+  longer applies. The way back is in the installation guide,
+  [Upgrading](docs/installation.md#upgrading).
+- **TK5 carries mvsMF without an entry in SMP.** Stop HTTPD and rename or
+  scratch its `MVSMF.LINKLIB` before you install: [TK5: mvsMF is already
+  there](docs/installation.md#tk5-mvsmf-is-already-there).
 
 ### Changed
 

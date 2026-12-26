@@ -381,10 +381,16 @@ string. The value must have the form #cmd("//'name'"), with the data set name
 or the data set name and a member in parentheses between the apostrophes. The
 data set name has at most 44 characters and the member at most 8, so the text
 between the apostrophes has at most 54. A longer name is refused like a value
-that is not written in this form. The
-body is not parsed as JSON beyond this. The data set is opened with the
-rights of the caller, and its lines are read as text: a line is cut at 80
-columns and loses its line end.
+that is not written in this form, and so is a data set or member name that
+breaks the name rules of the data set services (“Names and Case”). mvsMF folds
+both to upper case. The body is not parsed as JSON beyond this.
+
+#idx("job", "submit", "authorization")
+The caller needs READ access to the data set in the class #cmd("DATASET"), for a
+member to its library. mvsMF checks it before it opens the data set. A refusal
+is the #cmd("500") with #cmd("LMOPEN error") of the data set services
+(@ref-ds-denied). The data set is read as text: a line is cut at 80 columns and
+loses its line end.
 
 === The JOB Statement <ref-jobs-jobcard>
 
@@ -475,8 +481,10 @@ gets #cmd("MVSMF203I") for every submitted job.
       [#cmd("Unsupported Content-Type for job submission. Use application/json or text/plain")],
     [No field #cmd("file"), or an empty one], [400], [6], [8], [7],
       [#cmd("Missing or invalid 'file' field in request body")],
-    [The value is not of the form #cmd("//'name'"), the data set name has more than 44 characters, or the member is empty, has more than 8 characters or lacks its closing parenthesis], [400], [6], [8], [8],
+    [The value is not of the form #cmd("//'name'"), the data set name has more than 44 characters, or the member is empty, has more than 8 characters or lacks its closing parenthesis, or a name breaks the name rules], [400], [6], [8], [8],
       [#cmd("Cannot open dataset: ") and the value],
+    [No READ access to the data set], [500], [4], [8], [0],
+      [#cmd("LMOPEN error")],
     [The data set cannot be opened], [404], [6], [8], [8],
       [#cmd("Cannot open dataset: ") and the name],
     [The session has no password], [400], [6], [8], [4],

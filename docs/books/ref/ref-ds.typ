@@ -13,7 +13,7 @@ and the operator messages that these requests write are in @ref-ds-msgs. The
 _mvsMF User's Guide_ shows each task with a session.
 
 mvsMF is a clone of the z/OSMF data set service. This chapter describes what
-mvsMF 1.4.1 does.
+mvsMF 1.4.2 does.
 
 == Request Summary <ref-ds-sum>
 
@@ -102,6 +102,32 @@ upper case before it asks RAKF and before it looks at the catalog. The names in
 the body of a rename request and the field #cmd("like") of a create request are
 folded in the same way.
 
+#idx("name rules")#idx("invalid character")
+The folded name must be an MVS name. mvsMF checks it before it asks RAKF and
+before it looks at the catalog. A name of another form answers #cmd("400").
+
+#tab(caption: [Name rules])[
+  #table(columns: (1.2in, 1fr, 1.5in),
+    [Value], [Rule], [Message of the #cmd("400")],
+    [Data set name], [At most 44 characters. One or more qualifiers, separated
+      by periods. A qualifier has 1 to 8 characters: the first is a letter or
+      #cmd("$ # @"), the others are letters, digits, #cmd("$ # @") or
+      #cmd("-").], [#cmd("Dataset name contains an invalid character")],
+    [Member name], [1 to 8 characters: the first is a letter or #cmd("$ # @"),
+      the others are letters, digits, #cmd("$ # @") or #cmd("{").],
+      [#cmd("Member name contains an invalid character")],
+    [#cmd("dslevel")], [A pattern, not a name: letters, digits, #cmd("$ # @"),
+      #cmd("-"), periods, #cmd("*"), #cmd("?") and #cmd("%"). The rules for
+      qualifiers do not apply.],
+      [#cmd("Dataset level contains an invalid character")],
+  )
+]
+
+The report of a name has category 6, rc 8, reason 1. The member list takes
+#cmd("*") and #cmd("%") in its parameter #cmd("pattern"), and #cmd("start") is a
+name without wildcards. _Change from mvsMF 1.4.1:_ a data set name with a
+qualifier of more than 8 characters answered #cmd("404") or #cmd("500") before.
+
 #tab(caption: [Name limits])[
   #table(columns: (1.6in, 0.6in, 1fr),
     [Name], [Limit], [Answer for a longer name],
@@ -178,7 +204,10 @@ makes no RAKF check for this request (@ref-ds-auth).
 === The Level <ref-ds-level>
 
 #idx("dslevel", "wildcards")
-The level may contain the wildcard characters #cmd("*") and #cmd("?"). The
+The level may hold the characters of @ref-ds-names. Another character answers
+#cmd("400") with #cmd("Dataset level contains an invalid character"). The level
+may contain the wildcard characters #cmd("*") and #cmd("?").
+#cmd("%") is accepted and is not a wildcard here. The
 level #cmd("HLQ.**") gives the same list as the bare level #cmd("HLQ"). A level
 with a dot and no wildcard lists the data set of exactly that name, if it is
 cataloged, and every data set below it.
@@ -665,7 +694,7 @@ attributes that were given, and #cmd("SPACE=unit(primary,secondary,dirblk)").
   #table(columns: (0.6in, 0.5in, 1fr),
     [Status], [Reason], [Cause],
     [201], [], [The data set is allocated and cataloged. Content type #cmd("application/json"), no body, no #cmd("Content-Length") (chunked).],
-    [400], [3], [#cmd("Invalid or missing allocation parameters"): the body is empty or cannot be read, a required field is missing or is not of the right type, or the name of the model is too long. A name of the new data set that is too long gives reason 1.],
+    [400], [3], [#cmd("Invalid or missing allocation parameters"): the body is empty or cannot be read, a required field is missing or is not of the right type, or the name of the model is too long or breaks the name rules. A name of the new data set that is too long or breaks the name rules gives reason 1.],
     [404], [4], [The model of #cmd("like") is not cataloged: #cmd("Dataset not found").],
     [413], [0], [Category 6, rc 8: #cmd("The request body is too large"). The body is 16,777,216 bytes or more.],
     [500], [0], [Category 7, rc 16: #cmd("Storage for the request body could not be obtained"). Writes #cmd("MVSMF006E").],
@@ -738,8 +767,8 @@ reason 0, #cmd("Storage for the request body could not be obtained")).
   )
 ]
 
-A body without the field that the form needs, or with a name that is too long,
-answers #cmd("400") with reason 6. A data set rename needs ALTER access to both
+A body without the field that the form needs, or with a name that is too long or
+breaks the name rules, answers #cmd("400") with reason 6. A data set rename needs ALTER access to both
 names, checked before the catalog. A member rename needs UPDATE access to the
 library.
 
@@ -797,6 +826,7 @@ column "Cat/rc" gives category and rc.
     [400], [6/8], [1], [#cmd("Dataset is a partitioned dataset (PDS). Use /ds/{dataset-name}({member-name}) to access members")], [A sequential request for a PDS.],
     [400], [6/8], [1], [#cmd("Dataset is not partitioned (use the dataset endpoint instead)")], [A member request for a data set that is not a PDS.],
     [400], [6/8], [1], [#cmd("Dataset name is too long"), #cmd("Member name is too long"), #cmd("Dataset level is too long")], [A name over the limit (@ref-ds-names).],
+    [400], [6/8], [1], [#cmd("Dataset name contains an invalid character"), #cmd("Member name contains an invalid character"), #cmd("Dataset level contains an invalid character")], [A name or a level that breaks the rules (@ref-ds-names).],
     [400], [6/8], [1], [#cmd("Missing Content-Length or Transfer-Encoding header")], [A write with neither header.],
     [400], [6/8], [1], [#cmd("Invalid volume serial")], [A path with a malformed volume serial (@ref-ds-volume).],
     [400], [6/8], [3], [#cmd("Invalid or missing allocation parameters")], [@ref-ds-create.],

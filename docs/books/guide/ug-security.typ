@@ -383,6 +383,11 @@ this protected data set." The check runs before the data set is looked up, so
 the answer does not tell whether the data set exists. mvsMF writes nothing to
 the console for a refusal.
 
+#idx("job", "submit", "authorization")
+A job submit from a data set is checked in the same way. It needs READ access to
+the data set, for a member to its library, and a refusal is the same report
+(@ug-jobs-submit-ds).
+
 === What Decides Create <ug-security-dsn-create>
 
 #idx("data set", "creating")

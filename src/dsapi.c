@@ -1593,7 +1593,8 @@ int datasetListHandler(Session *session)
 	   An empty dslevel is not an error -- it means "list everything", which is
 	   what extract_level_prefix() already does with it. An over-long one is
 	   refused rather than truncated: silently listing a different level is worse
-	   than saying no, and this refusal is what keeps #337 unreachable. */
+	   than saying no, and this refusal is what keeps #337 unreachable. The
+	   characters are checked on the folded value (dsnchk.h). */
 	if (dslevel && *dslevel) {
 		if (!normalize_dsn(dslevel, dslevel_buf, sizeof(dslevel_buf))) {
 			/* goto quit like every other exit here: dslist is still NULL at
@@ -1601,6 +1602,11 @@ int datasetListHandler(Session *session)
 			   the moment anything is allocated above it. */
 			rc = handle_error(session, ERR_INVALID_PARAM,
 					"Dataset level is too long");
+			goto quit;
+		}
+		if (!dslevel_chars_ok(dslevel_buf)) {
+			rc = handle_error(session, ERR_INVALID_PARAM,
+					"Dataset level contains an invalid character");
 			goto quit;
 		}
 		dslevel = dslevel_buf;

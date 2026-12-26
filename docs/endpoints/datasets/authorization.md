@@ -26,8 +26,10 @@ handler in this file and on the data-set-reference form of
 value), which authorizes the named data set the same way a `GET` would before
 it opens it for the internal reader.
 
-The `dslevel` query parameter of `GET /zosmf/restfiles/ds` is the one
-exception: it is a listing pattern, not a name, and keeps `*` and `%`.
+The `dslevel` query parameter of `GET /zosmf/restfiles/ds` is a listing
+pattern, not a name. It may hold letters, digits, `$ # @`, `-`, `.` and the
+pattern characters `*`, `?` and `%`; the qualifier rules do not apply to it.
+Any other character answers `400 Bad Request`.
 
 ## Attribute per operation
 

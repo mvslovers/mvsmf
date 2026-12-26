@@ -10,7 +10,7 @@
  * and the shape, so that only a well-formed MVS name reaches RACF, the catalog
  * and the open, delete and rename calls.
  *
- * These two functions are the one place that checks the alphabet, so a host
+ * These functions are the one place that checks the alphabet, so a host
  * test can drive every byte value without MVS. Call AFTER the fold (the
  * checked alphabet is upper case only) and BEFORE `require_access()` and
  * before the name reaches a catalog call or `fopen()`/`remove()`/`rename()`.
@@ -61,5 +61,19 @@ int dsname_chars_ok(const char *dsname) asm("MFDSNCHK");
  * @return 1 when the name is well formed, 0 otherwise.
  */
 int member_chars_ok(const char *member) asm("MFMBRCHK");
+
+/**
+ * Does `dslevel` hold only the characters a data set list level may have?
+ *
+ * Those of a data set name (letters, digits, $ # @, hyphen), the dot, and the
+ * pattern characters * ? %. A level is a pattern, so there are no qualifier or
+ * length rules here; `normalize_dsn()` bounds the length to 44.
+ *
+ * @param dslevel  a NUL-terminated value, already folded to upper case. NULL
+ *                 or empty is refused; a caller that accepts an absent level
+ *                 does not ask.
+ * @return 1 when every character is allowed, 0 otherwise.
+ */
+int dslevel_chars_ok(const char *dslevel) asm("MFDSLCHK");
 
 #endif /* DSNCHK_H */

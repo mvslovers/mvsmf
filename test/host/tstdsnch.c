@@ -2,7 +2,8 @@
  * tstdsnch.c - the character and qualifier check of dsnchk.h.
  *
  * dsname_chars_ok()/member_chars_ok() decide whether a name taken from a
- * request is a well-formed MVS name. Every one of the 256 byte values is
+ * request is a well-formed MVS name; dslevel_chars_ok() checks the characters
+ * of a data set list level. Every one of the 256 byte values is
  * driven through here, at the first position (where the rule is narrower: no
  * digit) and at a later one, plus the qualifier and length boundaries.
  *
@@ -161,6 +162,45 @@ main(void)
 	check_ds("A.B.C.D.E.F.G.H", 1);		/* 8 qualifiers */
 	check_ds("A.B.C.D.E.F.G.H.I", 1);	/* 9 qualifiers */
 	check_ds("A.B.C.D.E.F.G.H.I.J.K.L.M.N.O.P.Q.R.S.T.U.V", 1); /* 22 */
+
+	printf("--- list level: every byte value ---\n");
+	{
+		static const char allowed[] =
+			"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$#@-.*?%";
+
+		one[1] = '\0';
+		two[0] = 'A';
+		for (c = 1; c < 256; c++) {
+			int want = strchr(allowed, (char) c) != NULL;
+
+			one[0] = (char) c;
+			snprintf(msg, sizeof(msg),
+				"dslevel_chars_ok(one byte 0x%02X) is %d", c, want);
+			CHECK_EQ(dslevel_chars_ok(one), want, msg);
+			two[1] = (char) c;
+			snprintf(msg, sizeof(msg),
+				"dslevel_chars_ok(\"A\" + 0x%02X) is %d", c, want);
+			CHECK_EQ(dslevel_chars_ok(two), want, msg);
+		}
+	}
+
+	printf("--- list level: patterns ---\n");
+	{
+		static const char *const good[] = {
+			"SYS1", "A.B.*", "**", "CURL*", "A?B", "A%B", "SYS1.",
+			"$MASTER.#A.@B-C"
+		};
+		size_t	i;
+
+		for (i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
+			snprintf(msg, sizeof(msg),
+				"dslevel_chars_ok(\"%s\") is 1", good[i]);
+			CHECK_EQ(dslevel_chars_ok(good[i]), 1, msg);
+		}
+		CHECK_EQ(dslevel_chars_ok(""), 0, "an empty level is not asked");
+		CHECK_EQ(dslevel_chars_ok(NULL), 0, "no level");
+		CHECK_EQ(dslevel_chars_ok("sys1"), 0, "checked after the fold only");
+	}
 
 	return mbt_test_summary("TSTDSNCH");
 }

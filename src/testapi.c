@@ -13,6 +13,7 @@
 #include <mvs/link.h>     /* clib_find_cde -- fn=textsum (#425) */
 #include <ibm/mvs/ihacde.h>
 #include <ibm/mvs/ihaxtlst.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +23,7 @@
 #include "httpcgi.h"
 #include "testapi.h"
 #include "dsapi.h"            /* dslist_locked -- fn=listds (#436) */
+#include "dsnchk.h"           /* dslevel_chars_ok -- fn=listds */
 #include "blkptrk.h"          /* blocks_per_track -- fn=dscb (#439) */
 #include "listfail.h"         /* list_outcome -- fn=listds (#360) */
 #include "jobauth.h"
@@ -439,9 +441,26 @@ static int text_copy_thunk(struct text_copy *tc) {
   return 0;
 }
 
+/* Fold the level of fn=listds into out and check its length and characters.
+ * An empty level stays valid, as it is for the data set list. */
+__asm__("\n&FUNC	SETC 'take_list_level'");
+static int take_list_level(const char *level, char *out, size_t outlen) {
+  size_t n = strlen(level);
+  size_t i;
+
+  if (n > outlen - 1)
+    return -1;
+  for (i = 0; i < n; i++)
+    out[i] = (char)toupper((unsigned char)level[i]);
+  out[n] = '\0';
+
+  return (n == 0 || dslevel_chars_ok(out)) ? 0 : -1;
+}
+
 int testHandler(Session *session) {
   int rc = 0;
   char *fn = NULL;
+  char level_buf[45] = "SYS1"; /* fn=listds */
 
   /* The whole endpoint is one surface behind one profile (#460): fn=cmd and
    * fn=mtt reach the console, fn=abend and fn=denyopen fault the worker, and a
@@ -469,6 +488,18 @@ int testHandler(Session *session) {
   if (strcmp(fn, "denyopen") == 0)
     return testDenyOpen(session);
 
+  /* fn=listds checks its level like the data set list does, while a 400 can
+   * still be sent. */
+  if (strcmp(fn, "listds") == 0) {
+    char *level =
+        (char *)http_get_env(session->httpc, (const UCHAR *)"QUERY_LEVEL");
+
+    if (level && take_list_level(level, level_buf, sizeof(level_buf)) != 0)
+      return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
+                               CATEGORY_SERVICE, RC_ERROR, 1,
+                               "Invalid level", NULL, 0);
+  }
+
   session->headers_sent = 1;
   if ((rc = http_resp(session->httpc, 200)) < 0)
     goto quit;
@@ -486,16 +517,12 @@ int testHandler(Session *session) {
 
   /* --- fn=listds ------------------------------------------------ */
   if (strcmp(fn, "listds") == 0) {
-    char *level =
-        (char *)http_get_env(session->httpc, (const UCHAR *)"QUERY_LEVEL");
+    const char *level = level_buf;
     char *filter =
         (char *)http_get_env(session->httpc, (const UCHAR *)"QUERY_FILTER");
     DSLIST **dslist = NULL;
     unsigned i, count;
     int nomem;
-
-    if (!level)
-      level = "SYS1";
 
     dslist = dslist_locked(session, level, filter);
     /* NULL with ENOMEM is a storage shortage, not an empty level (#360) */

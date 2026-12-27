@@ -42,12 +42,13 @@ send_body() {
 large_post_skip() {
 	local version="${MVSMF_HTTPD_VERSION:-}"
 	local stc="${MVSMF_HTTPD_STC:-HTTPD}"
+	local base_url="$1"
 
 	if [[ -z "$version" ]]; then
 		version=$(curl -s -K "$MVSMF_CURLRC" -X PUT \
 			-H "Content-Type: application/json" \
 			--data-binary "{\"cmd\":\"F ${stc},D V\"}" \
-			"$1/zosmf/restconsoles/consoles/defcn" |
+			"${base_url}/zosmf/restconsoles/consoles/defcn" |
 			jq -r '."cmd-response" // empty' 2>/dev/null | tr '\r' '\n' |
 			sed -n 's/.*HTTPD140I HTTPD \([^ ]*\).*/\1/p' | head -n 1)
 	fi

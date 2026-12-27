@@ -46,7 +46,7 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   where a directory exists now answers "File or directory already exists"
   instead of "Is a directory" (#599).
 
-## [1.4.2] - 2026-12-26
+## [1.4.2] - 2026-12-27
 
 A fix release for 1.4.1. Names taken from a request are checked before they are
 used, a job submit from a data set requires READ on it, and the create request

@@ -178,6 +178,8 @@ cleanup_datasets() {
 	curl -s -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${TEST_HYPH}" >/dev/null 2>&1 || true
 	curl -s -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.VOLDEL" >/dev/null 2>&1 || true
 	curl -s -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.BODY" >/dev/null 2>&1 || true
+	curl -s -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.BODYMDL" >/dev/null 2>&1 || true
+	curl -s -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.BODYNONE" >/dev/null 2>&1 || true
 }
 
 # =========================================================================
@@ -4076,6 +4078,166 @@ for TE in length chunked; do
 		"rename with 65536 bytes is read ($TE)"
 done
 rm -f "$BODY_FILE"
+
+# =========================================================================
+# Request body length cases (create, issue #651)
+#
+# POST /zosmf/restfiles/ds/{dsn} with and without Content-Type, with a
+# Content-Length and chunked. In the long bodies the required fields are the
+# last bytes, so a 201 with the expected attributes shows that the whole body
+# was read.
+# =========================================================================
+echo ""
+echo "--- Request body length cases (create, issue #651) ---"
+
+LEN_DSN="${MVSMF_USER}.CURL.BODY"
+LEN_MODEL="${MVSMF_USER}.CURL.BODYMDL"
+LEN_NONE="${MVSMF_USER}.CURL.BODYNONE"
+LEN_URL="${BASE_URL}/zosmf/restfiles/ds/${LEN_DSN}"
+LEN_MODEL_URL="${BASE_URL}/zosmf/restfiles/ds/${LEN_MODEL}"
+LEN_NONE_URL="${BASE_URL}/zosmf/restfiles/ds/${LEN_NONE}"
+LEN_WANT="PS FB 80 3120"
+LEN_FILE=$(mktemp)
+
+len_cleanup() {
+	local url
+	for url in "$LEN_URL" "$LEN_MODEL_URL" "$LEN_NONE_URL"; do
+		curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "$url" 2>/dev/null || true
+	done
+	rm -f "$LEN_FILE"
+}
+mvsmf_on_exit len_cleanup
+
+# curl picks its own chunk size, so chunks of a given size need a raw request.
+# send_chunks PATH CONTENT_TYPE FILE CHUNK_SIZE prints the HTTP status.
+send_chunks() {
+	# The token comes from the environment, so it is never an argument.
+	python3 - "$MVSMF_HOST" "$MVSMF_PORT" "$@" <<-'PYEOF'
+		import os, socket, sys
+		host, port, path, ctype, name = sys.argv[1], int(sys.argv[2]), *sys.argv[3:6]
+		size = int(sys.argv[6])
+		body = open(name, "rb").read()
+		head = (f"POST {path} HTTP/1.1\r\nHost: {host}:{port}\r\n"
+		        f"Cookie: LtpaToken2={os.environ['MVSMF_TOKEN']}\r\n"
+		        "Connection: close\r\nTransfer-Encoding: chunked\r\n")
+		if ctype:
+		    head += f"Content-Type: {ctype}\r\n"
+		wire = b"".join(b"%X\r\n%s\r\n" % (len(part), part)
+		                for part in (body[i:i + size] for i in range(0, len(body), size)))
+		s = socket.create_connection((host, port), timeout=90)
+		s.sendall((head + "\r\n").encode() + wire + b"0\r\n\r\n")
+		status = s.makefile("rb").read().split()
+		print(status[1].decode() if len(status) > 1 else "000")
+		s.close()
+	PYEOF
+}
+
+# len_create LABEL CONTENT_TYPE FRAMING: POSTs LEN_FILE, expects 201 and the
+# attributes, and deletes the data set again. FRAMING is length, chunked, or a
+# chunk size in bytes.
+len_create() {
+	local label="$1" type="$2" framing="$3" code attrs
+	case "$framing" in
+		length|chunked) code=$(send_body POST "$LEN_URL" "$type" "$LEN_FILE" "$framing") ;;
+		*) code=$(send_chunks "/zosmf/restfiles/ds/${LEN_DSN}" "$type" "$LEN_FILE" "$framing") ;;
+	esac
+	if [[ "$code" != "201" ]]; then
+		fail "$label" "expected HTTP 201, got ${code}"
+	else
+		attrs=$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds?dslevel=${LEN_DSN}" |
+			jq -r --arg d "$LEN_DSN" '.items[]? | select(.dsname == $d) |
+				"\(.dsorg) \(.recfm) \(.lrecl) \(.blksz)"')
+		if [[ "$attrs" == "$LEN_WANT" ]]; then
+			pass "$label (HTTP 201, ${attrs})"
+		else
+			fail "$label" "dsorg recfm lrecl blksz: expected '${LEN_WANT}', got '${attrs}'"
+		fi
+	fi
+	curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "$LEN_URL"
+}
+
+printf '{%s}' "$ALLOC_FIELDS" > "$LEN_FILE"
+assert_http_status "201" \
+	"$(send_body POST "$LEN_MODEL_URL" application/json "$LEN_FILE")" \
+	"create the model for like="
+
+for LEN_TYPE in application/json ""; do
+	if [[ -n "$LEN_TYPE" ]]; then
+		LEN_CT="with Content-Type"
+	else
+		LEN_CT="without Content-Type"
+	fi
+	for LEN_FRAMING in length chunked 16 1; do
+		case "$LEN_FRAMING" in
+			length)  LEN_HOW="Content-Length" ;;
+			chunked) LEN_HOW="chunked" ;;
+			*)       LEN_HOW="chunks of ${LEN_FRAMING}" ;;
+		esac
+		for LEN_SIZE in short 4095 4096 8000 like=; do
+			LEN_LABEL="create, ${LEN_SIZE} body, ${LEN_CT}, ${LEN_HOW}"
+			if [[ "$LEN_FRAMING" == [0-9]* ]] && ! command -v python3 >/dev/null 2>&1; then
+				skip "${LEN_LABEL} (needs python3)"
+				continue
+			fi
+			if [[ "$LEN_FRAMING" == length && "$LEN_SIZE" == [0-9]* && -n "$POST_SKIP" ]]; then
+				skip "${LEN_LABEL}: $POST_SKIP"
+				continue
+			fi
+			case "$LEN_SIZE" in
+				short) printf '{%s}' "$ALLOC_FIELDS" > "$LEN_FILE" ;;
+				like=) printf '{"like":"%s"}' "$LEN_MODEL" > "$LEN_FILE" ;;
+				*)     front_pad_json "$LEN_FILE" "$LEN_SIZE" "$ALLOC_FIELDS" ;;
+			esac
+			len_create "$LEN_LABEL" "$LEN_TYPE" "$LEN_FRAMING"
+		done
+	done
+done
+
+# Without Content-Type: what is refused, and the 64 KB limit
+for LEN_FRAMING in length chunked; do
+	: > "$LEN_FILE"
+	assert_http_status "400" \
+		"$(send_body POST "$LEN_NONE_URL" "" "$LEN_FILE" "$LEN_FRAMING")" \
+		"create with an empty body, without Content-Type ($LEN_FRAMING)"
+
+	printf '{"x":1}' > "$LEN_FILE"
+	assert_http_status "400" \
+		"$(send_body POST "$LEN_NONE_URL" "" "$LEN_FILE" "$LEN_FRAMING")" \
+		"create without the required fields, without Content-Type ($LEN_FRAMING)"
+
+	front_pad_json "$LEN_FILE" 65537 "$ALLOC_FIELDS"
+	assert_http_status "413" \
+		"$(send_body POST "$LEN_NONE_URL" "" "$LEN_FILE" "$LEN_FRAMING")" \
+		"create with 65537 bytes, without Content-Type ($LEN_FRAMING)"
+
+	LEN_LABEL="create with 65536 bytes, without Content-Type ($LEN_FRAMING)"
+	if [[ "$LEN_FRAMING" == length && -n "$POST_SKIP" ]]; then
+		skip "${LEN_LABEL}: $POST_SKIP"
+	else
+		front_pad_json "$LEN_FILE" 65536 "$ALLOC_FIELDS"
+		len_create "$LEN_LABEL" "" "$LEN_FRAMING"
+	fi
+done
+
+# No body is sent: the announced length alone is refused.
+assert_http_status "413" \
+	"$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 -X POST \
+		-K "$MVSMF_CURLRC" -H "Content-Type:" -H "Expect:" \
+		-H "Content-Length: 16777216" "$LEN_NONE_URL")" \
+	"create announcing 16777216 bytes, without Content-Type"
+
+BODY=$(curl -s -w '\n%{http_code}' -K "$MVSMF_CURLRC" \
+	"${BASE_URL}/zosmf/restfiles/ds?dslevel=${LEN_NONE}")
+assert_http_status "200" "$(echo "$BODY" | tail -1)" "list after the refused creates"
+assert_json_field "$(echo "$BODY" | sed '$d')" \
+	"[.items[] | select(.dsname == \"${LEN_NONE}\")] | length" "0" \
+	"the refused creates left no data set"
+
+assert_http_status "200" \
+	"$(curl -s -o /dev/null -w '%{http_code}' -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/info")" \
+	"GET /zosmf/info still answers"
+
+len_cleanup
 
 # =========================================================================
 # Summary

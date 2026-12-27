@@ -210,7 +210,7 @@ body shown for the status 401 above, which is the answer for a wrong password. T
 under #cmd("/zosmf/") that HTTPD protects with #cmd("AUTH=TOKEN") get the plain
 401 of HTTPD. Neither HTTPD nor RAKF writes a message for a refused login. RAKF
 1.2.x with a missing or invalid user table is a product that does this (measured
-on TK5; TK4- was not measured). The cure and the signs in the log are in the
+on TK5 before Update 6; TK4- was not measured). The cure and the signs in the log are in the
 _mvsMF User's Guide_, "Setting Up Security", and in the HTTPD documentation:
 correct the tables of RAKF before the IPL and restart HTTPD.
 

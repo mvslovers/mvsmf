@@ -353,7 +353,8 @@ A request for another service gets the plain 401 of HTTPD:
 
 #screen(raw(read("../ex/ug-first/open-jobs.txt"), block: true))
 
-Both sessions were typed against a TK5 system whose RAKF had no user table. The
+Both sessions were typed against a TK5 system before Update 6 whose RAKF had no
+user table. The
 two answers are the same as for a wrong password and for a missing
 credential, so the client cannot tell this cause from a mistyped password.
 HTTPD writes no message for a refused login. The console message at the start

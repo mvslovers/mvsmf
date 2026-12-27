@@ -37,8 +37,10 @@ The installation needs these parts on the system:
       resolves from the user ID and the password or the token. The job access
       described in @ug-install-upgrade needs RAKF 2.0.0 or later. So do the
       commands #cmd("RDEFINE") and #cmd("PERMIT") that define the console
-      profile: the RAKF in the TK5 image is older and takes the profile as lines
-      in #cmd("PROFILES") (@ug-security-console-old).],
+      profile. TK5 carries RAKF 2.1.1 from Update 6 on, and Update 6 already has
+      the profile (@ug-install-tk5). TK5 before Update 6 carries an older RAKF,
+      which takes the profile as lines in #cmd("PROFILES")
+      (@ug-security-console-old).],
     [JES2], [The jobs service reads the JES2 checkpoint and spool data sets
       (@ug-install-jes).],
   )
@@ -176,6 +178,23 @@ The library keeps its name, so the STEPLIB of HTTPD needs no change. The new
 library is on another volume than the one that TK5 carries. If your system
 authorizes HTTPD by library, the APF entry has to name that volume
 (@ug-install-apf).
+
+=== What TK5 Update 6 Has Already <ug-install-tk5-settings>
+
+#idx("TK5", "settings of Update 6")#idx("SYS2.SYSINLIB")#idx("JESSPOOL", "on TK5")
+TK5 Update 6 carries RAKF 2.1.1, and the settings that mvsMF needs are in place.
+There is nothing to add:
+
+- The HTTPD parmlib member, #cmd("SYS2.SYSINLIB(HTTPPRM0)"), holds the four
+  #cmd("MOD=MVSMF") routes.
+- The member #cmd("PROFILES") of #cmd("SYS1.SECURE.CNTL") holds the resource
+  #cmd("MVSMF.CONSOLE") of the class #cmd("FACILITY"): no universal access,
+  READ for the group #cmd("ADMIN"), to which #cmd("HERC01") belongs
+  (@ug-security-console).
+- It also holds profiles of the class #cmd("JESSPOOL") for #cmd("*"): universal
+  access READ, UPDATE for #cmd("ADMIN"). So *every user lists and reads the jobs
+  of every user*, and a member of #cmd("ADMIN") also cancels and purges them.
+  To narrow this, see @ug-security-jesspool.
 
 == Allocating the Libraries <ug-install-alloc>
 
@@ -650,17 +669,17 @@ Do these steps in this order, then continue with 1.4.2 as above.
   jobs of their own, and a started task that a client found with
   #cmd("owner=*") disappears from the list. @ug-security describes the profiles
   and the setup step by step. The job authorization is described and tested
-  for RAKF 2.0.0 or later. A RAKF before 2.0.0, such as the one in the TK5
-  image, has no class table and has not been tested with job profiles. Without
-  a profile, every user sees only their own jobs.
+  for RAKF 2.0.0 or later. A RAKF before 2.0.0, such as the one of TK5 before
+  Update 6, has no class table and has not been tested with job profiles.
+  Without a profile, every user sees only their own jobs.
 + *Prepare the console profile.* Version 1.4.0 checks READ access to the
   resource #cmd("MVSMF.CONSOLE") in the class #cmd("FACILITY") for every
   console request and every request of the diagnostic endpoint, and it refuses
   every user, an administrator included, until the profile exists and READ is
   granted. Define it as in @ug-security-console, and grant READ to those who
   may issue operator commands. With RAKF 2.0.0 or later use the commands
-  #cmd("RDEFINE") and #cmd("PERMIT"). A RAKF before 2.0.0, such as the one in
-  the TK5 image, does not have them: write the two lines into
+  #cmd("RDEFINE") and #cmd("PERMIT"). A RAKF before 2.0.0, such as the one of
+  TK5 before Update 6, does not have them: write the two lines into
   #cmd("PROFILES") as @ug-security-console-old shows. The user ID that deploys
   and restarts HTTPD needs READ too, or its restart is abandoned.
 + *Stop HTTPD.* Send #cmd("P HTTPD") and wait for #cmd("HTTPD099I"). Stopped, no

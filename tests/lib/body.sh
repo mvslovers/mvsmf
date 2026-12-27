@@ -6,8 +6,12 @@
 #
 #   pad_json FILE SIZE FIELDS
 #       writes the object {FIELDS,"pad":"x..."} of exactly SIZE bytes
+#   front_pad_json FILE SIZE FIELDS
+#       writes the object {    ...    FIELDS} of exactly SIZE bytes: the filler
+#       comes first, so FIELDS are the last bytes of the body
 #   send_body METHOD URL CONTENT_TYPE FILE [length|chunked]
-#       sends FILE and prints the HTTP status
+#       sends FILE and prints the HTTP status; an empty CONTENT_TYPE sends no
+#       Content-Type header at all
 #   large_post_skip BASE_URL
 #       prints why a large POST with a Content-Length cannot reach mvsMF on
 #       this server, or nothing if it can
@@ -30,10 +34,21 @@ pad_json() {
 	} > "$file"
 }
 
+front_pad_json() {
+	local file="$1" size="$2" fields="$3"
+	local n=$((size - ${#fields} - 2))
+	{
+		printf '{'
+		head -c "$n" /dev/zero | tr '\0' ' '
+		printf '%s}' "$fields"
+	} > "$file"
+}
+
 send_body() {
 	local method="$1" url="$2" type="$3" file="$4" framing="${5:-length}"
 	local te=()
 	[[ "$framing" == "chunked" ]] && te=(-H "Transfer-Encoding: chunked")
+	# "Content-Type:" with no value also removes the header curl would add.
 	curl -s -o /dev/null -w '%{http_code}' -K "$MVSMF_CURLRC" -X "$method" \
 		-H "Content-Type: $type" -H "Expect:" ${te[@]+"${te[@]}"} \
 		--data-binary "@$file" "$url"

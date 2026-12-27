@@ -13,6 +13,9 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 
 ### Changed
 
+- Built with cc370 1.6.6, up from 1.6.3. The linker (`ld370`) up to 1.6.5
+  could leave a section out of a load module without any message and with
+  return code 0 (mvslovers/cc370#1052). libc370 stays at 2.29.1.
 - Creating a data set accepts only known values for `dsorg` (`PS`, `PSU`, `PO`,
   `POU`, `DA`, `DAU`), `recfm` (`F`, `V` or `U`, followed by any of `B`, `S`,
   `T`, `A`, `M`, each at most once, `A` and `M` not together) and `alcunit`

@@ -9,7 +9,7 @@ statically linked C runtime, so the libc370 version named in an entry below is
 the one *this* module was built against. Relinking the server does not change
 it, and `HTTPD005I` reports the server's, not mvsMF's.
 
-## [1.4.2] - 2026-12-26
+## [1.4.2] - 2026-12-27
 
 A fix release for 1.4.1. Names taken from a request are checked before they are
 used, a job submit from a data set requires READ on it, and the create request

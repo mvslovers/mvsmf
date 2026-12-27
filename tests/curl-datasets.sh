@@ -443,6 +443,60 @@ else
 	fail "partial wildcard returned results" "expected >0 items"
 fi
 
+# --- List datasets (wildcard %: exactly one character, mvsmf#617) ---
+echo ""
+echo "--- List Datasets (wildcard %) ---"
+
+# Status line and data set names of one list request, for a level that is
+# already URL-encoded ("%" is sent as %25).
+list_level() {
+	curl -s -w '\n%{http_code}' -K "$MVSMF_CURLRC" \
+		"${BASE_URL}/zosmf/restfiles/ds?dslevel=$1"
+}
+
+# assert_listed <level> <dsname> <true|false> <label>
+assert_listed() {
+	local body code found
+	body=$(list_level "$1")
+	code=$(echo "$body" | tail -1)
+	found=$(echo "$body" | sed '$d' |
+		jq --arg n "$2" '[.items[].dsname] | index($n) != null' 2>/dev/null)
+	if [ "$code" = "200" ] && [ "$found" = "$3" ]; then
+		pass "$4"
+	else
+		fail "$4" "HTTP $code, $2 listed: ${found:-no answer}, expected $3"
+	fi
+}
+
+assert_listed "SYS1.MACLI%25" "SYS1.MACLIB" true \
+	"% at the end of the second qualifier"
+assert_listed "SYS1.MA%25LIB" "SYS1.MACLIB" true \
+	"% inside the second qualifier"
+assert_listed "${MVSMF_USER}.CURL.TESTS%25Q" "$TEST_SEQ" true \
+	"% inside the third qualifier"
+assert_listed "SYS1.MACLIB%25" "SYS1.MACLIB" false \
+	"% does not stand for no character"
+assert_listed "SYS1.MACL%25" "SYS1.MACLIB" false \
+	"% does not stand for two characters"
+
+# In the first qualifier there is no catalog level to search below; % must
+# answer there as * does.
+for STUB in "SYS%25.MACLIB SYS*.MACLIB" "SY%251.MACLIB SY*1.MACLIB"; do
+	read -r WITH_PCT WITH_STAR <<<"$STUB"
+	# the names and the status line, on one line
+	PCT=$(list_level "$WITH_PCT" |
+		jq -cS 'if type == "object" then [.items[].dsname] else . end' |
+		tr '\n' ' ')
+	STAR=$(list_level "$WITH_STAR" |
+		jq -cS 'if type == "object" then [.items[].dsname] else . end' |
+		tr '\n' ' ')
+	if [ -n "$PCT" ] && [ "$PCT" = "$STAR" ]; then
+		pass "$WITH_PCT answers as $WITH_STAR does ($PCT)"
+	else
+		fail "$WITH_PCT answers as $WITH_STAR does" "%: $PCT  *: $STAR"
+	fi
+done
+
 # --- List datasets (character a level may not hold) ---
 echo ""
 echo "--- List Datasets (invalid character in the level) ---"

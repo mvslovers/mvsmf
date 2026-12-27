@@ -45,6 +45,9 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   A directory takes up to 255 characters, as before. A request to create a file
   where a directory exists now answers "File or directory already exists"
   instead of "Is a directory" (#599).
+- `%` in the `dslevel` value of the data set list is now a wildcard, next to
+  `*` and `?`, and stands for exactly one character. It was compared
+  literally, so a level holding it answered 200 with an empty list (#617).
 
 ## [1.4.2] - 2026-12-27
 

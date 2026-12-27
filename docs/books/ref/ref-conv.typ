@@ -548,7 +548,7 @@ decides on that character:
 The string function, the escaped string function and the array element function
 all follow @ref-conv-esctab, and none of them cuts a long text.
 
-#note[This is the behaviour of mvsMF 1.4.0. In 1.3.0 and earlier the escaped
+#note[This is the behaviour from mvsMF 1.4.0 on. In 1.3.0 and earlier the escaped
 string function and the array element function wrote only the double quote, the
 backslash, the carriage return, the line feed and the tab with an escape. Every
 other byte went out as it was, and the plain string function escaped nothing and

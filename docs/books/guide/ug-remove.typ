@@ -26,12 +26,12 @@ previous level to go back to (@ug-install-accept). The install job
 #cmd("MVSMFINS") ends after the #cmd("APPLY") and does not. After the accept job
 the #cmd("UCLIN") statements, which edit the inventory directly, are the way
 back. Before it, the function is applied and not accepted: the header of the
-accept job says that a #cmd("RESTORE") can still take it out. That was not run on
-this package. @ug-remove-applied tells what the inventory holds in that state.
+accept job says that a #cmd("RESTORE") can still take it out. That was run only
+in the case of @ug-install-upgrade-back. @ug-remove-applied tells what the inventory holds in that state.
 
 == Freeing the Inventory <ug-remove-uclin>
 
-#idx("UCLIN", "removal")#idx("TZMF141")#idx("FMID", "spent ids")
+#idx("UCLIN", "removal")#idx("TZMF142")#idx("FMID", "spent ids")
 The module #cmd("MVSMF") is the only element of the product. Delete the
 element entries as well as the SYSMOD entries. SMP4 keys the ownership of an
 element on #cmd("MOD(MVSMF)"). If the SYSMOD id is free and the module still
@@ -45,7 +45,8 @@ Each of the two zones needs its own block. #cmd("CDS") is the target zone and
 #tab(caption: [The SYSMOD ids of mvsMF])[
   #table(columns: (1.2in, 1.2in, 1fr),
     [SYSMOD], [mvsMF release], [Note],
-    [#cmd("TZMF141")], [1.4.1], [The current release. It deletes #cmd("TZMF140").],
+    [#cmd("TZMF142")], [1.4.2], [The current release. It deletes #cmd("TZMF141") and #cmd("TZMF140").],
+    [#cmd("TZMF141")], [1.4.1], [Spent.],
     [#cmd("TZMF140")], [1.4.0], [Spent.],
     [#cmd("TZMF130")], [1.3.0], [Spent.],
     [#cmd("TZMF120")], [1.2.0], [Spent.],
@@ -59,7 +60,7 @@ entry of the type #cmd("FUNCTION") that says the next release deleted it. One
 such entry remains per upgrade. If the job names only the current release and
 its predecessor, older entries stay in the zone, and no message reports them.
 
-This job removes all five ids from both zones:
+This job removes all six ids from both zones:
 
 ```
 //MVSMFUCL JOB (SYS),'MVSMF UNINSTALL',
@@ -68,9 +69,10 @@ This job removes all five ids from both zones:
 //UCLIN   EXEC SMPAPP
 //SMPCNTL  DD *
  UCLIN CDS .
-  DEL SYSMOD(TZMF141) MOD(MVSMF) .
+  DEL SYSMOD(TZMF142) MOD(MVSMF) .
   DEL MOD(MVSMF) .
   DEL LMOD(MVSMF) .
+  DEL SYSMOD(TZMF142) .
   DEL SYSMOD(TZMF141) .
   DEL SYSMOD(TZMF140) .
   DEL SYSMOD(TZMF130) .
@@ -79,8 +81,9 @@ This job removes all five ids from both zones:
  ENDUCL .
  RESETRC .
  UCLIN ACDS .
-  DEL SYSMOD(TZMF141) MOD(MVSMF) .
+  DEL SYSMOD(TZMF142) MOD(MVSMF) .
   DEL MOD(MVSMF) .
+  DEL SYSMOD(TZMF142) .
   DEL SYSMOD(TZMF141) .
   DEL SYSMOD(TZMF140) .
   DEL SYSMOD(TZMF130) .
@@ -96,18 +99,17 @@ A #cmd("DEL") that finds its entry reports #cmd("HMA2550 UPDATE COMPLETE"). A
 #cmd("HMA2560"), and the #cmd("UCLIN") block ends with return code 08. That is
 no fault: the id is free, and the statements after it still run. A system that
 never held every release lacks some of the ids, and the job above ends with
-return code 08 there. This is the output of the job of 1.4.0 on a system that
-had only ever held 1.4.0. The job of 1.4.0 had four ids, and its first
-statement named #cmd("TZMF140"). The system had no #cmd("TZMF110"), so the job
-ended with return code 08. The job of this section, for 1.4.1, has the
-statements for #cmd("TZMF141") on top. It was not run:
+return code 08 there. This is the output of the job above on a TK5 test system
+that had held 1.3.0, 1.4.0 and 1.4.2, and never 1.1.0. All #cmd("DEL")
+statements but the two for #cmd("TZMF110") found their entry:
 
 #screen(raw(read("../ex/ug-remove/uclin-release.txt"), block: true))
 
 *The first statement names the id that owns the module.* The job is written for
-a system at 1.4.1. On a system whose newest release is 1.4.0, the module belongs
-to #cmd("TZMF140"). Write #cmd("TZMF140") in the first #cmd("DEL") of both
-blocks instead of #cmd("TZMF141"). This follows from the ownership rule and
+a system at 1.4.2. On a system whose newest release is 1.4.1, the module belongs
+to #cmd("TZMF141"). Write #cmd("TZMF141") in the first #cmd("DEL") of both
+blocks instead of #cmd("TZMF142"), and in the same way #cmd("TZMF140") on a
+system at 1.4.0. This follows from the ownership rule and
 from the failure of @ug-remove-dev, where the first statement named an id that
 did not own the module. It was not run. If you are not sure, ask SMP which id
 owns the module (@ug-remove-dev-detect).
@@ -120,24 +122,24 @@ whole #cmd("UCLIN ACDS") block after the return code 08 of the first one
 === Applied but Not Accepted <ug-remove-applied>
 
 If the install job ran and the accept job did not, the two zones differ. This is
-what a TK5 test system held after #cmd("MVSMFINS") of 1.4.1, as an upgrade from
-1.4.0:
+what a TK5 test system held after #cmd("MVSMFINS") of 1.4.2, as an upgrade from
+1.4.1:
 
-- The target zone has #cmd("TZMF141") with the status #cmd("REC APP"), and
-  #cmd("TZMF140") as a deleted function (#cmd("DELBY = TZMF141")).
-- The distribution zone does not have #cmd("TZMF141"): a #cmd("LIST") reports it
-  as not found. #cmd("TZMF140") is still there with the status
+- The target zone has #cmd("TZMF142") with the status #cmd("REC APP"), and
+  #cmd("TZMF141") as a deleted function (#cmd("DELBY = TZMF142")).
+- The distribution zone does not have #cmd("TZMF142"): a #cmd("LIST") reports it
+  as not found. #cmd("TZMF141") is still there with the status
   #cmd("REC APP ACC RGN"), and it owns #cmd("MOD(MVSMF)").
 - #cmd("MVSMF.MVSMFLOD") still exists, and #cmd("MVSMF.AMVSMFLD") still holds the
-  module of 1.4.0.
+  module of 1.4.1.
 
 The job of @ug-remove-uclin is written for the accepted state, where
-#cmd("TZMF141") owns the module in both zones. In the state above the
-distribution zone names #cmd("TZMF140") as the owner. Write #cmd("TZMF140") in the
-first #cmd("DEL") of the #cmd("UCLIN ACDS") block, and keep #cmd("TZMF141") in
+#cmd("TZMF142") owns the module in both zones. In the state above the
+distribution zone names #cmd("TZMF141") as the owner. Write #cmd("TZMF141") in the
+first #cmd("DEL") of the #cmd("UCLIN ACDS") block, and keep #cmd("TZMF142") in
 the first #cmd("DEL") of the #cmd("UCLIN CDS") block. This follows from the
 ownership rule. The #cmd("UCLIN") job was not run on a system in this state. The
-statement #cmd("DEL SYSMOD(TZMF141)") in the #cmd("UCLIN ACDS") block then names
+statement #cmd("DEL SYSMOD(TZMF142)") in the #cmd("UCLIN ACDS") block then names
 an id that the zone does not hold: it reports #cmd("HMA2532") and the block ends
 with return code 08, which is no fault, as above. #cmd("MVSMF.MVSMFLOD") is in
 the list of @ug-remove-delete. The #cmd("LIST") step of @ug-remove-check does not
@@ -156,6 +158,8 @@ zones:
 //LIST    EXEC SMPAPP
 //SMPCNTL  DD *
  RESETRC .
+ LIST CDS  SYSMOD(TZMF142) .
+ LIST ACDS SYSMOD(TZMF142) .
  LIST CDS  SYSMOD(TZMF141) .
  LIST ACDS SYSMOD(TZMF141) .
  LIST CDS  SYSMOD(TZMF140) .
@@ -192,7 +196,7 @@ section says #cmd("TZMF150"), read your id.
 On a system that holds #cmd("TZMF150"), the first statement of the job fails in
 the target zone. The screen shows the job of 1.4.0, where the first statement
 named #cmd("TZMF140"), which does not own the module. The first statement of the
-job of @ug-remove-uclin names #cmd("TZMF141") and fails in the same way for the
+job of @ug-remove-uclin names #cmd("TZMF142") and fails in the same way for the
 same reason. That was not run:
 
 #screen(raw(read("../ex/ug-remove/dev-fail.txt"), block: true))
@@ -219,7 +223,7 @@ Ask SMP which id owns the module:
 ```
 
 The releases of mvsMF that SMP installs are #cmd("TZMF110"), #cmd("TZMF120"),
-#cmd("TZMF130"), #cmd("TZMF140") and #cmd("TZMF141"). If #cmd("FMID") is one of
+#cmd("TZMF130"), #cmd("TZMF140"), #cmd("TZMF141") and #cmd("TZMF142"). If #cmd("FMID") is one of
 them, the job of @ug-remove-uclin is the one to run, with the id that you found
 in the first #cmd("DEL") statement of both blocks. Any other #cmd("FMID") means that you are
 in this section. On a system that holds the development build the output reads:
@@ -231,11 +235,11 @@ in this section. On a system that holds the development build the output reads:
 Run the job of @ug-remove-uclin with three changes:
 
 + The owner of the module is the development id. In both zones, the first
-  #cmd("DEL") statement names #cmd("TZMF150") instead of #cmd("TZMF141").
+  #cmd("DEL") statement names #cmd("TZMF150") instead of #cmd("TZMF142").
 + #cmd("DEL SYSMOD(TZMF150) .") is added in both zones, above the one for
-  #cmd("TZMF141").
+  #cmd("TZMF142").
 + #cmd("LIST CDS SYSMOD(TZMF150) .") and #cmd("LIST ACDS SYSMOD(TZMF150) .") are
-  added to the #cmd("LIST") step of @ug-remove-check. It has twelve statements
+  added to the #cmd("LIST") step of @ug-remove-check. It has fourteen statements
   then, and every one of them must show its id as not found. The test systems
   ran the job of 1.4.0, whose #cmd("LIST") step had ten statements with the
   development id.
@@ -270,8 +274,8 @@ the older releases. The target zone is clean, the distribution zone is not:
 === Installing the Release Afterwards
 
 This section was measured with the release of 1.4.0, whose SYSMOD is
-#cmd("TZMF140"). The lines below name that id. The package of 1.4.1 was not
-installed over a development build.
+#cmd("TZMF140"). The lines below name that id. The packages of 1.4.1 and 1.4.2
+were not installed over a development build.
 
 If a release is to follow, do not undo the configuration and do not scratch the
 libraries (@ug-remove-config, @ug-remove-delete). The configuration stays, and
@@ -284,7 +288,7 @@ development build.
 The install of 1.4.0 over the cleaned system, with the install job and without
 #cmd("MVSMFALC"), ends with return code 00. The package of 1.4.0 is one job: its
 install job runs #cmd("APPLY") and #cmd("ACCEPT"), and #cmd("HMA2380") reports the
-copy into both libraries. In the package of 1.4.1 the #cmd("APPLY") of the install
+copy into both libraries. In the packages of 1.4.1 and 1.4.2 the #cmd("APPLY") of the install
 job #cmd("MVSMFINS") prints the line for #cmd("LIBRARY=LINKLIB"), and the
 #cmd("ACCEPT") of the accept job #cmd("MVSMFACC") prints the line for
 #cmd("LIBRARY=AMVSMFLD"). The apply of 1.4.0 prints:
@@ -323,7 +327,7 @@ the new #cmd("MVSMF") into #cmd("MVSMF.LINKLIB"). Then the #cmd("ACCEPT") fails:
 The target zone says #cmd("FMID = TZMF140"), while the distribution zone still
 says #cmd("FMID = TZMF150"), and #cmd("MVSMF.AMVSMFLD") got no #cmd("HMA2380")
 line. That was measured with the install job of 1.4.0, where the #cmd("ACCEPT")
-was a step of the job. In 1.4.1 the #cmd("ACCEPT") is a step of the accept job,
+was a step of the job. Since 1.4.1 the #cmd("ACCEPT") is a step of the accept job,
 and this case was not run with it. After every accept job, check the return code
 of the #cmd("ACCEPT") and the #cmd("HMA2380") line for #cmd("AMVSMFLD"), not only
 those of the #cmd("APPLY") of the install job.
@@ -354,19 +358,21 @@ development build over it. A missing id in a #cmd("UCLIN") block did not stop
 the statements after it (#cmd("TZMF120") followed by #cmd("TZMF110") on the
 MVS/CE system).
 
+*The removal job for 1.4.2* (@ug-remove-uclin) was run on TK5 test systems, on
+one that had held 1.4.1 and 1.4.2 and on one that had held 1.3.0, 1.4.0 and
+1.4.2. After it, the #cmd("LIST") of every id and of #cmd("MOD(MVSMF)") reported
+it as not found. On the first system the data sets were then scratched
+(@ug-remove-delete), and a new install of 1.4.2 with its accept job went
+through.
+
 *What has not been measured.* A system with an older history than
 #cmd("TZMF110"). A second development build installed over the first. A
 development build under another throwaway id than #cmd("TZMF150"). The removal
 of the product after a development build, that is this section followed by
-@ug-remove-config and @ug-remove-delete. A production system. The removal job
-for 1.4.1 (@ug-remove-uclin), with #cmd("TZMF141") as the owner and
-#cmd("TZMF140") as its tombstone, and the install of 1.4.1 over a development
-build. The #cmd("NOT SEL") that the install of 1.4.1 gives on a system that
-still holds #cmd("TZMF130") (@ug-install-upgrade, @ug-install-job). This step
-follows from the ownership rule of SMP4 and from the build file; no system ran
-it. The upgrade from 1.3.0 through 1.4.0 to 1.4.1, and from 1.4.0 to 1.4.1, was
-run with the published packages on a TK5 test system, with the install job and
-the accept job of 1.4.1 (@ug-install-accept).
+@ug-remove-config and @ug-remove-delete. A production system. The install of
+1.4.2 over a development build. The upgrade from 1.3.0 through 1.4.0, and the
+upgrade from 1.4.1, were run with the packages on TK5 test systems
+(@ug-install-upgrade).
 
 == Undoing the Configuration <ug-remove-config>
 

@@ -488,16 +488,26 @@ BACK_FILE=$(mktemp)
 CTL_PATH="${BASE_URL}/zosmf/restfiles/fs${WORK_DIR}/body-limit"
 BIG_PATH="${BASE_URL}/zosmf/restfiles/fs${WORK_DIR}/big.bin"
 
+POST_SKIP=$(large_post_skip "$BASE_URL")
+
 for TE in length chunked; do
 	pad_json "$BODY_FILE" 65537 '"type":"file","mode":"rw-r--r--"'
 	assert_http_status "413" \
 		"$(send_body POST "$CTL_PATH" application/json "$BODY_FILE" "$TE")" \
 		"create with 65537 bytes ($TE)"
 
-	pad_json "$BODY_FILE" 65536 '"type":"file","mode":"rw-r--r--"'
-	assert_http_status "201" \
-		"$(send_body POST "$CTL_PATH" application/json "$BODY_FILE" "$TE")" \
-		"create with 65536 bytes ($TE)"
+	if [[ "$TE" == length && -n "$POST_SKIP" ]]; then
+		skip "create with 65536 bytes ($TE): $POST_SKIP"
+		# the utility requests below work on this file
+		curl -s -o /dev/null -X POST -K "$MVSMF_CURLRC" \
+			-H "Content-Type: application/json" \
+			-d '{"type":"file","mode":"rw-r--r--"}' "$CTL_PATH"
+	else
+		pad_json "$BODY_FILE" 65536 '"type":"file","mode":"rw-r--r--"'
+		assert_http_status "201" \
+			"$(send_body POST "$CTL_PATH" application/json "$BODY_FILE" "$TE")" \
+			"create with 65536 bytes ($TE)"
+	fi
 
 	pad_json "$BODY_FILE" 65537 '"request":"chtag","action":"list"'
 	assert_http_status "413" \

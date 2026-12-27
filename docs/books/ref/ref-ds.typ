@@ -206,9 +206,28 @@ makes no RAKF check for this request (@ref-ds-auth).
 
 #idx("dslevel", "wildcards")
 The level may hold the characters of @ref-ds-names. Another character answers
-#cmd("400") with #cmd("Dataset level contains an invalid character"). The level
-may contain the wildcard characters #cmd("*") and #cmd("?").
-#cmd("%") is accepted and is not a wildcard here. The
+#cmd("400") with #cmd("Dataset level contains an invalid character"). Some of
+these characters are wildcards:
+
+#tab(caption: [Wildcards in #cmd("dslevel")])[
+  #table(columns: (0.9in, 1fr),
+    [Character], [Stands for],
+    [#cmd("*"), #cmd("**")], [A run of characters, across qualifiers: none or
+      more at the end of the level, at least one when more of the level
+      follows.],
+    [#cmd("%"), #cmd("?")], [Exactly one character. It may be the period between
+      two qualifiers.],
+  )
+]
+
+#cmd("SYS1.MACLI%") lists #cmd("SYS1.MACLIB")\; #cmd("SYS1.MACLIB%") does not.
+#cmd("USER.TEST%DATA") lists #cmd("USER.TEST.DATA"). In a URL, #cmd("%") is
+written #cmd("%25"): #cmd("dslevel=SYS1.MACLI%25"). _Change from mvsMF 1.4.2:_
+#cmd("%") was not a wildcard, and a level that held it gave an empty list.
+
+The catalog is searched below the qualifiers in front of the first wildcard. A
+level with a wildcard in its first qualifier (#cmd("SYS%.MACLIB"),
+#cmd("SYS*")) has none, and answers #cmd("200") with an empty list. The
 level #cmd("HLQ.**") gives the same list as the bare level #cmd("HLQ"). A level
 with a dot and no wildcard lists the data set of exactly that name, if it is
 cataloged, and every data set below it.

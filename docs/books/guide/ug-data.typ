@@ -214,8 +214,12 @@ counts the items. A level that matches nothing gives the status #cmd("200") and
 an empty #cmd("items"). The level may hold letters, digits, #cmd("$ # @"),
 #cmd("-"), periods, #cmd("*"), #cmd("?") and #cmd("%"). Another character
 answers #cmd("400") with #cmd("Dataset level contains an invalid character").
-The level may contain the wildcard characters
-#cmd("*") and #cmd("?"). The _mvsMF Reference_ lists every field.
+The characters #cmd("*"), #cmd("?") and #cmd("%") are wildcards: #cmd("*")
+stands for a run of characters, #cmd("?") and #cmd("%") each for exactly one. In
+a URL, #cmd("%") is written #cmd("%25"). #cmd("%") is a wildcard from mvsMF
+1.5.0\; an earlier version takes only #cmd("*") and #cmd("?"). A wildcard in the
+first qualifier gives an empty list. The _mvsMF Reference_ describes the
+wildcards and lists every field.
 
 mvsMF makes no RAKF check for this request. A user sees every data set that the
 catalog holds for the level.

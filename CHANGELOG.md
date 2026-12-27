@@ -31,6 +31,11 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 
 ### Fixed
 
+- Creating a data set the caller may not create ended, on TK5 and other systems
+  at the same service level of the MVS allocation routines, in "Internal server
+  error (abend S130)". mvsMF now checks the authority (ALTER on the new name)
+  before it allocates, and answers the documented "Dynamic allocation Error".
+  Such a refusal no longer writes a RAKF message to the console (#621).
 - A recursive delete of a USS directory (`X-IBM-Option: recursive`) did not
   check the length of the paths it built inside the tree. A path of 256
   characters or more was cut, and the delete then acted on the shortened path,

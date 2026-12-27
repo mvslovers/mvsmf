@@ -15,13 +15,31 @@ no member granularity — and a rename checks both names. A denial answers the
 reference's `500` / category 4 body (#315); it no longer reaches the S913 that
 OPEN used to raise and the router's ESTAE turned into a generic 500.
 
-**One gap remains, deliberate and ticketed:** create (POST) is still implicit
-(#329). `__dsalcf()` is SVC 99, not an OPEN, so it fell outside #228's site
-list. RAKF *does* refuse it (measured) and the reference's dynalloc `500` is the
-right answer — see `docs/endpoints/datasets/authorization.md` and **do not add
-an authorization body there**. What is open is that the decision runs under
-whatever ACEE sits in `ASXBSENV`, which is the last ambient dependency in the
-data set API.
+**Create (POST) is checked too, and answers differently (#621; #329 had left it
+to the allocation).** `create_from_body()` asks `http_check_auth()` for ALTER
+ahead of `__dsalcf()`. A refusal is the reference's dynalloc `500`, so it does
+not go through `require_access()` — **do not add an authorization body there**.
+
+The check is not decoration. SVC 99 reaches DADSM Allocate, which issues RACDEF
+*before* it RESERVEs the VTOC. On the service level TK5 carries (`IGG0325A`
+UZ67577, `IGG0325G` UZ60516) a RACDEF return code of 4 or 8 leaves through the
+common exit, which DEQs `SYSVTOC` all the same: abend S130. MVS/CE, at the older
+level, does not. It is not a mvsMF, libc370 or RAKF defect — a batch step with
+`DISP=NEW` on a refused name takes the same abend (`IEF197I SYSTEM ERROR DURING
+ALLOCATION`). RAKF answers RACDEF from the routine that answers RACHECK and asks
+for ALTER, so the pre-check reaches the same verdict.
+
+What is left to the allocation:
+
+- **RC 4, no profile covers the name.** `http_check_auth()` permits it, and on
+  that service level the create abends S130. Only without a `DATASET *`
+  profile.
+- **RACDEF runs under whatever ACEE sits in `ASXBSENV`**, the last ambient
+  dependency in the data set API. A less privileged identity left there by
+  another worker can still refuse a permitted caller.
+
+**The refusal is not logged.** `racf_auth()` asks with `LOG=NONE`, so no
+`RAKF000A` line appears, as for every other data set refusal.
 
 **Jobs authorize per job through the RACF class JESSPOOL (#440, the model of
 FTPD 1.3.0; it replaced #345's "no authorization at all").** User-facing rules,

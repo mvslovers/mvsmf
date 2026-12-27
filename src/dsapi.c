@@ -3573,6 +3573,18 @@ process_rename(Session *session, const char *target_dsn,
 static int create_from_body(Session *session, const char *dsname,
                             const char *body);
 
+/* The one answer for a create that did not allocate -- for want of space, over
+   a name that is taken, or for want of authority (#317). The last must not be
+   told apart from the others. */
+__asm__("\n&FUNC    SETC 'ds_dynerr'");
+static int
+send_dynalloc_error(Session *session)
+{
+	return sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,
+		CATEGORY_DYNALLOC, RC_DYNALLOC_ERROR, REASON_DYNALLOC_ERROR,
+		ERR_MSG_DYNALLOC_ERROR, NULL, 0);
+}
+
 __asm__("\n&FUNC    SETC 'DAPI0004'");
 int datasetCreateHandler(Session *session)
 {
@@ -3828,19 +3840,31 @@ create_from_body(Session *session, const char *dsname, const char *body)
 			alcunit, primary, secondary, dirblk);
 	}
 
+	/* A caller who may not create the name never reaches __dsalcf() (#621).
+	   The allocation itself refuses them too, but on some DADSM service levels
+	   its failure path releases the VTOC it has not reserved yet, and the
+	   request ends in abend S130. ALTER is what the security product asks for
+	   when the allocation defines a new data set, and http_check_auth() lets a
+	   name with no profile through, as before.
+
+	   The answer is the allocation error, NOT require_access()'s "not
+	   authorized": see send_dynalloc_error(). */
+	if (http_check_auth(session->httpc, "DATASET", dsname,
+			RACF_ATTR_ALTER) != 0) {
+		return send_dynalloc_error(session);
+	}
+
 	/* Allocate the dataset */
 	rc = __dsalcf(ddname, "%s", opts);
 	if (rc != 0) {
-		/* No WTO. Both reachable failures are the client's -- a name they may
-		   not use, or parameters that do not fit -- and a client-caused
-		   condition belongs in the response and nowhere else: consapi.c reads
-		   the Master Trace Table, so one retried create becomes a flood served
-		   back out of mvsMF's own console API. The security case is not lost
-		   either way, because RAKF logs the denial itself (RAKF0005/RAKF000A,
-		   with the userid and the data set name). */
-		return sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,
-			CATEGORY_DYNALLOC, RC_DYNALLOC_ERROR, REASON_DYNALLOC_ERROR,
-			ERR_MSG_DYNALLOC_ERROR, NULL, 0);
+		/* No WTO, here or above. Both reachable failures are the client's -- a
+		   name they may not use, or parameters that do not fit -- and a
+		   client-caused condition belongs in the response and nowhere else:
+		   consapi.c reads the Master Trace Table, so one retried create becomes
+		   a flood served back out of mvsMF's own console API. Note that a
+		   refusal by the check above is not logged by RAKF either: racf_auth()
+		   asks with LOG=NONE, as for every other data set refusal. */
+		return send_dynalloc_error(session);
 	}
 
 	/* Free the DD allocation */

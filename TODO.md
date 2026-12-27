@@ -149,7 +149,7 @@ the next case).
 | 6 | #257, #335 | one class, two tickets | a repro without a proxy |
 | 7 | ~~#347~~ | fixed in PR #459 and PR #505, merged: **who** is gated (fail-closed check in the handlers, `FACILITY MVSMF.CONSOLE`, console and `/zosmf/test`; #460) | **which commands** stays a policy — measured, nothing to delegate to |
 | 8 | #234 | `type:research` | measuring the reference |
-| 9 | #329 | `type:research` | **one measurement** — see *RAKF* |
+| 9 | ~~#329~~ | closed; the explicit check on create came with #621 | — |
 | 10 | #345 | superseded by #440 | done with #440; #417 cancel done (PR open) |
 | 11 | #195 | split from #214 — not the same bug | one two-snapshot measurement |
 | 12 | #291 | reclassified — hygiene, not stability | nothing |
@@ -372,16 +372,11 @@ ASCII side, `Content-Type: …;charset=`.
 `xmit370`'s split between well-formed UTF-8 and Latin-1 is worth borrowing. Decide
 GET and PUT together; a reject changes the round-trip property.
 
-### 9 · #329 — dataset create is authorized only by the ambient ACEE
+### 9 · ~~#329 — dataset create is authorized only by the ambient ACEE~~
 
-**The endpoint is not unauthorized and the response shape is settled** (#315,
-#317): RAKF refuses the allocation and the refusal must stay indistinguishable
-from any other dynalloc failure. *Do not add an authorization body here.* What is
-open is only **which identity decides** — SVC 99 runs under whatever sits in
-`ASXBSENV`, the last ambient dependency left after #228.
-
-The cheap unblocked step is a measurement, and it decides whether the fix exists
-at all: what does RACHECK answer for a name with no catalog entry and no DSCB?
+Done with #621: create asks for ALTER with the caller's ACEE before it allocates
+(`internals/authorization.md`, which also names what is still left to the
+allocation).
 
 ### 10 · #345 — restjobs has no authorization model
 
@@ -524,14 +519,9 @@ flagged `blocked:rakf` and ranked out. **No mvsMF issue meets that test**, and t
 is measured, not an omission — `httpd/TODO.md`, reconciled the same day, lists
 `mvslovers/mvsmf#329` and `#345` under *"Unblocked and outside this repo"*.
 
-What *is* off the table is one **branch** of each. Both keep their ranking above,
-on their unblocked branch:
+What *is* off the table is one **branch** of #345, which keeps its ranking above
+on its unblocked branch:
 
-- **#329** — resolution **B** (wait for the per-task ACEE to make the ambient value
-  correct by construction) is `MVS-sysgen/RAKF#5`. Resolution **A** is entirely
-  ours and starts with a free measurement. If that measurement kills A, the honest
-  outcome is to write B into `docs/endpoints/datasets/authorization.md` and stop —
-  not to wait.
 - **#345** — JESINTERFACELEVEL **2** delegates to a `JESSPOOL` class RAKF does not
   have. **Level 1** (jobname = userid plus at most one character) needs no security
   product and is implementable today. The policy is ours under either.
@@ -542,8 +532,7 @@ owns that story across all five projects — **do not re-rank it here**; update 
 status line there.
 
 #345 is **not** evidence for httpd#176: JES spool has no RAKF gate on 3.8j at all,
-so no ACEE decides anything on that path. #329 is that bug's shape; #345 is a
-policy vacuum.
+so no ACEE decides anything on that path; #345 is a policy vacuum.
 
 ---
 
@@ -879,7 +868,7 @@ Pointers only — the reasoning lives in the closing comments.
   failure goes nowhere. One convention, not three decisions. #267 also says how
   to find the rest of the class mechanically rather than by reading — see its
   entry under *Recently closed*.
-- **The authorization endgame** — ~~#347~~, #329, #345, with `httpd#176` behind
+- **The authorization endgame** — ~~#347~~, ~~#329~~, #345, with `httpd#176` behind
   them. #347 looked like the least blocked until its measurement came back
   empty: there is no console authority to delegate to, so the gate on *who* went
   into the handlers and a RAKF resource instead (PR #459, PR #505, merged); which

@@ -16,7 +16,7 @@ by Mike Rayborn's **HTTPD** server, which must be installed and running.
 |---|---|
 | **httpd** | **4.2.0 or later; run 4.5.1 or later.** The token login calls `http_new_session()`, which first appeared in 4.2.0, and mvsMF cannot test for it at run time (#363): on an older server the login abends the CGI. Install httpd first, then mvsMF. These instructions also assume the unversioned product data sets httpd carries since 4.1.0. The startup message `HTTPD001I HTTPD <version> READY` names the level that runs. **Why 4.5.1:** mvsMF does no login check of its own. It takes the identity of every caller from httpd. From 4.5.1 httpd checks, at login, that the answer of the security system belongs to the user who logged in, and refuses the login if it does not. Earlier versions of httpd accept every login, whatever user ID and password are given, when they run on a system with an old RAKF (release 1.2.x, that is, before RAKF 2.0.0) whose user and profile tables are missing or invalid. If you run an earlier httpd on RAKF 1.2.x, update httpd to 4.5.1 or later before you install mvsMF. What httpd 4.5.1 does at every start, and how to cure the state, is in [A security system that accepts any user ID](#a-security-system-that-accepts-any-user-id). |
 | **RAKF 2.0.0 or later** | Only to see jobs of other users: the class `JESSPOOL` that decides this is in the class table of RAKF 2.0.0 and later. Without the class every user sees only their own jobs. See [Job spool authorization](jesspool.md). |
-| **RAKF** | For the console service and `/zosmf/test`, in every case: they are open only to a user that RAKF reports as holding READ on `FACILITY MVSMF.CONSOLE` (see step 4). The RAKF commands `RDEFINE` and `PERMIT` that step 4 uses to define the profile **come with RAKF 2.0.0**; the RAKF in the TK5 image is older and takes the profile as lines in `PROFILES` (step 4, *RAKF before 2.0.0*). mvsMF asks the system's RACHECK service through libc370's `racf_auth()` and permits only the answer 0, so a system where that service answers anything else, "not protected" (4) included, refuses everybody. It has not been run on a system without RAKF. |
+| **RAKF** | For the console service and `/zosmf/test`, in every case: they are open only to a user that RAKF reports as holding READ on `FACILITY MVSMF.CONSOLE` (see step 4). The RAKF commands `RDEFINE` and `PERMIT` that step 4 uses to define the profile **come with RAKF 2.0.0**. TK5 carries RAKF 2.1.1 from Update 6 on, and Update 6 already has the profile ([TK5: mvsMF is already there](#tk5-mvsmf-is-already-there)). TK5 before Update 6 carries an older RAKF, which takes the profile as lines in `PROFILES` (step 4, *RAKF before 2.0.0*). mvsMF asks the system's RACHECK service through libc370's `racf_auth()` and permits only the answer 0, so a system where that service answers anything else, "not protected" (4) included, refuses everybody. It has not been run on a system without RAKF. |
 | **UFSD 1.5.2** | Only for the USS endpoints (`/zosmf/restfiles/fs`). Everything else works without it. **Run the 1.5.2 server.** UFSD servers before 1.5.2 could give one disk block to two files while a file was being written: the write reported success and the file held another file's data in that block (measured on UFSD 1.4.0 and 1.5.1; assume every release since 1.3.0 is affected). mvsMF writes USS files through that server, so a `PUT` to a USS file can be hit. UFSD 1.5.2 stops it and does not undo it: compare files written earlier with a copy, or write them again, and do not rely on `F UFSD,REBUILD` as a repair. The fix is in the server; mvsMF needs no rebuild, because UFSD 1.5.2 leaves the client library unchanged. Steps and details: the [UFSD 1.5.2 release page](https://github.com/mvslovers/ufsd/releases/tag/v1.5.2). Since 1.4.0 mvsMF is built with the client library of UFSD 1.5.1, which reports failures the 1.4.0 library hid (a refused request, a rejected write), so a USS request that could answer success with 1.3.0 can now answer with an error report. The server-side fixes of UFSD 1.5.0 and 1.5.1 (inodes lost when files are removed, a file read that could report end of file early, races in the server's queues on systems with more than one processor) are not in an older server either. An older server is not refused: the USS tests of this release passed against a UFSD 1.4.0 server, but that is a build finding, not a licence to run one. |
 | **JES2 usermod `SYZJ201`** | Only for `retcode` on submitted jobs. Without it every job reports `"retcode": null`. See [The `SYZJ201` usermod](https://github.com/mvslovers/mvsmf/blob/main/README.md#the-syzj201-usermod) in the project README. |
 
@@ -59,6 +59,18 @@ have moved that library out of the way. Do not install into it.
 4. **Start HTTPD** and check the version (section 5). The STEPLIB needs no
    change. The new library is on another volume, so a system that authorizes
    HTTPD by library needs the APF entry for that volume (section 2).
+
+**What TK5 Update 6 has already.** It carries RAKF 2.1.1, and the settings of
+step 4 are in place, so step 4 has nothing to add:
+
+- the HTTPD parmlib member, `SYS2.SYSINLIB(HTTPPRM0)`, holds the four
+  `MOD=MVSMF` routes;
+- `PROFILES` of `SYS1.SECURE.CNTL` holds `FACILITY MVSMF.CONSOLE`: no universal
+  access, READ for the group `ADMIN`, to which `HERC01` belongs;
+- `PROFILES` also holds profiles of the class `JESSPOOL` for `*`: universal
+  access READ, UPDATE for `ADMIN`. So **every user lists and reads the jobs of
+  every user**, and a member of `ADMIN` also cancels and purges them. To narrow
+  this, see [Job spool authorization](jesspool.md).
 
 ## 1. Receive and install
 
@@ -298,9 +310,17 @@ console and `/zosmf/test` refuse everybody until you have defined the profile
 and granted READ.
 
 **Which RAKF do you have?** The RAKF commands `RDEFINE` and `PERMIT` come with
-**RAKF 2.0.0**. The RAKF in the TK5 image is older and does not have them: in a
-batch TSO step `RDEF` answers `IKJ56500I COMMAND RDEF NOT FOUND`, and `HELP
-RDEFINE` and `HELP PERMIT` answer that the command is not found. If yours answers like that, skip to *RAKF before 2.0.0* below.
+**RAKF 2.0.0**. TK5 carries **RAKF 2.1.1 from Update 6 on**, with the commands,
+and Update 6 already has the profile ([TK5: mvsMF is already
+there](#tk5-mvsmf-is-already-there)). TK5 before Update 6 carries an older RAKF
+without them.
+
+The test is the command itself. Run the `RDEF` command shown below in a batch
+TSO step. An older RAKF answers `IKJ56500I COMMAND RDEF NOT FOUND`: skip to
+*RAKF before 2.0.0*. A RAKF with the commands answers `RDEFINE:`, also when the
+profile exists already (`RDEFINE: Profile already defined`). Do not test with
+`HELP`: TK5 Update 6 has the commands, and `HELP RDEFINE` and `HELP PERMIT`
+answer `COMMAND ... NOT FOUND` there all the same.
 
 **With RAKF 2.0.0 or later: do not edit `PROFILES` by hand; RAKF's maintainer
 recommends the commands.**
@@ -367,8 +387,8 @@ Three things to know:
 
 ### RAKF before 2.0.0: write the lines into `PROFILES`
 
-A RAKF without `RDEFINE` and `PERMIT`, such as the one in the TK5 image, has no
-other way: you write the two lines of the example above into the member
+A RAKF without `RDEFINE` and `PERMIT`, such as the one of TK5 before Update 6,
+has no other way: you write the two lines of the example above into the member
 `PROFILES` of `SYS1.SECURE.CNTL` yourself. Do this only on such a system. On
 RAKF 2.0.0 or later use the commands: a wrong hand-written table aborts the
 reload (the abends are in [Job spool authorization](jesspool.md), *Writing
@@ -392,7 +412,7 @@ FACILITYMVSMF.CONSOLE                               MVSCONS READ
 ```
 
 The first line closes the resource for everybody, the second lets the group
-`MVSCONS` in. On the TK5 image the layout was measured with the group `ADMIN`
+`MVSCONS` in. On TK5 before Update 6 the layout was measured with the group `ADMIN`
 in the second line; `MVSCONS` is the group of this example. The users who may
 use the console must be connected to the group you name in the member `USERS` of
 `SYS1.SECURE.CNTL`; this guide does not describe that member for an older RAKF.
@@ -443,11 +463,11 @@ resolved by HTTPD, and every request runs under the identity that HTTPD hands
 over. So the answer to every login depends on a security system that says *no*
 to a user it does not know.
 
-**RAKF before 2.0.0 does not always say no.** The RAKF in the TK5 image
+**RAKF before 2.0.0 does not always say no.** The RAKF of TK5 before Update 6
 (RAKF 1.2.x) loads its user table from `SYS1.SECURE.CNTL(USERS)` at the IPL.
 When that table is missing or invalid, it answers every logon with return code
 0. RAKF 2.0.0 and later (the RAKF of MVS/CE) refuse a user they do not know.
-This was measured on TK5; TK4- was not measured. A `USERS` line with a blank
+This was measured on TK5 before Update 6; TK4- was not measured. A `USERS` line with a blank
 password is enough to make the table invalid: the load stops with
 `RAKFUIDS2  INPUT DATA INVALID OR OUT OF SEQ.` and `RAKFUIDSX  ** PROGRAM
 TERMINATED **`.
@@ -621,9 +641,9 @@ you start the new level:
 - define the profile and grant READ to those who may issue operator commands,
   **the deploy user included** (step 4, *Who may use the console service*). With
   RAKF 2.0.0 or later use the commands `RDEFINE` and `PERMIT`. A RAKF before
-  2.0.0, such as the one in the TK5 image, does not have them: write the two
-  lines into `PROFILES` as step 4 shows under *RAKF before 2.0.0*, then reload
-  with `S RAKFPROF`;
+  2.0.0, such as the one of TK5 before Update 6, does not have them: write the
+  two lines into `PROFILES` as step 4 shows under *RAKF before 2.0.0*, then
+  reload with `S RAKFPROF`;
 - add the fourth route line of step 4 to the HTTPD parmlib member, before
   `/zosmf/*`. An existing system has the three lines of 1.3.0. The check in
   mvsMF does not depend on the line, but the line makes HTTPD refuse a user
@@ -643,8 +663,8 @@ reload with `S RAKFPROF`: **with these commands, do not edit `PROFILES` by hand;
 RAKF's maintainer recommends the commands.** The rules, the commands and examples
 are in [Job spool authorization](jesspool.md) (section *Create the profiles
 with the RAKF commands*). The job authorization is described and tested for
-RAKF 2.0.0 or later. A RAKF before 2.0.0, such as the one in the TK5 image, has
-no class table and has not been tested with job profiles. Without a profile,
+RAKF 2.0.0 or later. A RAKF before 2.0.0, such as the one of TK5 before Update
+6, has no class table and has not been tested with job profiles. Without a profile,
 every user sees only their own jobs, as the prerequisites say.
 
 `RESTORE` and `REJECT` are not the way to make room for a new level. Both are

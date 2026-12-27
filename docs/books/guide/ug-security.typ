@@ -37,8 +37,10 @@ sorted, refuse a group line that has no universal line, and do not write a
 profile twice. A hand-edited file that is wrong aborts the reload and, on
 RAKF 2.0.0, keeps JES2 from starting at the next IPL.
 @ug-security-jp-byhand is a reference for reading an existing file and for
-repairing a broken one. A RAKF before 2.0.0, such as the one in the TK5 image,
-does not have the commands. For the console profile it takes lines in
+repairing a broken one. TK5 carries RAKF 2.1.1 from Update 6 on, with the
+commands\; @ug-install-tk5-settings says which profiles it already has. A RAKF
+before 2.0.0, such as the one of TK5 before Update 6, does not have the
+commands. For the console profile it takes lines in
 #cmd("PROFILES"): @ug-security-console-old. The job authorization with the class
 #cmd("JESSPOOL") is described and tested for RAKF 2.0.0 or later only. The
 older RAKF has no class table and has not been tested with job profiles.]
@@ -305,12 +307,12 @@ The owner of the new job is the caller.
 #idx("security product", "accepts any user ID")
 mvsMF has no login of its own. A login is a question that HTTPD asks RAKF, and
 the answer is worth something only if RAKF says no to a user that it does not
-know. RAKF 2.0.0 and later do. RAKF 1.2.x, the version in the TK5 image, does
+know. RAKF 2.0.0 and later do. RAKF 1.2.x, the version of TK5 before Update 6, does
 not always. It loads its user table from #cmd("SYS1.SECURE.CNTL(USERS)") at the
 IPL. When the table is missing or invalid, it answers every logon with return
 code 0. A line of #cmd("USERS") with a blank password is enough to make the
 table invalid: the load stops with #cmd("RAKFUIDS2  INPUT DATA INVALID OR OUT OF SEQ.") and #cmd("RAKFUIDSX  ** PROGRAM TERMINATED **"). This was measured on
-TK5. TK4- was not measured.
+TK5 before Update 6. TK4- was not measured.
 
 HTTPD 4.5.1 and later test for this state. At every start HTTPD makes one logon
 with the reserved user ID #cmd("HTTPPRB") and a password that cannot be right.
@@ -631,11 +633,20 @@ error. Define the profile before you start the new version
 === Define the Profile on a RAKF before 2.0.0 <ug-security-console-old>
 
 #idx("MVSMF.CONSOLE", "RAKF before 2.0.0")#idx("TK5")#idx("PROFILES member")
-The commands #cmd("RDEFINE") and #cmd("PERMIT") come with RAKF 2.0.0. The RAKF
-in the TK5 image is older and does not have them. In a batch TSO step
-#cmd("RDEF") answers #cmd("IKJ56500I COMMAND RDEF NOT FOUND"), and
-#cmd("HELP RDEFINE") and #cmd("HELP PERMIT") answer that the command is not
-found. On such a system you write the lines of the
+The commands #cmd("RDEFINE") and #cmd("PERMIT") come with RAKF 2.0.0. TK5
+carries RAKF 2.1.1 from Update 6 on, with the commands, and already has this
+profile (@ug-install-tk5-settings). TK5 before Update 6 carries an older RAKF
+without them.
+
+The test is the command itself. Run the #cmd("RDEF") command of
+@ug-security-console in a batch TSO step. An older RAKF answers
+#cmd("IKJ56500I COMMAND RDEF NOT FOUND"). A RAKF with the commands answers
+#cmd("RDEFINE:"), also when the profile exists already
+(#cmd("RDEFINE: Profile already defined")). Do not test with #cmd("HELP"):
+TK5 Update 6 has the commands, and #cmd("HELP RDEFINE") and #cmd("HELP PERMIT")
+answer #cmd("COMMAND ... NOT FOUND") there all the same.
+
+On a system with the older RAKF you write the lines of the
 profile into the member #cmd("PROFILES") of #cmd("SYS1.SECURE.CNTL") yourself.
 Do this only there. On RAKF 2.0.0 or later use the commands: a wrong
 hand-written table aborts the reload (@ug-security-jp-byhand).
@@ -659,7 +670,7 @@ FACILITYMVSMF.CONSOLE                               CONSOPS READ
 ```)
 
 The first line closes the resource for everybody. The second lets the group
-#cmd("CONSOPS") in. On the TK5 image the layout was measured with the group
+#cmd("CONSOPS") in. On TK5 before Update 6 the layout was measured with the group
 #cmd("ADMIN") in the second line; #cmd("CONSOPS") is the group of the example in
 this chapter. The users who may use the console must be connected to the group
 you name in the member #cmd("USERS") of #cmd("SYS1.SECURE.CNTL"). This book

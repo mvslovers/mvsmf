@@ -4047,17 +4047,23 @@ BODY_DS="${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.BODY"
 ALLOC_FIELDS='"dsorg":"PS","recfm":"FB","lrecl":80,"blksize":3120,"alcunit":"TRK","primary":1,"secondary":1'
 RENAME_FIELDS="\"request\":\"rename\",\"from-dataset\":{\"dsn\":\"${MVSMF_USER}.CURL.NOSUCH\"}"
 
+POST_SKIP=$(large_post_skip "$BASE_URL")
+
 for TE in length chunked; do
 	pad_json "$BODY_FILE" 65537 "$ALLOC_FIELDS"
 	assert_http_status "413" \
 		"$(send_body POST "$BODY_DS" application/json "$BODY_FILE" "$TE")" \
 		"create with 65537 bytes ($TE)"
 
-	pad_json "$BODY_FILE" 65536 "$ALLOC_FIELDS"
-	assert_http_status "201" \
-		"$(send_body POST "$BODY_DS" application/json "$BODY_FILE" "$TE")" \
-		"create with 65536 bytes ($TE)"
-	curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "$BODY_DS"
+	if [[ "$TE" == length && -n "$POST_SKIP" ]]; then
+		skip "create with 65536 bytes ($TE): $POST_SKIP"
+	else
+		pad_json "$BODY_FILE" 65536 "$ALLOC_FIELDS"
+		assert_http_status "201" \
+			"$(send_body POST "$BODY_DS" application/json "$BODY_FILE" "$TE")" \
+			"create with 65536 bytes ($TE)"
+		curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "$BODY_DS"
+	fi
 
 	pad_json "$BODY_FILE" 65537 "$RENAME_FIELDS"
 	assert_http_status "413" \

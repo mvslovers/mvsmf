@@ -3616,9 +3616,10 @@ HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
 	"${BASE_URL}/zosmf/restfiles/ds/${EXT_DSN}")
 assert_http_status "201" "$HTTP_CODE" "extents: create the one-track data set"
 
-# 1500 records of 80 bytes: about 6.5 tracks of three 6160-byte blocks, so five
-# or six secondary extents of one track each
-HTTP_CODE=$(seq 1 1500 | awk '{ printf "EXTENT FIXTURE RECORD %05d\n", $1 }' \
+# 2400 records of 80 bytes are 32 blocks of 6160: more than three tracks on a
+# 3390 (8 blocks a track), and still within 16 extents where a track holds only
+# two or three
+HTTP_CODE=$(seq 1 2400 | awk '{ printf "EXTENT FIXTURE RECORD %05d\n", $1 }' \
 	| curl -s -w '%{http_code}' -o /dev/null \
 	-X PUT -K "$MVSMF_CURLRC" \
 	-H "Content-Type: application/octet-stream" \

@@ -742,29 +742,45 @@ attributes that were given, and #cmd("SPACE=unit(primary,secondary,dirblk)").
 ]
 
 The last report covers every failure of the allocation. It does not tell a
-refusal by RAKF, a lack of space, and any other cause apart. The failure writes
-no operator message.
+refusal by RAKF, a lack of space, and any other cause apart. mvsMF writes no
+operator message for it.
 
 === The Two RAKF Checks of a Create <ref-ds-create-rakf>
 
 #idx("create", "RAKF checks")#idx("master catalog")#idx("catalog alias")
-mvsMF makes the security check of the data set class for a create through the
-dynamic allocation, not through a call of its own. Two checks apply, in this
-order.
+Two checks of the class #cmd("DATASET") apply to a create, in this order. From
+mvsMF 1.5.0, mvsMF makes the first one itself, before the allocation, and the
+operating system makes the second one during the allocation. Before 1.5.0, the
+system makes both.
 
 #tab(caption: [The checks of a create])[
   #table(columns: (0.4in, 1fr),
     [Step], [Check],
-    [1], [The #cmd("DATASET") resource of the new name. RAKF permits a name whose first qualifier is the ID of the user. Under any other first qualifier the user needs ALTER access through a profile.],
-    [2], [When the first qualifier of the name has no catalog alias, so that the data set is cataloged in the master catalog: UPDATE access to the master catalog, the #cmd("DATASET") resource #cmd("SYS1.VSAM.MASTER.CAT").],
+    [1], [ALTER access to the resource of the new name. RAKF permits a name whose first qualifier is the ID of the user. Under any other first qualifier the user needs the access through a profile. After a refusal nothing is allocated.],
+    [2], [When the first qualifier of the name has no catalog alias, so that the data set is cataloged in the master catalog: UPDATE access to the master catalog. The resource is the name of the catalog, #cmd("SYS1.VSAM.MASTER.CATALOG") on MVS/CE and #cmd("SYS1.MCAT.TK5") on TK5 Update 6.],
   )
 ]
 
 A refusal of either check, and any other failure of the allocation, has the same
 answer: #cmd("500") with the report #cmd("{\"rc\":900,\"category\":8,\"reason\":7,\"message\":\"Dynamic allocation Error\"}").
-The answer does not say which check refused. The security product records the
-refusal in its own log. The profiles are described in “Setting Up Security” in
-the _mvsMF User's Guide_.
+The answer does not say which check refused. The console tells only a part of
+it:
+
+#idx("RAKF000A")#idx("IEC331I")#idx("S130")#idx("abend S130")
+#tab(caption: [What a refused create writes to the console])[
+  #table(columns: (1.7in, 1fr),
+    [Refusal], [Console],
+    [The new name, from mvsMF 1.5.0], [Nothing. An empty console therefore does not rule out a missing authority.],
+    [The master catalog], [#cmd("RAKF0005"), #cmd("RAKF000A") with the master catalog, and #cmd("IEC331I"). #cmd("RAKF000A") shows #cmd("SYS1.VSAM.MASTER.CAT") on MVS/CE and #cmd("SYS1.MCAT.") on TK5 Update 6.],
+    [The new name, before mvsMF 1.5.0], [#cmd("RAKF0005") and #cmd("RAKF000A") with the new name.],
+  )
+]
+
+Before mvsMF 1.5.0, a create that is refused for the new name ends on TK5
+Update 6 in an abend and not in the answer above: #cmd("500") with the message
+#cmd("Internal server error (abend S130)"), and #cmd("MVSMF901E") on the
+console. The profiles are described in “Setting Up Security” in the _mvsMF
+User's Guide_.
 
 == Delete a Data Set or a Member <ref-ds-delete>
 
@@ -835,12 +851,13 @@ data set exists. The check of a volume serial (@ref-ds-volume) comes after it.
     [Access], [Requests],
     [READ], [Read a data set\; read a member\; list the members.],
     [UPDATE], [Write a data set\; write a member\; rename a member\; delete a member.],
-    [ALTER], [Delete a data set\; rename a data set (the old and the new name).],
-    [none], [List data sets\; create a data set. mvsMF asks nothing. The allocation of a create passes two RAKF checks: the new name, then UPDATE on the master catalog when the first qualifier has no catalog alias (@ref-ds-create-rakf).],
+    [ALTER], [Delete a data set\; rename a data set (the old and the new name)\; create a data set (from mvsMF 1.5.0).],
+    [none], [List data sets. Before mvsMF 1.5.0 also create a data set: mvsMF asks nothing, and the allocation makes the check.],
   )
 ]
 
-A name that no profile covers is permitted. The profiles themselves are
+The check permits a name that no profile covers. A create passes a second
+check, at the master catalog (@ref-ds-create-rakf). The profiles themselves are
 described in “Setting Up Security” in the _mvsMF User's Guide_.
 
 === A Refusal <ref-ds-denied>
@@ -850,6 +867,9 @@ reason 0, with the message #cmd("LMOPEN error") and one detail:
 #cmd("Authorization failed - You may not use this protected data set."). When the
 refusal comes as an abend S913 from the open, the detail ends with
 #cmd("Open 913 abend.").
+
+A refused create does not answer with this report. It answers like every other
+failed allocation (@ref-ds-create-rakf).
 
 == Error Reports <ref-ds-err>
 

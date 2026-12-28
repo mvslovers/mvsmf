@@ -115,17 +115,18 @@ inside the allocation. The answer is the same allocation error, no data set is
 left behind, and unlike a refusal by mvsMF's check it is logged: the console
 shows `RAKF0005`, `RAKF000A` naming the master catalog, and `IEC331I`.
 
-The check on the new name has to come first. The allocation asks the security
-manager itself, but on some service levels of the MVS allocation routines
-(DADSM) its failure path releases a volume lock it has not taken yet, and the
-task ends in abend S130 instead of an error. Measured on TK5; MVS/CE, at an
-older service level, returns the error.
-
-**One case is left that mvsMF cannot turn away.** On such a system, a name that
-**no profile covers** (RAKF: `RAKF000B`, outside the caller's own qualifier)
-also ends in abend S130, for every user including an administrator. It is not a
-refusal by the security manager, so the check lets it through, as before. The
-shipped RAKF profile set has `DATASET *` and therefore no such name.
+**The check on the new name comes first, and it is stricter than the other
+checks.** mvsMF allocates only when the security manager answers that the caller
+is permitted (return code 0). The caller's own qualifier and temporary names get
+that answer without a profile. A name that **no profile covers** does not, for
+any user, an administrator included, and it is refused like any other (#656).
+The system cannot create such a data set either: RAKF answers the define request
+of the MVS allocation routines (DADSM) with "not protected", which they take as
+a failure. Without the check, the request would end in abend S130 on TK5, each
+one leaving storage behind in HTTPD's region, and in "data set previously
+defined" on MVS/CE. The shipped RAKF profile set has `DATASET *` and therefore
+no such name. To create data sets under a name refused this way, define a
+profile that covers it; no restart is needed.
 
 ## What a refusal looks like
 

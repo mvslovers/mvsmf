@@ -31,6 +31,7 @@
 #include "ispfstat.h"
 #include "dsnchk.h"
 #include "allocval.h"
+#include "authdec.h"
 
 // Record format flags
 #define FIXED     0x0001
@@ -3840,18 +3841,28 @@ create_from_body(Session *session, const char *dsname, const char *body)
 			alcunit, primary, secondary, dirblk);
 	}
 
-	/* A caller who may not create the name never reaches __dsalcf() (#621).
-	   The allocation itself refuses them too, but on some DADSM service levels
-	   its failure path releases the VTOC it has not reserved yet, and the
-	   request ends in abend S130. ALTER is what the security product asks for
-	   when the allocation defines a new data set, and http_check_auth() lets a
-	   name with no profile through, as before.
+	/* Only a name RACF permits outright reaches __dsalcf(). A denial (rc 8,
+	   #621) and a name no profile covers (rc 4, #656) both end the create in
+	   DADSM, which asks RACDEF and takes anything but rc 0 as a failure: on
+	   some service levels the failure path releases the VTOC it has not
+	   reserved yet (abend S130, and every one costs HTTPD's region storage for
+	   good), on others the data set counts as "previously defined". The owner's
+	   own qualifier and temporary names answer 0 without a profile.
+
+	   racf_auth(), not http_check_auth(): that one folds rc 4 into
+	   "permitted", which is right for an OPEN and wrong here. ALTER is what the
+	   security product asks for when the allocation defines a new data set.
 
 	   The answer is the allocation error, NOT require_access()'s "not
 	   authorized": see send_dynalloc_error(). */
-	if (http_check_auth(session->httpc, "DATASET", dsname,
-			RACF_ATTR_ALTER) != 0) {
-		return send_dynalloc_error(session);
+	{
+		ACEE *acee = http_get_acee(session->httpc);
+		int   saf = acee ? racf_auth(acee, "DATASET", dsname,
+		                             RACF_ATTR_ALTER) : 0;
+
+		if (authdec_decide(acee != NULL, saf) != AUTHDEC_ALLOW) {
+			return send_dynalloc_error(session);
+		}
 	}
 
 	/* Allocate the dataset */

@@ -42,7 +42,16 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   at the same service level of the MVS allocation routines, in "Internal server
   error (abend S130)". mvsMF now checks the authority (ALTER on the new name)
   before it allocates, and answers the documented "Dynamic allocation Error".
-  Such a refusal no longer writes a RAKF message to the console (#621).
+  Such a refusal no longer writes a RAKF message to the console. Every such
+  refusal on those systems also left storage behind in HTTPD's region until
+  HTTPD was restarted, so repeated attempts reduced the storage available to
+  the server (#621).
+- Creating a data set under a name that no RAKF profile covers, outside the
+  caller's own qualifier, ended on TK5 in "Internal server error (abend S130)",
+  for administrators too, and every such request left storage behind in HTTPD's
+  region. mvsMF now answers "Dynamic allocation Error" without attempting the
+  allocation, which could not succeed: MVS/CE already answered the same. Only
+  systems without a `DATASET *` profile are affected (#656).
 - A recursive delete of a USS directory (`X-IBM-Option: recursive`) did not
   check the length of the paths it built inside the tree. A path of 256
   characters or more was cut, and the delete then acted on the shortened path,

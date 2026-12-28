@@ -376,7 +376,7 @@ GET and PUT together; a reject changes the round-trip property.
 
 Done with #621: create asks for ALTER with the caller's ACEE before it allocates
 (`internals/authorization.md`, which also names what is still left to the
-allocation).
+allocation). #656 closed the rc 4 case the same way: only SAF rc 0 allocates.
 
 ### 10 · #345 — restjobs has no authorization model
 

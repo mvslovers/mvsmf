@@ -546,9 +546,9 @@ Four more rules apply to data sets:
   TAPEVOL, and in no other class.
 - *No profile means access.* A data set that no profile covers is permitted.
   A system without DATASET profiles lets every user read and change every data
-  set. A create is the exception: outside the own qualifier of the caller, a
-  name that no profile covers cannot be created
-  (@ug-security-dsn-catalog).
+  set. New names are the exception. Outside the own qualifier of the caller, a
+  name that no profile covers cannot be created (@ug-security-dsn-catalog), and
+  a data set rename to such a name does not work (@ug-data-rename).
 
 #note[*The list of names is not protected.* The listing of data sets
 (#cmd("dslevel")) shows names from the catalog and makes no RAKF check. A user

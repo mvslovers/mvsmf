@@ -829,6 +829,15 @@ breaks the name rules, answers #cmd("400") with reason 6. A data set rename need
 names, checked before the catalog. A member rename needs UPDATE access to the
 library.
 
+#note[*A defect* (mvsmf\#661): the new name of a data set rename needs a profile
+that covers it and gives ALTER, unless its first qualifier is the ID of the
+user. mvsMF 1.5.0 does not itself refuse a new name that no profile covers, and
+the rename does not work. On TK5 the answer is #cmd("500") (reason 8), nothing is
+changed, and mvsMF writes #cmd("MVSMF104E"). On MVS/CE the answer is
+#cmd("204") and the data set has the new name, but an ordinary data set can then
+no longer be opened, not even by its owner: a read ends in #cmd("500") after an
+abend S913.]
+
 #tab(caption: [Statuses of the rename request])[
   #table(columns: (0.6in, 0.5in, 1fr),
     [Status], [Reason], [Cause],
@@ -858,12 +867,13 @@ data set exists. The check of a volume serial (@ref-ds-volume) comes after it.
   )
 ]
 
-For every request but a create, the check permits a name that no profile
-covers. A create is permitted only when RAKF allows the name: a name that no
-profile covers is refused, unless its first qualifier is the ID of the user. A
-create also passes a second check, at the master catalog
-(@ref-ds-create-rakf). The profiles themselves are
-described in “Setting Up Security” in the _mvsMF User's Guide_.
+For a read, a write, a delete and the old name of a rename, the check permits a
+name that no profile covers. A create is permitted only when RAKF allows the
+name: a name that no profile covers is refused, unless its first qualifier is the
+ID of the user. A create also passes a second check, at the master catalog
+(@ref-ds-create-rakf). The new name of a data set rename needs a profile too
+(@ref-ds-rename). The profiles themselves are described in “Setting Up Security”
+in the _mvsMF User's Guide_.
 
 === A Refusal <ref-ds-denied>
 

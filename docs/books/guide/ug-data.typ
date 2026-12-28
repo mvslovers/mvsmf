@@ -87,12 +87,12 @@ RAKF can refuse a create in two steps. The first looks at the name of the new
 data set, for which the caller needs ALTER access: a data set whose first
 qualifier is the user ID of the caller is always allowed. Under any other first
 qualifier a profile must give the access, and a name that no profile covers is
-refused. From mvsMF 1.5.0, mvsMF asks for this access before it allocates. The second looks at the
-catalog: when the first qualifier has no alias in the catalog, the caller needs
-UPDATE access to the master catalog, and the system checks that during the
-allocation. The sessions of this chapter were taken by a user who has this
-right through a group. @ug-security-dsn-catalog shows how to give it. If the
-create fails, the answer is #cmd("500") with the return code
+refused. From mvsMF 1.5.0, mvsMF asks for this access before it allocates. The
+second looks at the catalog: when the first qualifier has no alias in the
+catalog, the caller needs UPDATE access to the master catalog, and the system
+checks that during the allocation. The sessions of this chapter were taken by a
+user who has this right through a group. @ug-security-dsn-catalog shows how to
+give it. If the create fails, the answer is #cmd("500") with the return code
 #cmd("900"), the category #cmd("8"), the reason #cmd("7") and the message
 #cmd("Dynamic allocation Error"). The report does not say whether RAKF refused
 the name, RAKF refused the catalog, or the system could not meet the
@@ -479,6 +479,14 @@ is renamed in the same way: the address names the new name, and the field
 with the message #cmd("Dataset not found"). Any other failure of the rename of a
 data set answers #cmd("500") with the message #cmd("Rename operation failed").
 
+#note[*A defect* (mvsmf\#661): the new name in a data set rename needs a profile that
+covers it and gives the caller ALTER access, unless its first qualifier is the
+user ID of the caller. mvsMF 1.5.0 does not itself refuse a new name that no
+profile covers, and the rename does not work. On TK5 the answer is #cmd("500")
+with the message #cmd("Rename operation failed"), and nothing is changed. On
+MVS/CE the answer is #cmd("204") and the data set has the new name, but an
+ordinary data set can then no longer be opened, not even by its owner.]
+
 == Deleting a Member and a Data Set <ug-data-delete>
 
 #idx("delete", "member")#idx("delete", "data set")#idx("scratch")
@@ -515,10 +523,11 @@ a data set. A rename of a data set checks the old name and the new name. A list
 of data sets is not checked by mvsMF. For the check of a create, see
 @ug-data-create.
 
-For a request that reads, writes, renames or deletes, a name for which no
-profile exists is permitted. A create is different: outside the first qualifier
-of the caller, mvsMF 1.5.0 and later do not create such a name, and the answer
-is #cmd("Dynamic allocation Error") (@ug-data-create).
+For a request that reads, writes or deletes, a name for which no profile exists
+is permitted, and so is the old name of a rename. A create is different: outside
+the first qualifier of the caller, mvsMF 1.5.0 and later do not create such a
+name, and the answer is #cmd("Dynamic allocation Error") (@ug-data-create). The
+new name of a data set rename needs a profile too (@ug-data-rename).
 
 A refusal is not a #cmd("403").
 It is a #cmd("500") with the message #cmd("LMOPEN error") and the detail

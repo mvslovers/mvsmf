@@ -441,6 +441,17 @@ body of @ug-security-dsn-create (return code 900, category 8, reason 7). When
 #cmd("RAKF000A") on the console names the master catalog, the catalog refused.
 When the console is empty, the name can still be the reason.
 
+#idx("SMF", "refused create")
+HTTPD can record the failed request itself. With its SMF recording at the level
+#cmd("ERROR") or higher (#cmd("SMF=ERROR") in the Parmlib member, or
+#cmd("F HTTPD,SET STATS ERROR") while the server runs) and SMF active in the
+system, HTTPD writes a record for each request with the status 400 or more. It
+holds the user ID, the IPv4 address of the client, the method, the path (at most
+64 characters) and the status. The default is #cmd("NONE"), which writes
+nothing. The record shows that the create failed with the status 500, not that a
+missing authority was the reason. See "Recording SMF Records" in the _HTTPD
+User's Guide_ and "SMF Records" in the _HTTPD Reference_.
+
 The resource of the second check is in the class #cmd("DATASET"), and it is the
 name of the master catalog. That name differs between the systems:
 

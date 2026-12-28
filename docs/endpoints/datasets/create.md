@@ -131,8 +131,8 @@ On successful completion, this request returns HTTP status code 201 (Created).
 The caller needs **ALTER** on the name of the new data set, the attribute the
 security manager asks for when an allocation defines one. mvsMF checks it
 before it allocates (#621): a caller without it is refused and no allocation is
-attempted. A name that no profile covers is not refused by this check, and the
-allocation then decides as it always has (see
+attempted. A name that no profile covers is refused the same way (#656), unless
+it is under the caller's own qualifier (see
 [Authorization](authorization.md#creating-a-data-set)).
 
 When the first qualifier of the name has no alias in the catalog, the data set

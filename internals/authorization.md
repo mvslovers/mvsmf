@@ -16,18 +16,30 @@ reference's `500` / category 4 body (#315); it no longer reaches the S913 that
 OPEN used to raise and the router's ESTAE turned into a generic 500.
 
 **Create (POST) is checked too, and answers differently (#621; #329 had left it
-to the allocation).** `create_from_body()` asks `http_check_auth()` for ALTER
-ahead of `__dsalcf()`. A refusal is the reference's dynalloc `500`, so it does
+to the allocation).** `create_from_body()` asks `racf_auth()` for ALTER ahead
+of `__dsalcf()` and allocates on SAF rc 0 only (`authdec_decide()`); **not**
+`http_check_auth()`, which folds rc 4 into "permitted" (#656). A refusal is the
+reference's dynalloc `500`, so it does
 not go through `require_access()` — **do not add an authorization body there**.
 
 The check is not decoration. SVC 99 reaches DADSM Allocate, which issues RACDEF
-*before* it RESERVEs the VTOC. On the service level TK5 carries (`IGG0325A`
-UZ67577, `IGG0325G` UZ60516) a RACDEF return code of 4 or 8 leaves through the
-common exit, which DEQs `SYSVTOC` all the same: abend S130. MVS/CE, at the older
-level, does not. It is not a mvsMF, libc370 or RAKF defect — a batch step with
-`DISP=NEW` on a refused name takes the same abend (`IEF197I SYSTEM ERROR DURING
-ALLOCATION`). RAKF answers RACDEF from the routine that answers RACHECK and asks
-for ALTER, so the pre-check reaches the same verdict.
+*before* it RESERVEs the VTOC, and takes any return code but 0 as a failure. On
+the service level TK5 carries (`IGG0325A` UZ67577, `IGG0325G` UZ60516) a RACDEF
+return code of 4 or 8 leaves through the common exit, which DEQs `SYSVTOC` all
+the same: abend S130. MVS/CE, at the older level, does not abend; for rc 4 it
+reports `IEF719I DATA SET PREVIOUSLY DEFINED`. It is not a mvsMF or libc370
+defect — a batch step with `DISP=NEW` fails the same way (measured for rc 8 on
+TK5 and for rc 4 on MVS/CE). RAKF
+answers RACDEF from the routine that answers RACHECK (`ICHSFR00`, `ENTYCHCK`)
+and asks for ALTER, so the pre-check reaches the same verdict. That routine
+answers 0 without a profile for the caller's own qualifier and for temporary
+names, and 4 for every other name no profile covers.
+
+**Do not replace the pre-check by a `try()` around `__dsalcf()`** (measured,
+#656). The router already traps the S130, and an ESTAE retry does not free what
+SVC 99 holds at that point: about 20 KB of HTTPD's region stay behind with every
+abend, with an inner `try()` exactly as without one. DD, ENQ, catalog and VTOC
+are left clean; the storage is not.
 
 What is left to the allocation:
 
@@ -36,9 +48,6 @@ What is left to the allocation:
   READ only: `__dsalcf()` fails without an abend, no DSCB stays on any volume,
   and the console shows `RAKF000A` for the master catalog and `IEC331I 056-006
   ... IGG0CLBM`.
-- **RC 4, no profile covers the name.** `http_check_auth()` permits it, and on
-  that service level the create abends S130. Only without a `DATASET *`
-  profile.
 - **RACDEF runs under whatever ACEE sits in `ASXBSENV`**, the last ambient
   dependency in the data set API. A less privileged identity left there by
   another worker can still refuse a permitted caller.

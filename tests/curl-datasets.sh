@@ -2867,6 +2867,46 @@ HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -K "$MVSMF_CURLRC" \
 	"${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.TOOBG317")
 assert_http_status "404" "$HTTP_CODE" "alloc: a failed create leaves nothing behind"
 
+# --- A name no profile covers (issue #656) ---
+#
+# Only a system without a catch-all DATASET profile has such a name; the shipped
+# RAKF profiles have "DATASET *", so there this section skips. To run it, take a
+# throwaway container, replace that profile by one per qualifier in use and
+# leave MVSMF656 uncovered.
+#
+# The create used to reach the allocation: abend S130 on TK5, and HTTPD lost
+# storage with every one of them. It must be the ordinary allocation error.
+
+echo ""
+echo "--- Create of a name no profile covers (issue #656) ---"
+
+NOPROF_DS="MVSMF656.CURL.NOPROF"
+NOPROF_RC=""
+if mvsmf_dev_build "${BASE_URL}/zosmf/info"; then
+	NOPROF_RC=$(curl -s -K "$MVSMF_CURLRC" \
+		"${BASE_URL}/zosmf/test?fn=checkauth&dsn=${NOPROF_DS}&attr=alter" |
+		jq -r '.racf_auth_rc // empty' 2> /dev/null)
+fi
+
+if [ "$NOPROF_RC" != "4" ]; then
+	skip "noprofile: ${NOPROF_DS} is not an uncovered name here (needs a development build and no catch-all DATASET profile)"
+else
+	ABEND_BEFORE656=$(mtt_abend_count)
+
+	RESP=$(curl -s -w '\n%{http_code}' -X POST -K "$MVSMF_CURLRC" \
+		-H "Content-Type: application/json" \
+		--data-binary '{"dsorg":"PS","alcunit":"TRK","primary":1,"secondary":1,"recfm":"FB","lrecl":80,"blksize":800}' \
+		"${BASE_URL}/zosmf/restfiles/ds/${NOPROF_DS}")
+	HTTP_CODE=$(echo "$RESP" | tail -1)
+	CONTENT=$(echo "$RESP" | sed '$d')
+
+	assert_http_status "500" "$HTTP_CODE" "noprofile: the create is refused"
+	assert_json_field "$CONTENT" '.category' "8" "noprofile: category is the allocation error's"
+	assert_json_field "$CONTENT" '.rc' "900" "noprofile: rc is the allocation error's"
+	assert_json_field "$CONTENT" '.reason' "7" "noprofile: reason is the allocation error's"
+	assert_no_new_abend "$ABEND_BEFORE656" "noprofile: no handler abend"
+fi
+
 # --- Non-admin refusals (needs a second, ordinary userid) ---
 #
 # The checks above run as whoever MVSMF_USER is. On a system where that is an

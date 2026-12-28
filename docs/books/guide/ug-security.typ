@@ -395,7 +395,11 @@ the data set, for a member to its library, and a refusal is the same report
 
 #idx("data set", "creating")
 A new data set needs ALTER access to its name. From mvsMF 1.5.0, mvsMF asks
-RAKF for it before it allocates, and a caller without it gets no allocation.
+RAKF for it before it allocates, and a caller without it gets no allocation. A
+name that no profile covers is refused in the same way, unless its first
+qualifier is the user ID of the caller. To create under such a name, define a
+profile that covers it and gives the caller ALTER, and reload the profiles.
+HTTPD needs no restart for this.
 The operating system then allocates the data set under the identity of the
 caller, and checks the catalog (@ug-security-dsn-catalog). A failed create,
 whatever the reason, answers HTTP 500 with the category 8, the return code 900,
@@ -415,7 +419,8 @@ and #cmd("RAKF000A") with the new name to the console. On MVS/CE the answer is
 the allocation error above. On TK5 Update 6 the request ends in an abend
 instead: HTTP 500 with the message
 #cmd("Internal server error (abend S130)"), and #cmd("MVSMF901E") on the
-console.]
+console. A name that no profile covers, outside the qualifier of the caller,
+fails too: with the allocation error on MVS/CE, with the abend on TK5.]
 
 === Create Needs the Catalog Too <ug-security-dsn-catalog>
 
@@ -425,7 +430,8 @@ A create request passes two RAKF checks, in this order:
 
 + *The name of the new data set.* A data set whose first qualifier is the user
   ID of the caller is always allowed. Under any other first qualifier the
-  caller needs ALTER through a profile; READ is not enough. The session in
+  caller needs ALTER through a profile; READ is not enough, and a name that no
+  profile covers is refused. The session in
   @ug-security-dsn-create is a refusal at this step: the name is under the user
   ID of another user, and no profile gives the caller ALTER. From mvsMF 1.5.0
   mvsMF makes this check, and a refusal writes nothing to the console.
@@ -539,7 +545,10 @@ Four more rules apply to data sets:
 - *The OPERATIONS attribute counts* in the classes DATASET, DASDVOL and
   TAPEVOL, and in no other class.
 - *No profile means access.* A data set that no profile covers is permitted.
-  A system without DATASET profiles lets every user do everything.
+  A system without DATASET profiles lets every user read and change every data
+  set. A create is the exception: outside the own qualifier of the caller, a
+  name that no profile covers cannot be created
+  (@ug-security-dsn-catalog).
 
 #note[*The list of names is not protected.* The listing of data sets
 (#cmd("dslevel")) shows names from the catalog and makes no RAKF check. A user

@@ -85,8 +85,9 @@ A field with a number in quotes counts as missing: write #cmd("80"), not
 
 RAKF can refuse a create in two steps. The first looks at the name of the new
 data set, for which the caller needs ALTER access: a data set whose first
-qualifier is the user ID of the caller is always allowed. From mvsMF 1.5.0,
-mvsMF asks for this access before it allocates. The second looks at the
+qualifier is the user ID of the caller is always allowed. Under any other first
+qualifier a profile must give the access, and a name that no profile covers is
+refused. From mvsMF 1.5.0, mvsMF asks for this access before it allocates. The second looks at the
 catalog: when the first qualifier has no alias in the catalog, the caller needs
 UPDATE access to the master catalog, and the system checks that during the
 allocation. The sessions of this chapter were taken by a user who has this
@@ -511,10 +512,15 @@ asks it before it looks at the catalog. The class is #cmd("DATASET"). The access
 needed is READ to read a data set or a member and to list members, UPDATE to
 write, to rename a member and to delete a member, and ALTER to delete or rename
 a data set. A rename of a data set checks the old name and the new name. A list
-of data sets and a create are not checked by mvsMF; for a create, see
+of data sets is not checked by mvsMF. For the check of a create, see
 @ug-data-create.
 
-A name for which no profile exists is permitted. A refusal is not a #cmd("403").
+For a request that reads, writes, renames or deletes, a name for which no
+profile exists is permitted. A create is different: outside the first qualifier
+of the caller, mvsMF 1.5.0 and later do not create such a name, and the answer
+is #cmd("Dynamic allocation Error") (@ug-data-create).
+
+A refusal is not a #cmd("403").
 It is a #cmd("500") with the message #cmd("LMOPEN error") and the detail
 #cmd("Authorization failed - You may not use this protected data set."). The
 caller who is refused sees this on a write and on a delete:

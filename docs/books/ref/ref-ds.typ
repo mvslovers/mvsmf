@@ -756,7 +756,7 @@ system makes both.
 #tab(caption: [The checks of a create])[
   #table(columns: (0.4in, 1fr),
     [Step], [Check],
-    [1], [ALTER access to the resource of the new name. RAKF permits a name whose first qualifier is the ID of the user. Under any other first qualifier the user needs the access through a profile. After a refusal nothing is allocated.],
+    [1], [ALTER access to the resource of the new name. RAKF permits a name whose first qualifier is the ID of the user. Under any other first qualifier the user needs the access through a profile, and a name that no profile covers is refused. After a refusal nothing is allocated.],
     [2], [When the first qualifier of the name has no catalog alias, so that the data set is cataloged in the master catalog: UPDATE access to the master catalog. The resource is the name of the catalog, #cmd("SYS1.VSAM.MASTER.CATALOG") on MVS/CE and #cmd("SYS1.MCAT.TK5") on TK5 Update 6.],
   )
 ]
@@ -772,14 +772,16 @@ it:
     [Refusal], [Console],
     [The new name, from mvsMF 1.5.0], [Nothing. An empty console therefore does not rule out a missing authority.],
     [The master catalog], [#cmd("RAKF0005"), #cmd("RAKF000A") with the master catalog, and #cmd("IEC331I"). #cmd("RAKF000A") shows #cmd("SYS1.VSAM.MASTER.CAT") on MVS/CE and #cmd("SYS1.MCAT.") on TK5 Update 6.],
-    [The new name, before mvsMF 1.5.0], [#cmd("RAKF0005") and #cmd("RAKF000A") with the new name.],
+    [The new name, refused by a profile, before mvsMF 1.5.0], [#cmd("RAKF0005") and #cmd("RAKF000A") with the new name.],
   )
 ]
 
 Before mvsMF 1.5.0, a create that is refused for the new name ends on TK5
 Update 6 in an abend and not in the answer above: #cmd("500") with the message
 #cmd("Internal server error (abend S130)"), and #cmd("MVSMF901E") on the
-console. The profiles are described in “Setting Up Security” in the _mvsMF
+console. A name that no profile covers, outside the qualifier of the user, is
+refused too: before 1.5.0 the answer is the allocation error on MVS/CE and this
+abend on TK5. The profiles are described in “Setting Up Security” in the _mvsMF
 User's Guide_.
 
 == Delete a Data Set or a Member <ref-ds-delete>
@@ -856,8 +858,11 @@ data set exists. The check of a volume serial (@ref-ds-volume) comes after it.
   )
 ]
 
-The check permits a name that no profile covers. A create passes a second
-check, at the master catalog (@ref-ds-create-rakf). The profiles themselves are
+For every request but a create, the check permits a name that no profile
+covers. A create is permitted only when RAKF allows the name: a name that no
+profile covers is refused, unless its first qualifier is the ID of the user. A
+create also passes a second check, at the master catalog
+(@ref-ds-create-rakf). The profiles themselves are
 described in “Setting Up Security” in the _mvsMF User's Guide_.
 
 === A Refusal <ref-ds-denied>

@@ -128,11 +128,17 @@ On successful completion, this request returns HTTP status code 201 (Created).
 
 ## Authorization
 
-**No check of its own — but not unprotected.** Allocation goes through
-`__dsalcf()` (SVC 99) rather than an open, so it was not part of the pre-check
-work in #228. RAKF gates DADSM regardless: measured, an ordinary userid
-allocating under a foreign qualifier is refused, nothing is created, and
-`RAKF0005` is logged.
+The caller needs **ALTER** on the name of the new data set, the attribute the
+security manager asks for when an allocation defines one. mvsMF checks it
+before it allocates (#621): a caller without it is refused and no allocation is
+attempted. A name that no profile covers is not refused by this check, and the
+allocation then decides as it always has (see
+[Authorization](authorization.md#creating-a-data-set)).
+
+When the first qualifier of the name has no alias in the catalog, the data set
+goes to the master catalog, and the caller also needs **UPDATE** on that
+catalog, under their own qualifier as well. The system checks this during the
+allocation.
 
 A refusal and a request for more space than the volume has answer **byte for
 byte the same**, and that is correct: measured, a real z/OSMF answers both with
@@ -141,13 +147,15 @@ byte the same**, and that is correct: measured, a real z/OSMF answers both with
 500 {"category":8,"rc":900,"reason":7,"message":"Dynamic allocation Error"}
 ```
 
-mvsMF sends exactly that since #317. It *can* tell the two apart — `__dsalcf()`
-returns different codes — and deliberately does not, because the reference does
-not. Do not "improve" this into a distinct authorization error; the suite asserts
-the sameness.
+mvsMF sends exactly that since #317. It *can* tell the two apart, and
+deliberately does not, because the reference does not. Do not "improve" this
+into a distinct authorization error; the suite asserts the sameness.
 
-Nothing is written to the console for either case (#317 retired `MVSMF102E`).
-A denial still shows up as RAKF's own `RAKF0005`/`RAKF000A`.
+mvsMF writes no message of its own for any of these (#317 retired `MVSMF102E`).
+A refusal on the **new name** leaves nothing on the console at all, because the
+check asks RACF with logging off. A refusal at the **master catalog** does: the
+security manager writes `RAKF0005` and `RAKF000A` naming the catalog, followed by
+`IEC331I`. An empty console therefore does not rule out a missing authority.
 
 ## Examples
 

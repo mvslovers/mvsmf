@@ -2971,6 +2971,48 @@ else
 		"${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.HOLE317")
 	assert_http_status "404" "$HTTP_CODE" "auth2: the refused create created nothing"
 
+	# #621: on some MVS service levels an allocation that RAKF refuses ends in
+	# abend S130 instead of failing, so every way of asking has to be turned
+	# away before it gets there -- and again the twentieth time.
+	REFUSED=0
+	for _ in $(seq 20); do
+		BODY=$(curl -s -X POST -K "$MVSMF_CURLRC2" \
+			-H "Content-Type: application/json" \
+			--data-binary '{"dsorg":"PS","alcunit":"TRK","primary":1,"secondary":1,"recfm":"FB","lrecl":80,"blksize":800}' \
+			"${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.HOLE317")
+		if [ "$BODY" = "${ALLOC_FAIL_BODY:-<unset>}" ]; then
+			REFUSED=$((REFUSED + 1))
+		fi
+	done
+	if [ "$REFUSED" = "20" ]; then
+		pass "auth2: 20 refused creates give the same answer"
+	else
+		fail "auth2: 20 refused creates give the same answer" "only ${REFUSED} of 20 did"
+	fi
+
+	for SHAPE in '{"dsorg":"PO","alcunit":"TRK","primary":1,"secondary":1,"dirblk":5,"recfm":"FB","lrecl":80,"blksize":800}' \
+		"{\"like\":\"${VICTIM}\"}"; do
+		BODY=$(curl -s -X POST -K "$MVSMF_CURLRC2" \
+			-H "Content-Type: application/json" --data-binary "$SHAPE" \
+			"${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.HOLE317")
+		if [ "$BODY" = "${ALLOC_FAIL_BODY:-<unset>}" ]; then
+			pass "auth2: refused create, body ${SHAPE}"
+		else
+			fail "auth2: refused create, body ${SHAPE}" "answer was '${BODY}'"
+		fi
+	done
+
+	assert_no_new_abend "$ABEND_BEFORE2" "auth2: no handler abend from a refused create"
+
+	# Nothing of the refused requests may still hold the name.
+	HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -X POST -K "$MVSMF_CURLRC" \
+		-H "Content-Type: application/json" \
+		--data-binary '{"dsorg":"PS","alcunit":"TRK","primary":1,"secondary":1,"recfm":"FB","lrecl":80,"blksize":800}' \
+		"${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.HOLE317")
+	assert_http_status "201" "$HTTP_CODE" "auth2: the owner can create the name that was refused"
+
+	curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" \
+		"${BASE_URL}/zosmf/restfiles/ds/${MVSMF_USER}.CURL.HOLE317" || true
 	curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" \
 		"${BASE_URL}/zosmf/restfiles/ds/${VICTIM}" || true
 fi

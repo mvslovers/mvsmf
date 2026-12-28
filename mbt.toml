@@ -430,7 +430,20 @@ accept_fmid = true              # accept the FMID once so a PTF can be RESTOREd
 # part a site recognises.
 lklib   = "MVSMF.MVSMFLOD"      # staging: what the load XMIT is received into
 target  = "MVSMF.LINKLIB"       # where the load module ends up
+# The DD name SMP installs through, and records with every element. It is not
+# the default, the last qualifier LINKLIB: the SMPAPP procedures use that name
+# for SYS1.LINKLIB, so a later SMP run with the standard procedures and no
+# override would act on the system library (issue #654).
+target_dd = "ZMFLINK"
 distlib = "MVSMF.AMVSMFLD"
+
+# The library that the levels in `delete` were installed through. SMP deletes
+# their module by the DD name it recorded, LINKLIB, so the install and accept
+# jobs override it with mvsMF's own library; without this the delete reaches
+# SYS1.LINKLIB. It stays while `delete` names a release up to 1.4.2 and goes
+# once the list names none.
+[smp.predecessor]
+LINKLIB = "MVSMF.LINKLIB"
 
 [distribution.library.samplib]
 target = "MVSMF.SAMPLIB"

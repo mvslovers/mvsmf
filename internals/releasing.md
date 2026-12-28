@@ -5,6 +5,31 @@ element-ownership wall, `LIST`) and the mvsmf FMID row with its install
 record are in `~/repos/mvs/.workspace/context/smp.md`; `.github/workflows/release.yml` (mbt's `release3.yml`) publishes a tag as a
 release. This file holds the release rules that are particular to mvsmf. Read it, and `smp.md`, before cutting a release.
 
+## The DD name of the target library
+
+From 1.5.0 SMP installs `MVSMF.LINKLIB` through the DD name `ZMFLINK`
+(`[smp] target_dd`). The releases up to 1.4.2 used the default, `LINKLIB`,
+which the SMPAPP procedures use for `SYS1.LINKLIB` (mvsmf#654). SMP stores the
+DD name with every module it installs, so the `DELETE` of a level up to 1.4.2
+still goes by `LINKLIB`:
+
+```toml
+[smp.predecessor]
+LINKLIB = "MVSMF.LINKLIB"
+```
+
+mbt writes it as a `//HMASMP.LINKLIB` statement ahead of the others into the
+`APPLY CHECK`, `APPLY` and `ACCEPT` steps. **The table is for the move of the
+DD name only and is removed after it.** It stays as long as `delete` names a
+release installed through `LINKLIB` (1.4.2 or older) and goes once the list
+names none. A patch release 1.5.1 whose `delete` names `TZMF150` and `TZMF142`
+still needs it. The DD name itself does not change again.
+
+Without the table the upgrade looks successful and is not: measured on MVS/CE
+with a stand-in member `MVSMF` in `SYS1.LINKLIB`, the `APPLY` ended RC 04 with
+the usual `HMA2240` line and had deleted the stand-in. `HMA2240` names the DD,
+not the data set, so it is no check. Check the member list of the library.
+
 ## Release acceptance: the package the CI builds
 
 Board decision of 2026-11-08, after mvsMF 1.4.1 and FTPD 1.3.4 were

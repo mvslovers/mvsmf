@@ -175,8 +175,9 @@ step, prints `NOT SEL`, and the old module keeps running (see
 HMA2380 COPY SUCCESSFUL - MOD=MVSMF - LMOD=MVSMF - LIBRARY=…
 ```
 
-If that line is not in the job log, nothing was copied. The line for
-`LIBRARY=LINKLIB` is in the `APPLY` step of `MVSMFINS`; the one for
+If that line is not in the job log, nothing was copied. `LIBRARY=` names the DD
+name, not the data set. The line for
+`LIBRARY=ZMFLINK` is in the `APPLY` step of `MVSMFINS`; the one for
 `LIBRARY=AMVSMFLD` is in the `ACCEPT` step of `MVSMFACC`.
 
 After the accept job, check three more things: `MVSMF.AMVSMFLD` holds the member
@@ -582,6 +583,29 @@ only the one stop and start. Then check the level as in step 5.
 MVS name, the value of `dslevel` may hold only level characters, and a job submit
 from a data set needs READ on that data set. See the
 [CHANGELOG](https://github.com/mvslovers/mvsmf/blob/main/CHANGELOG.md).
+
+### From 1.5.0 the library has a DD name of its own
+
+From 1.5.0 SMP installs `MVSMF.LINKLIB` through the DD name `ZMFLINK`. Up to
+1.4.2 it used `LINKLIB`, which the SMPAPP procedures use for `SYS1.LINKLIB`.
+SMP records the DD name with every module, and it deletes the module of an
+older level through the name it recorded. That is why the `APPLY CHECK`,
+`APPLY` and `ACCEPT` steps of the jobs carry two statements for the same data
+set:
+
+```
+//HMASMP.LINKLIB  DD  DISP=SHR,DSN=MVSMF.LINKLIB
+//HMASMP.ZMFLINK  DD  DISP=SHR,DSN=MVSMF.LINKLIB
+```
+
+**Do not remove the `LINKLIB` statement.** Without it the delete of the old
+module goes to `SYS1.LINKLIB`. Measured on an MVS/CE test system with a
+stand-in member `MVSMF` in `SYS1.LINKLIB`: the `APPLY` ended RC 04 with the
+same `HMA2240` line as a good run, and the stand-in was gone.
+
+An upgrade from 1.4.2 needs no change to the jobs. `MVSMF.LINKLIB` keeps its
+name, and so does the STEPLIB of HTTPD. An SMP job of your own for 1.5.0 or
+later names the DD `ZMFLINK`, not `LINKLIB`.
 
 ### Do not install 1.4.2 straight over 1.3.0
 

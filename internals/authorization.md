@@ -24,7 +24,7 @@ not go through `require_access()` — **do not add an authorization body there**
 
 The check is not decoration. SVC 99 reaches DADSM Allocate, which issues RACDEF
 *before* it RESERVEs the VTOC, and takes any return code but 0 as a failure. On
-the service level TK5 carries (`IGG0325A` UZ67577, `IGG0325G` UZ60516) a RACDEF
+the service level TK5 carries (`IGG0325A` UZ67577, `IGG0325H` UZ63439) a RACDEF
 return code of 4 or 8 leaves through the common exit, which DEQs `SYSVTOC` all
 the same: abend S130. MVS/CE, at the older level, does not abend; for rc 4 it
 reports `IEF719I DATA SET PREVIOUSLY DEFINED`. It is not a mvsMF or libc370

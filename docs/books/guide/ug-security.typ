@@ -544,11 +544,14 @@ Four more rules apply to data sets:
   of the caller needs no profile.
 - *The OPERATIONS attribute counts* in the classes DATASET, DASDVOL and
   TAPEVOL, and in no other class.
-- *No profile means access.* A data set that no profile covers is permitted.
-  A system without DATASET profiles lets every user read and change every data
-  set. New names are the exception. Outside the own qualifier of the caller, a
-  name that no profile covers cannot be created (@ug-security-dsn-catalog), and
-  a data set rename to such a name does not work (@ug-data-rename).
+- *No profile does not mean access.* The check of mvsMF lets a name that no
+  profile covers through for every request but a create. On TK5 Update 6 and
+  MVS/CE the system then refuses to open an existing data set outside the own
+  qualifier of the caller that no profile covers (@ug-data-denied). Outside the
+  own qualifier a name that no profile covers also cannot be created
+  (@ug-security-dsn-catalog), and a data set rename to such a name does not
+  work (@ug-data-rename). To use data sets there, define a profile that covers
+  them.
 
 #note[*The list of names is not protected.* The listing of data sets
 (#cmd("dslevel")) shows names from the catalog and makes no RAKF check. A user

@@ -523,11 +523,29 @@ a data set. A rename of a data set checks the old name and the new name. A list
 of data sets is not checked by mvsMF. For the check of a create, see
 @ug-data-create.
 
-For a request that reads, writes or deletes, a name for which no profile exists
-is permitted, and so is the old name of a rename. A create is different: outside
-the first qualifier of the caller, mvsMF 1.5.0 and later do not create such a
-name, and the answer is #cmd("Dynamic allocation Error") (@ug-data-create). The
-new name of a data set rename needs a profile too (@ug-data-rename).
+#idx("data set", "without a profile")
+*A name that no profile covers.* TK5 Update 6 and MVS/CE come with the profile
+#cmd("*") in the class #cmd("DATASET"), which covers every name. Without a
+covering profile, the check of mvsMF still lets a read, a write, a delete and
+the old name of a rename through. That is not access to the data. Outside the
+first qualifier of the caller, the system itself then refuses an existing data
+set, for an administrator too:
+
+- A read, a write, a list of members and a delete of a member answer
+  #cmd("500") with #cmd("LMOPEN error"), and the detail ends with
+  #cmd("Open 913 abend").
+- A rename of the data set or of a member answers #cmd("500") with
+  #cmd("Rename operation failed").
+- A delete of the data set answers #cmd("500") with
+  #cmd("Dataset delete failed") for an ordinary user. For the administrator of
+  the system as delivered, #cmd("HERC01") or #cmd("IBMUSER"), it succeeds, and
+  the data set is gone.
+
+To use data sets outside your own qualifier, define a profile that covers them
+(@ug-security). For a create, mvsMF 1.5.0 and later refuse such a name
+themselves, and the answer is #cmd("Dynamic allocation Error")
+(@ug-data-create). The new name of a data set rename needs a profile too
+(@ug-data-rename).
 
 A refusal is not a #cmd("403").
 It is a #cmd("500") with the message #cmd("LMOPEN error") and the detail

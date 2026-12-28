@@ -796,8 +796,9 @@ UPDATE access to the library. The check comes first. For a data set, mvsMF then
 looks the name up in the catalog (#cmd("404"), reason 4) and removes it. For a
 member, mvsMF opens the member (#cmd("404"), reason 5,
 #cmd("PDS member not found")) and removes the entry from the directory. The open
-fails, and so the answer is the same, for every cause: a missing member, a
-library that does not exist, or a library that cannot be opened. The
+fails, and so the answer is the same, for a missing member and for a library
+that does not exist. When the system refuses to open the library, the open ends
+in an abend S913, and the answer is a refusal (@ref-ds-denied). The
 success is #cmd("204") with the content type #cmd("application/json") and no
 body. A removal that fails answers #cmd("500") (category 6, rc 8, reason 11,
 #cmd("Dataset delete failed")) and writes #cmd("MVSMF103E").
@@ -867,13 +868,32 @@ data set exists. The check of a volume serial (@ref-ds-volume) comes after it.
   )
 ]
 
-For a read, a write, a delete and the old name of a rename, the check permits a
-name that no profile covers. A create is permitted only when RAKF allows the
-name: a name that no profile covers is refused, unless its first qualifier is the
-ID of the user. A create also passes a second check, at the master catalog
+For a read, a write, a delete and the old name of a rename, the check of mvsMF
+permits a name that no profile covers. That is not access to the data set
+(@ref-ds-uncovered). A create is permitted only when RAKF allows the name: a
+name that no profile covers is refused, unless its first qualifier is the ID of
+the user. A create also passes a second check, at the master catalog
 (@ref-ds-create-rakf). The new name of a data set rename needs a profile too
 (@ref-ds-rename). The profiles themselves are described in “Setting Up Security”
 in the _mvsMF User's Guide_.
+
+=== A Data Set That No Profile Covers <ref-ds-uncovered>
+
+#idx("data set", "without a profile")
+The system makes its own check after that of mvsMF. On TK5 Update 6 and MVS/CE
+it refuses an existing data set outside the first qualifier of the user that no
+profile covers, for an administrator too. As delivered, both systems have the
+profile #cmd("*") in the class #cmd("DATASET"), which covers every name.
+
+#tab(caption: [Answers for an existing data set that no profile covers])[
+  #table(columns: (1.8in, 1fr),
+    [Request], [Answer],
+    [Read or write a data set or a member, list the members, delete a member], [#cmd("500"), category 4, rc 8, reason 0, #cmd("LMOPEN error"). The detail ends with #cmd("Open 913 abend").],
+    [Rename the data set or a member], [#cmd("500"), category 6, rc 8, reason 8, #cmd("Rename operation failed").],
+    [Delete the data set, ordinary user], [#cmd("500"), category 6, rc 8, reason 11, #cmd("Dataset delete failed").],
+    [Delete the data set, #cmd("HERC01") on TK5 or #cmd("IBMUSER") on MVS/CE], [#cmd("204"). The data set is deleted.],
+  )
+]
 
 === A Refusal <ref-ds-denied>
 

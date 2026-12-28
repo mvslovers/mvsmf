@@ -2907,6 +2907,103 @@ else
 	assert_no_new_abend "$ABEND_BEFORE656" "noprofile: no handler abend"
 fi
 
+# --- Rename to a name no profile covers (issue #661) ---
+#
+# Same prerequisite as the section above, and the same uncovered qualifier. The
+# rename used to reach the system: it failed with "Rename operation failed" and
+# a console message on some, and renamed the data set on others. It must be the
+# answer a denying profile gets, with nothing changed and nothing logged.
+
+echo ""
+echo "--- Rename to a name no profile covers (issue #661) ---"
+
+if [ "$NOPROF_RC" != "4" ]; then
+	skip "noprofile rename: ${NOPROF_DS} is not an uncovered name here (needs a development build and no catch-all DATASET profile)"
+else
+	SRC661="${MVSMF_USER}.CURL.R661"
+	OWN661="${MVSMF_USER}.CURL.R661B"
+	NEW661="MVSMF656.CURL.R661"
+
+	for DS in "$SRC661" "$OWN661"; do
+		curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${DS}"
+	done
+	curl -s -o /dev/null -X POST -K "$MVSMF_CURLRC" \
+		-H "Content-Type: application/json" \
+		--data-binary '{"dsorg":"PS","alcunit":"TRK","primary":1,"secondary":1,"recfm":"FB","lrecl":80,"blksize":800}' \
+		"${BASE_URL}/zosmf/restfiles/ds/${SRC661}"
+	curl -s -o /dev/null -X PUT -K "$MVSMF_CURLRC" -H "Content-Type: text/plain" \
+		--data-binary "ORIGINAL CONTENT" \
+		"${BASE_URL}/zosmf/restfiles/ds/${SRC661}"
+
+	mtt_name_count() {
+		curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/test?fn=mtt&step=3" 2>/dev/null \
+			| grep -c -F "$NEW661" || true
+	}
+	LINES_BEFORE661=$(mtt_name_count)
+	ABEND_BEFORE661=$(mtt_abend_count)
+
+	RESP=$(curl -s -w '\n%{http_code}' -X PUT -K "$MVSMF_CURLRC" \
+		-H "Content-Type: application/json" \
+		--data-binary "{\"request\":\"rename\",\"from-dataset\":{\"dsn\":\"${SRC661}\"}}" \
+		"${BASE_URL}/zosmf/restfiles/ds/${NEW661}")
+	HTTP_CODE=$(echo "$RESP" | tail -1)
+	CONTENT=$(echo "$RESP" | sed '$d')
+
+	assert_http_status "500" "$HTTP_CODE" "noprofile rename: refused"
+	assert_json_field "$CONTENT" '.category' "4" "noprofile rename: category is the authorization refusal's"
+	assert_json_field "$CONTENT" '.rc' "8" "noprofile rename: rc is the authorization refusal's"
+	assert_json_field "$CONTENT" '.reason' "0" "noprofile rename: reason is the authorization refusal's"
+	assert_no_new_abend "$ABEND_BEFORE661" "noprofile rename: no handler abend"
+	LINES_AFTER661=$(mtt_name_count)
+	if [ "$LINES_AFTER661" = "$LINES_BEFORE661" ]; then
+		pass "noprofile rename: no console line for it"
+	else
+		fail "noprofile rename: no console line for it" \
+			"lines naming ${NEW661} went from ${LINES_BEFORE661} to ${LINES_AFTER661}"
+	fi
+
+	# The same bytes as a new name a profile denies, where this system has one.
+	DENIED661="SYS1.SECURE.CURL.R661"
+	DENIED_RC=$(curl -s -K "$MVSMF_CURLRC" \
+		"${BASE_URL}/zosmf/test?fn=checkauth&dsn=${DENIED661}&attr=alter" |
+		jq -r '.racf_auth_rc // empty' 2> /dev/null)
+	if [ "$DENIED_RC" = "8" ]; then
+		BODY=$(curl -s -X PUT -K "$MVSMF_CURLRC" \
+			-H "Content-Type: application/json" \
+			--data-binary "{\"request\":\"rename\",\"from-dataset\":{\"dsn\":\"${SRC661}\"}}" \
+			"${BASE_URL}/zosmf/restfiles/ds/${DENIED661}")
+		if [ "$BODY" = "$CONTENT" ]; then
+			pass "noprofile rename: same body as a denying profile"
+		else
+			fail "noprofile rename: same body as a denying profile" \
+				"denied '${BODY}', uncovered '${CONTENT}'"
+		fi
+	else
+		skip "noprofile rename: ${DENIED661} is not denied here, bodies not compared"
+	fi
+
+	# The effect: the source is still there and readable, the new name is not.
+	BODY=$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${SRC661}")
+	if echo "$BODY" | grep -q "ORIGINAL CONTENT"; then
+		pass "noprofile rename: the source is unchanged"
+	else
+		fail "noprofile rename: the source is unchanged" "answer was '${BODY}'"
+	fi
+	BODY=$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds?dslevel=${NEW661}")
+	assert_json_field "$BODY" '.items | length' "0" "noprofile rename: the new name is not cataloged"
+
+	# The caller's own qualifier needs no profile.
+	HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -X PUT -K "$MVSMF_CURLRC" \
+		-H "Content-Type: application/json" \
+		--data-binary "{\"request\":\"rename\",\"from-dataset\":{\"dsn\":\"${SRC661}\"}}" \
+		"${BASE_URL}/zosmf/restfiles/ds/${OWN661}")
+	assert_http_status "204" "$HTTP_CODE" "noprofile rename: a rename within the own qualifier still works"
+
+	for DS in "$SRC661" "$OWN661" "$NEW661"; do
+		curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${DS}"
+	done
+fi
+
 # --- Non-admin refusals (needs a second, ordinary userid) ---
 #
 # The checks above run as whoever MVSMF_USER is. On a system where that is an

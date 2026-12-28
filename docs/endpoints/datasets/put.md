@@ -231,7 +231,9 @@ before any catalog, VTOC or data set access, so a refusal is indistinguishable
 from "does not exist". For a rename, the source name taken from the request
 body is checked against the MVS name alphabet the same way the URL name is
 (see [Authorization](authorization.md)); a name outside it is a 400, before
-either name is authorized.
+either name is authorized. The new name of a rename must be permitted outright:
+a name that no profile covers is refused, unless it is under the caller's own
+qualifier (#661, see [authorization.md](authorization.md#renaming-a-data-set)).
 
 A refusal answers **HTTP 500** with `category 4`, `rc 8`, `reason 0` and the
 explanation in `details[]` — the shape a real z/OSMF sends; 403 is not a z/OSMF

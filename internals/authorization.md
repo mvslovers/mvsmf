@@ -8,13 +8,20 @@ window around it (`identity.c`), job ownership, the data set listing.
 ### Authorization — explicit for data sets and jobs, none on the listing
 
 **Data set operations authorize explicitly (#228, closed).** `require_access()`
-(`common.c`) calls `http_check_auth()` with the caller's own ACEE. It has ten
+(`common.c`) calls `http_check_auth()` with the caller's own ACEE. It has nine
 call sites in `dsapi.c` and one in the job submit from a data set
 (`jobsapi.c`), each ahead of the first catalog or VTOC access, so a refusal cannot be told
 from "does not exist". Member operations authorize on the **library** — RACF has
 no member granularity — and a rename checks both names. A denial answers the
 reference's `500` / category 4 body (#315); it no longer reaches the S913 that
 OPEN used to raise and the router's ESTAE turned into a generic 500.
+
+**The new name of a data set rename is permitted on SAF rc 0 only (#661).**
+`require_covered_alter()` (`dsapi.c`) asks `racf_auth()` for ALTER and
+`authdec_decide()`, not `require_access()`: `http_check_auth()` folds rc 4 ("no
+profile") into "permitted". The refusal is the same body as for a denying
+profile (`send_not_authorized()`), and like every refusal of this kind it is not
+logged. The old name, the member rename and `volume_gate()` are unchanged.
 
 **Create (POST) is checked too, and answers differently (#621; #329 had left it
 to the allocation).** `create_from_body()` asks `racf_auth()` for ALTER ahead

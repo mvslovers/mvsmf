@@ -541,8 +541,14 @@ so no ACEE decides anything on that path; #345 is a policy vacuum.
 **SMP DD name of its own (#654), in its PR**: `[smp]` sets
 `target_dd = "ZMFLINK"` and `[smp.predecessor]`; fresh install, upgrade from
 1.4.2 and removal measured on MVS/CE and TK5 containers. Open: the books
-(`ug-install`, `ug-remove`) and the remaining 1.4.2 identifiers in
-`docs/installation.md` and `docs/uninstall.md`. #654 closes with the books.
+(`ug-install`, `ug-remove`). #654 closes with the books.
+
+**Installation and uninstall guide at 1.5.0 (#659), in its PR**: identifiers,
+sample output and the upgrade passages follow `TZMF150`, measured on a TK5
+container (fresh install; upgrades from 1.4.2, 1.4.1 and 1.4.0; removal; 1.5.0
+straight over 1.3.0 and the way back). Found on the way: after an install that
+was never accepted, the removal also needs `REJECT S(TZMF150)`, or the next
+install job ends CC 0008 (`HMA3862`). Open: the books say neither.
 
 **1.4.1 release mechanics (#570), PR #581 merged 2026-11-07** (`d0ef4b8`):
 1.4.1 is cut from `main` with #570, #578 and #573, no release branch (Board

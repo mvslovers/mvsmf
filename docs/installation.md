@@ -3,9 +3,9 @@
 mvsMF is delivered as an **SMP Release 4** install package — the SMP that ships
 with MVS 3.8j, not SMP/E. `mbt package` builds it; a release attaches it.
 
-FMID **`TZMF142`** (mvsMF 1.4.2). Each release spends one id and **deletes its
-predecessors**, so an upgrade from 1.4.1 or 1.4.0 needs nothing beyond the
-package. From any older level, see [Upgrading](#upgrading).
+FMID **`TZMF150`** (mvsMF 1.5.0). Each release spends one id and **deletes its
+predecessors**, so an upgrade from 1.4.2, 1.4.1 or 1.4.0 needs nothing beyond
+the package. From any older level, see [Upgrading](#upgrading).
 
 ## What you need first
 
@@ -17,7 +17,7 @@ by Mike Rayborn's **HTTPD** server, which must be installed and running.
 | **httpd** | **4.2.0 or later; run 4.5.1 or later.** The token login calls `http_new_session()`, which first appeared in 4.2.0, and mvsMF cannot test for it at run time (#363): on an older server the login abends the CGI. Install httpd first, then mvsMF. These instructions also assume the unversioned product data sets httpd carries since 4.1.0. The startup message `HTTPD001I HTTPD <version> READY` names the level that runs. **Why 4.5.1:** mvsMF does no login check of its own. It takes the identity of every caller from httpd. From 4.5.1 httpd checks, at login, that the answer of the security system belongs to the user who logged in, and refuses the login if it does not. Earlier versions of httpd accept every login, whatever user ID and password are given, when they run on a system with an old RAKF (release 1.2.x, that is, before RAKF 2.0.0) whose user and profile tables are missing or invalid. If you run an earlier httpd on RAKF 1.2.x, update httpd to 4.5.1 or later before you install mvsMF. What httpd 4.5.1 does at every start, and how to cure the state, is in [A security system that accepts any user ID](#a-security-system-that-accepts-any-user-id). |
 | **RAKF 2.0.0 or later** | Only to see jobs of other users: the class `JESSPOOL` that decides this is in the class table of RAKF 2.0.0 and later. Without the class every user sees only their own jobs. See [Job spool authorization](jesspool.md). |
 | **RAKF** | For the console service and `/zosmf/test`, in every case: they are open only to a user that RAKF reports as holding READ on `FACILITY MVSMF.CONSOLE` (see step 4). The RAKF commands `RDEFINE` and `PERMIT` that step 4 uses to define the profile **come with RAKF 2.0.0**. TK5 carries RAKF 2.1.1 from Update 6 on, and Update 6 already has the profile ([TK5: mvsMF is already there](#tk5-mvsmf-is-already-there)). TK5 before Update 6 carries an older RAKF, which takes the profile as lines in `PROFILES` (step 4, *RAKF before 2.0.0*). mvsMF asks the system's RACHECK service through libc370's `racf_auth()` and permits only the answer 0, so a system where that service answers anything else, "not protected" (4) included, refuses everybody. It has not been run on a system without RAKF. |
-| **UFSD 1.5.2** | Only for the USS endpoints (`/zosmf/restfiles/fs`). Everything else works without it. **Run the 1.5.2 server.** UFSD servers before 1.5.2 could give one disk block to two files while a file was being written: the write reported success and the file held another file's data in that block (measured on UFSD 1.4.0 and 1.5.1; assume every release since 1.3.0 is affected). mvsMF writes USS files through that server, so a `PUT` to a USS file can be hit. UFSD 1.5.2 stops it and does not undo it: compare files written earlier with a copy, or write them again, and do not rely on `F UFSD,REBUILD` as a repair. The fix is in the server; mvsMF needs no rebuild, because UFSD 1.5.2 leaves the client library unchanged. Steps and details: the [UFSD 1.5.2 release page](https://github.com/mvslovers/ufsd/releases/tag/v1.5.2). Since 1.4.0 mvsMF is built with the client library of UFSD 1.5.1, which reports failures the 1.4.0 library hid (a refused request, a rejected write), so a USS request that could answer success with 1.3.0 can now answer with an error report. The server-side fixes of UFSD 1.5.0 and 1.5.1 (inodes lost when files are removed, a file read that could report end of file early, races in the server's queues on systems with more than one processor) are not in an older server either. An older server is not refused: the USS tests of this release passed against a UFSD 1.4.0 server, but that is a build finding, not a licence to run one. |
+| **UFSD 1.5.2** | Only for the USS endpoints (`/zosmf/restfiles/fs`). Everything else works without it. **Run the 1.5.2 server.** UFSD servers before 1.5.2 could give one disk block to two files while a file was being written: the write reported success and the file held another file's data in that block (measured on UFSD 1.4.0 and 1.5.1; assume every release since 1.3.0 is affected). mvsMF writes USS files through that server, so a `PUT` to a USS file can be hit. UFSD 1.5.2 stops it and does not undo it: compare files written earlier with a copy, or write them again, and do not rely on `F UFSD,REBUILD` as a repair. The fix is in the server; mvsMF needs no rebuild, because UFSD 1.5.2 leaves the client library unchanged. Steps and details: the [UFSD 1.5.2 release page](https://github.com/mvslovers/ufsd/releases/tag/v1.5.2). Since 1.4.0 mvsMF is built with the client library of UFSD 1.5.1, which reports failures the 1.4.0 library hid (a refused request, a rejected write), so a USS request that could answer success with 1.3.0 can now answer with an error report. The server-side fixes of UFSD 1.5.0 and 1.5.1 (inodes lost when files are removed, a file read that could report end of file early, races in the server's queues on systems with more than one processor) are not in an older server either. An older server is not refused: the USS tests of mvsMF 1.4.0 passed against a UFSD 1.4.0 server, but that is a build finding, not a licence to run one. |
 | **JES2 usermod `SYZJ201`** | Only for `retcode` on submitted jobs. Without it every job reports `"retcode": null`. See [The `SYZJ201` usermod](https://github.com/mvslovers/mvsmf/blob/main/README.md#the-syzj201-usermod) in the project README. |
 
 **None of these is an SMP prerequisite, and that is deliberate.** SMP's `REQ()`
@@ -78,9 +78,9 @@ The package contains three jobs. Run them in this order:
 
 | Job | File | What it does |
 |---|---|---|
-| `MVSMFALC` | `mvsmf-1.4.2-alloc.jcl` | Allocates the target and distribution libraries. Run it once, for the first install; not for an upgrade |
-| `MVSMFINS` | `mvsmf-1.4.2-inst.jcl` | Steps `DELOLD`, `RECV1`, `RECV2`, `RECV` (RECEIVE), `APPLYCHK` (APPLY CHECK) and `APPLY`. It **ends after the APPLY**: the function is applied, not accepted |
-| `MVSMFACC` | `mvsmf-1.4.2-accept.jcl` | Steps `GUARD`, `ACCEPT` and `CLEANUP`. Submit it when you have tried the product |
+| `MVSMFALC` | `mvsmf-1.5.0-alloc.jcl` | Allocates the target and distribution libraries. Run it once, for the first install; not for an upgrade |
+| `MVSMFINS` | `mvsmf-1.5.0-inst.jcl` | Steps `DELOLD`, `RECV1`, `RECV2`, `RECV` (RECEIVE), `APPLYCHK` (APPLY CHECK) and `APPLY`. It **ends after the APPLY**: the function is applied, not accepted |
+| `MVSMFACC` | `mvsmf-1.5.0-accept.jcl` | Steps `GUARD`, `ACCEPT` and `CLEANUP`. Submit it when you have tried the product |
 
 The package holds six files: these three jobs, the load module and the sample
 library as XMIT files, and this guide as `README.md`.
@@ -114,28 +114,28 @@ On TK5 leave those two lines as they are.
 **The install job stops after the APPLY, on purpose.** ACCEPT is the point
 without a way back: SMP refuses RESTORE and REJECT for an accepted FMID. The
 header of the accept job says that until the ACCEPT a RESTORE can still take the
-function out again. A RESTORE was run only in the case of 1.4.2
-[installed straight over 1.3.0](#do-not-install-142-straight-over-130). So the
+function out again. A RESTORE was run only in the case of 1.5.0 and 1.4.2
+[installed straight over 1.3.0](#do-not-install-150-straight-over-130). So the
 install job does not make that decision for you. Try the product first, then
 submit `MVSMFACC`.
 
 What the two jobs leave behind, measured on a TK5 test container, as an upgrade
-from 1.4.1:
+from 1.4.2:
 
 | | After `MVSMFINS` | After `MVSMFACC` |
 |---|---|---|
 | Job end | CC 0004: steps `DELOLD`, `RECV1`, `RECV2`, `RECV`, `APPLYCHK` end RC 00, `APPLY` ends RC 04 (`HMA2461`, see [Upgrading](#upgrading)) | CC 0000: steps `GUARD`, `ACCEPT`, `CLEANUP` end RC 00 |
-| `TZMF142` in the target zone (CDS) | `REC APP` | `REC APP ACC` |
-| `TZMF142` in the distribution zone (ACDS) | not found | `REC APP ACC RGN` |
-| `TZMF141` | CDS: tombstone (`DELBY = TZMF142`). ACDS: still `REC APP ACC RGN` | tombstone (`DELBY = TZMF142`) in both zones |
+| `TZMF150` in the target zone (CDS) | `REC APP` | `REC APP ACC` |
+| `TZMF150` in the distribution zone (ACDS) | not found | `REC APP ACC RGN` |
+| `TZMF142` | CDS: tombstone (`DELBY = TZMF150`). ACDS: still `REC APP ACC RGN` | tombstone (`DELBY = TZMF150`) in both zones |
 | `MVSMF.LINKLIB` | the new `MVSMF` | the new `MVSMF` |
-| `MVSMF.AMVSMFLD` | still the module of 1.4.1 | the new `MVSMF`, the same as in `MVSMF.LINKLIB` |
+| `MVSMF.AMVSMFLD` | still the module of 1.4.2 | the new `MVSMF`, the same as in `MVSMF.LINKLIB` |
 | `MVSMF.MVSMFLOD` (staging library) | present | scratched |
 
 **The accept job.** Nothing in it needs editing. `GUARD` runs
-`LIST CDS SYSMOD(TZMF142)`; only when it ends RC 00 does `ACCEPT` run, and
+`LIST CDS SYSMOD(TZMF150)`; only when it ends RC 00 does `ACCEPT` run, and
 `CLEANUP` scratches `MVSMF.MVSMFLOD` only when `GUARD` and `ACCEPT` both ended RC
-00. The gate is the entry of `TZMF142` in the target zone, not the return code of
+00. The gate is the entry of `TZMF150` in the target zone, not the return code of
 the install job: after an upgrade the install job ends CC 0004, and the accept
 job still runs through. The header of the accept job says to submit it
 after an install job whose APPLY CHECK and APPLY ended RC 0, or RC 4 for `HMA2461`
@@ -146,10 +146,10 @@ for `MVSMF`.
 **Submitting the accept job a second time** ends the job with `JCL ERROR`:
 `IEF212I … MVSMFLOD - DATA SET NOT FOUND`, because the first run scratched the
 staging library. `GUARD` ends RC 00 and no step after it runs, so the second
-run changes nothing (measured with 1.4.1).
+run changes nothing (measured with 1.5.0).
 
-The accept job of 1.4.2 ran on the test system while HTTPD was up, and ended RC
-00. **Not measured:** the accept job on a system where `TZMF142` is not applied
+The accept job of 1.5.0 ran on the test system while HTTPD was up, and ended RC
+00. **Not measured:** the accept job on a system where `TZMF150` is not applied
 (the header says the job ends RC 8 in the step `NOTAPPL` and nothing is
 accepted), and the accept job after an APPLY that printed `NOT SEL`.
 
@@ -167,7 +167,7 @@ nothing is copied, and every other line still says success. In the one-job
 packages up to 1.4.0, whose install job also ran the ACCEPT, that meant RECEIVE,
 APPLY CHECK, APPLY and ACCEPT all RC 00, `HMA2270 … SUCCESSFULLY COMPLETED`, and
 `STATUS = REC APP ACC` in both zones. Since 1.4.1 the ACCEPT is a job of its own
-(`MVSMFACC`). With 1.4.2 installed over 1.3.0 the install job ends RC 00 in every
+(`MVSMFACC`). With 1.5.0 installed over 1.3.0 the install job ends RC 00 in every
 step, prints `NOT SEL`, and the old module keeps running (see
 [Upgrading](#upgrading)). The message that separates a real install from that one is:
 
@@ -186,13 +186,14 @@ After the accept job, check three more things: `MVSMF.AMVSMFLD` holds the member
 ```
 //LIST    EXEC SMPAPP
 //SMPCNTL  DD  *
- LIST CDS  SYSMOD(TZMF142) .
- LIST ACDS SYSMOD(TZMF142) .
+ LIST CDS  SYSMOD(TZMF150) .
+ LIST ACDS SYSMOD(TZMF150) .
 /*
 ```
 
-shows `TZMF142` as accepted in both zones. A first install also shows `TZMF141`
-and `TZMF140` as deleted by `TZMF142`, although the system never held them.
+shows `TZMF150` as accepted in both zones. A first install also shows `TZMF142`,
+`TZMF141` and `TZMF140` as deleted by `TZMF150`, although the system never held
+them.
 
 ## 2. Authorization — usually nothing to do
 
@@ -427,7 +428,7 @@ S HTTPD
 ```
 
 Then ask the server what it is actually running. On a **release** (the
-package from a GitHub release, version `1.4.2` and the like):
+package from a GitHub release, version `1.5.0` and the like):
 
 ```
 curl -u USER:PASS 'http://your.host:port/zosmf/info'
@@ -540,8 +541,9 @@ is the install job and the accept job of the new package. Do **not** run the
 uninstall job's `DELETE` step in between: it names the data sets the new install
 is about to use.
 
-**1.4.2 deletes `TZMF141` and `TZMF140`.** So 1.4.1 and 1.4.0 upgrade to 1.4.2
-directly. **A system at 1.3.0 or older installs 1.4.0 first, then 1.4.2.**
+**1.5.0 deletes `TZMF142`, `TZMF141` and `TZMF140`.** So 1.4.2, 1.4.1 and 1.4.0
+upgrade to 1.5.0 directly. **A system at 1.3.0 or older installs 1.4.0 first,
+then 1.5.0.**
 A TK5 system that still has the mvsMF that TK5 carries follows
 [TK5: mvsMF is already there](#tk5-mvsmf-is-already-there). Check which level
 owns the module before you start:
@@ -554,15 +556,16 @@ owns the module before you start:
 /*
 ```
 
-`FMID = TZMF141` or `TZMF140` means the direct way, `TZMF130` or older the way
-over 1.4.0. An id that is not found means a fresh install (or a hand-copied
-`MVSMF`, see below).
+`FMID = TZMF142`, `TZMF141` or `TZMF140` means the direct way, `TZMF130` or
+older the way over 1.4.0. An id that is not found means a fresh install (or a
+hand-copied `MVSMF`, see below).
 
-**Expected return codes of an upgrade to 1.4.2.** RECEIVE and APPLY CHECK end
+**Expected return codes of an upgrade to 1.5.0.** RECEIVE and APPLY CHECK end
 RC 00. The APPLY ends **RC 04**, on `HMA2461 ... NOT FOUND ON SMPSCDS LIBRARY`
 for the deleted id: a deleted SYSMOD has no backup entry. That is expected, the
 install job ends CC 0004, and the accept job runs through. Measured on TK5 test
-containers, from 1.4.1 and from 1.4.0. A fresh install ends RC 00 throughout.
+containers, from 1.4.2, from 1.4.1 and from 1.4.0. A fresh install ends RC 00
+throughout.
 
 **Stop HTTPD before the install job and start it afterwards:**
 
@@ -579,9 +582,11 @@ in a new extent may not be visible to the running server. Neither has been
 measured; stopping first avoids both. Upgrading HTTPD in the same window needs
 only the one stop and start. Then check the level as in step 5.
 
-**1.4.2 changes what a request may hold.** A data set or member name must be an
-MVS name, the value of `dslevel` may hold only level characters, and a job submit
-from a data set needs READ on that data set. See the
+**1.4.2 and 1.5.0 change what a request may hold.** Since 1.4.2 a data set or
+member name must be an MVS name, the value of `dslevel` may hold only level
+characters, and a job submit from a data set needs READ on that data set. Since
+1.5.0 creating a data set takes only known values for `dsorg`, `recfm` and
+`alcunit`, and a JSON control body is limited to 65536 bytes. See the
 [CHANGELOG](https://github.com/mvslovers/mvsmf/blob/main/CHANGELOG.md).
 
 ### From 1.5.0 the library has a DD name of its own
@@ -603,24 +608,26 @@ module goes to `SYS1.LINKLIB`. Measured on an MVS/CE test system with a
 stand-in member `MVSMF` in `SYS1.LINKLIB`: the `APPLY` ended RC 04 with the
 same `HMA2240` line as a good run, and the stand-in was gone.
 
-An upgrade from 1.4.2 needs no change to the jobs. `MVSMF.LINKLIB` keeps its
+An upgrade from 1.4.x needs no change to the jobs. `MVSMF.LINKLIB` keeps its
 name, and so does the STEPLIB of HTTPD. An SMP job of your own for 1.5.0 or
 later names the DD `ZMFLINK`, not `LINKLIB`.
 
-### Do not install 1.4.2 straight over 1.3.0
+### Do not install 1.5.0 straight over 1.3.0
 
-`TZMF130` keeps owning `MOD(MVSMF)`. The install job of 1.4.2 ends RC 00 in every
+`TZMF130` keeps owning `MOD(MVSMF)`. The install job of 1.5.0 ends RC 00 in every
 step, the APPLY prints the module as `NOT SEL`, and the old module keeps running.
-`TZMF142` is then applied, and `TZMF140` and `TZMF141` are entered as deleted in
-the target zone. The package of 1.4.0 fails on that with
+`TZMF150` is then applied, `TZMF140`, `TZMF141` and `TZMF142` are entered as
+deleted in the target zone, and the entry `LMOD(MVSMF)` names both DD names,
+`LINKLIB` and `ZMFLINK`. The package of 1.4.0 does not install over deletion
+entries like these: it fails with
 `HMA3792 ** SYSMOD TZMF140 SELECTED FOR APPLY IS DELETED`, and its `ACCEPT`
-step still runs.
+step still runs (measured after 1.4.2).
 
-If you did this, **do not accept `TZMF142`.** While it is only applied, this was
+If you did this, **do not accept `TZMF150`.** While it is only applied, this was
 measured to work (TK5 test container, HTTPD stopped):
 
-1. Restore it. The `RESTORE` takes `TZMF142` out of the inventory, and mvsMF
-   still answers 1.3.0:
+1. Restore it. The `RESTORE` takes `TZMF150` out of the inventory, sets
+   `LMOD(MVSMF)` back to `LINKLIB` alone, and mvsMF still answers 1.3.0:
 
    ```
    //MVSMFRST JOB (SYS),'MVSMF RESTORE',
@@ -628,15 +635,16 @@ measured to work (TK5 test container, HTTPD stopped):
    //             REGION=4096K
    //RESTORE EXEC SMPAPP
    //HMASMP.LINKLIB  DD  DISP=SHR,DSN=MVSMF.LINKLIB
+   //HMASMP.ZMFLINK  DD  DISP=SHR,DSN=MVSMF.LINKLIB
    //HMASMP.MVSMFLOD DD  DISP=SHR,DSN=MVSMF.MVSMFLOD
    //HMASMP.AMVSMFLD DD  DISP=SHR,DSN=MVSMF.AMVSMFLD
    //SMPCNTL  DD  *
-    RESTORE S(TZMF142) .
+    RESTORE S(TZMF150) .
    /*
    //
    ```
 
-2. Remove the two deletion entries from the target zone:
+2. Remove the three deletion entries from the target zone:
 
    ```
    //MVSMFUTB JOB (SYS),'MVSMF UCLIN',
@@ -647,12 +655,17 @@ measured to work (TK5 test container, HTTPD stopped):
     UCLIN CDS .
      DEL SYSMOD(TZMF140) .
      DEL SYSMOD(TZMF141) .
+     DEL SYSMOD(TZMF142) .
     ENDUCL .
    /*
    //
    ```
 
-3. Install 1.4.0, then 1.4.2. On the test system both went through.
+3. Install 1.4.0, then 1.5.0. On the test system both went through.
+
+**The same with the package of 1.4.2** (measured with that package): the
+`RESTORE` job keeps `HMASMP.LINKLIB`, has no `HMASMP.ZMFLINK` statement and says
+`RESTORE S(TZMF142)`; the `UCLIN` job deletes `TZMF140` and `TZMF141`.
 
 ### From 1.3.0 to 1.4.0
 

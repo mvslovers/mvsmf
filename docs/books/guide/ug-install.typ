@@ -331,8 +331,10 @@ of the job still ends with 0. Check the install as the next section shows.]
 #idx("verification")#idx("HMA2380")
 Check three things after the install job. First, the output of the step
 #cmd("APPLY") contains the message #cmd("HMA2380 COPY SUCCESSFUL") for the module
-#cmd("MVSMF"), with #cmd("LIBRARY=LINKLIB"). A job where the module was
-#cmd("NOT SEL") has no such message.
+#cmd("MVSMF"). #cmd("LIBRARY=") in that message names the DD name that SMP
+installed through, not the data set: #cmd("LINKLIB") in 1.4.2, and
+#cmd("ZMFLINK") from mvsMF 1.5.0 (@ug-install-ddname). A job where the module
+was #cmd("NOT SEL") has no such message.
 
 Second, the target library has the member. Use TSO:
 
@@ -610,6 +612,49 @@ Ask SMP which level owns the module before you start:
 #cmd("FMID = TZMF141") or #cmd("TZMF140") means the direct way.
 #cmd("TZMF130") or older means the way over 1.4.0.
 
+=== The DD Name ZMFLINK from mvsMF 1.5.0 <ug-install-ddname>
+
+#idx("ZMFLINK")#idx("LINKLIB", "DD name")#idx("SYS1.LINKLIB")#idx("upgrade", "from 1.4")#idx("TZMF150")
+mvsMF 1.5.0 installs #cmd("MVSMF.LINKLIB") through the DD name #cmd("ZMFLINK").
+The releases up to 1.4.2 used the DD name #cmd("LINKLIB"), and that is the name
+that the procedure #cmd("SMPAPP") has for #cmd("SYS1.LINKLIB"). SMP records the
+DD name with every module, and it deletes the module of an old level through
+the recorded name. For that reason the steps #cmd("APPLY CHECK") and
+#cmd("APPLY") of the install job of 1.5.0, and the step #cmd("ACCEPT") of its
+accept job, have two statements for the same data set:
+
+```
+//HMASMP.LINKLIB  DD  DISP=SHR,DSN=MVSMF.LINKLIB
+//HMASMP.ZMFLINK  DD  DISP=SHR,DSN=MVSMF.LINKLIB
+```
+
+#note[*Do not remove the #cmd("LINKLIB") statement.* Without it an upgrade from
+1.4.x deletes the module #cmd("MVSMF") through the DD #cmd("LINKLIB")
+of the procedure, that is in #cmd("SYS1.LINKLIB"), and not in
+#cmd("MVSMF.LINKLIB"). The message #cmd("HMA2240") names the DD and not the data
+set, so the job output does not show the difference.]
+
+*Upgrading from 1.4.x.* The SYSMOD of 1.5.0 is #cmd("TZMF150"). It deletes
+#cmd("TZMF142"), #cmd("TZMF141") and #cmd("TZMF140"), so a system at 1.4.x takes
+1.5.0 directly. A system at 1.3.0 or older installs 1.4.0 first
+(@ug-install-upgrade-130). The jobs of the package carry the DD statements, and
+the edits of the install job are the same as before (@ug-install-job). The
+library #cmd("MVSMF.LINKLIB") keeps its name, so the STEPLIB of HTTPD needs no
+change. Do not run the allocation job. Stop HTTPD, submit
+#cmd("mvsmf-1.5.0-inst.jcl"), check the install, start HTTPD, and submit
+#cmd("mvsmf-1.5.0-accept.jcl") when you have tried the product.
+
+This is what the #cmd("APPLY") step reported on a test system that held 1.4.2:
+
+#screen(raw(read("../ex/ug-install/i-apply-ddname.txt"), block: true))
+
+The first line is the delete of the old module, the second the copy of the new
+one. As in other upgrades, the #cmd("APPLY") then ends with the return code 4
+and #cmd("HMA2461"), and the install job with condition code 4.
+
+*Your own SMP jobs.* A job that you write yourself for 1.5.0 or a later release
+names the DD #cmd("ZMFLINK"). A #cmd("RESTORE") of 1.5.0 was not run.
+
 === From mvsMF 1.4.1 or 1.4.0 <ug-install-upgrade-14x>
 
 The package of 1.4.2 upgrades 1.4.1 and 1.4.0 in place. It needs no new profile
@@ -714,7 +759,9 @@ This works as long as #cmd("TZMF142") is applied and not accepted. It was run on
 a TK5 test system that held 1.3.0, on which the install job of 1.4.2 had run.
 
 + Stop HTTPD. Restore #cmd("TZMF142") with this job. The #cmd("RESTORE") takes it
-  out of the target zone, and it is no longer in the SMP inventory:
+  out of the target zone, and it is no longer in the SMP inventory. The job names
+  the DD #cmd("LINKLIB"), because 1.4.2 is installed through that name
+  (@ug-install-ddname):
 
   ```
   //MVSMFRST JOB (SYS),'MVSMF RESTORE',

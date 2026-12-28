@@ -31,6 +31,11 @@ for ALTER, so the pre-check reaches the same verdict.
 
 What is left to the allocation:
 
+- **The catalog.** No alias for the first qualifier: the data set goes to the
+  master catalog and needs UPDATE on it. Measured on TK5 with a caller who has
+  READ only: `__dsalcf()` fails without an abend, no DSCB stays on any volume,
+  and the console shows `RAKF000A` for the master catalog and `IEC331I 056-006
+  ... IGG0CLBM`.
 - **RC 4, no profile covers the name.** `http_check_auth()` permits it, and on
   that service level the create abends S130. Only without a `DATASET *`
   profile.
@@ -38,8 +43,9 @@ What is left to the allocation:
   dependency in the data set API. A less privileged identity left there by
   another worker can still refuse a permitted caller.
 
-**The refusal is not logged.** `racf_auth()` asks with `LOG=NONE`, so no
-`RAKF000A` line appears, as for every other data set refusal.
+**The refusal of the pre-check is not logged.** `racf_auth()` asks with
+`LOG=NONE`, so no `RAKF000A` line appears, as for every other data set refusal.
+The catalog refusal above is logged, and that line tells the two apart.
 
 **Jobs authorize per job through the RACF class JESSPOOL (#440, the model of
 FTPD 1.3.0; it replaced #345's "no authorization at all").** User-facing rules,

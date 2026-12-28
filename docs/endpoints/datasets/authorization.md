@@ -96,6 +96,7 @@ Practical consequences when reasoning about these checks:
   VTOC and opens nothing, so it has no check at all. That is deliberate and
   matches the reference implementation; see issue #229 and the *Authorization*
   section of `CLAUDE.md`.
+
 ## Creating a data set
 
 `POST /zosmf/restfiles/ds/{dsn}` is checked like the others, ahead of the
@@ -106,11 +107,19 @@ because that is byte for byte what the reference answers for both. See #317, and
 do not add an authorization body here: it would put mvsMF ahead of the thing it
 clones.
 
-The check has to come first. The allocation asks the security manager itself,
-but on some service levels of the MVS allocation routines (DADSM) its failure
-path releases a volume lock it has not taken yet, and the task ends in abend
-S130 instead of an error. Measured on TK5; MVS/CE, at an older service level,
-returns the error.
+**A create passes a second check, at the catalog.** When the first qualifier of
+the name has no alias in the catalog, the data set goes to the master catalog,
+and the caller also needs **UPDATE** on that catalog. This holds for the
+caller's own qualifier too. mvsMF does not make this check: the system does,
+inside the allocation. The answer is the same allocation error, no data set is
+left behind, and unlike a refusal by mvsMF's check it is logged: the console
+shows `RAKF0005`, `RAKF000A` naming the master catalog, and `IEC331I`.
+
+The check on the new name has to come first. The allocation asks the security
+manager itself, but on some service levels of the MVS allocation routines
+(DADSM) its failure path releases a volume lock it has not taken yet, and the
+task ends in abend S130 instead of an error. Measured on TK5; MVS/CE, at an
+older service level, returns the error.
 
 **One case is left that mvsMF cannot turn away.** On such a system, a name that
 **no profile covers** (RAKF: `RAKF000B`, outside the caller's own qualifier)
@@ -155,8 +164,10 @@ the check cannot be used to enumerate. A 404 from these endpoints always means
 
 ## Console
 
-A refused request writes **nothing** to the console. RAKF logs `RAKF0005` for a
-denial it catches inside OPEN, but not for the RACHECK this pre-check issues, and
-mvsMF does not add a message of its own: a client polling a denied endpoint would
-turn one refusal into a flood, which its own console API would then serve back
+A request that mvsMF's check refuses writes **nothing** to the console (the
+catalog check of a [create](#creating-a-data-set) is the system's own and does
+write there). RAKF logs `RAKF0005` for a denial it catches inside OPEN, but not
+for the RACHECK this pre-check issues, and mvsMF does not add a message of its
+own: a client polling a denied endpoint would turn one refusal into a flood,
+which its own console API would then serve back
 (see *Operator Messages* in `CLAUDE.md`).

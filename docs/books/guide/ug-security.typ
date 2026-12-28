@@ -162,20 +162,26 @@ matters, use a token instead.
 #idx("RAKF", "users")#idx("USERS member")#idx("group")#idx("ADDUSER")#idx("CONNECT")
 mvsMF asks RAKF about the user ID of the caller and about the groups to which
 the user is connected. Two members of #cmd("SYS1.SECURE.CNTL") hold them.
-#cmd("USERS") has one line per user and group. Passwords are not in
-#cmd("USERS"): RAKF 2.0.0 keeps a salted hash in #cmd("SYS1.SECURE.SHADOW").
+#cmd("USERS") has one line per user and group. No password stands there in
+clear text. RAKF 2.0.0 keeps a salted hash in #cmd("SYS1.SECURE.SHADOW"). RAKF
+2.1.0 and later keep the hash in #cmd("USERS") itself and have no such data set.
+Maintain both members with the RAKF commands, not with an editor.
 
 #tab(caption: [The columns of a line of #cmd("SYS1.SECURE.CNTL(USERS)")])[
   #table(columns: (1.1in, 1fr),
     [Columns], [Content],
     [1 to 8], [User ID],
+    [9], [From RAKF 2.1.0, the record type: #cmd("1") the line of the user,
+      #cmd("2") one more group],
     [10 to 17], [Group],
     [18], [#cmd("*") marks the default group of a user that has several
       groups],
-    [19 to 26], [Blank in RAKF 2.0.0],
+    [19 to 26], [Blank in RAKF 2],
     [28], [OPERATIONS: #cmd("Y") or #cmd("N")],
     [30], [SPECIAL: #cmd("Y") or #cmd("N")],
-    [31 to 50], [Comment],
+    [31 to 50], [RAKF 2.0.0: comment],
+    [32 to 39, 40 to 71], [From RAKF 2.1.0, in a line of type 1: the salt and
+      the hash of the password],
   )
 ]
 
@@ -244,7 +250,8 @@ star in column 18 marks the default group:
 #screen(raw(read("../ex/ug-security/r-adduser-users.txt"), block: true))
 
 #cmd("ADDUSER") writes one line of #cmd("USERS") for each group, with the star
-on the default group, and a record in #cmd("SYS1.SECURE.SHADOW"). It folds its
+on the default group, and the hash of the password (in
+#cmd("SYS1.SECURE.SHADOW") with RAKF 2.0.0). It folds its
 input to upper case. The password has one to eight characters.
 #cmd("OPERATIONS") and #cmd("SPECIAL") mark every line of the user; the
 defaults are #cmd("NOOPERATIONS") and #cmd("NOSPECIAL"). The command refuses a
@@ -293,6 +300,29 @@ How long HTTPD keeps a credential is not stated here. A change to a profile
 applies from the next check after the reload. This holds for every group of this
 chapter, #cmd("MVSMFUSR"), #cmd("CONSOPS") and #cmd("AUDIT") included.
 
+=== Change, Remove and Show <ug-security-rakfcmds>
+
+#idx("ALTUSER")#idx("DELUSER")#idx("LISTUSER")#idx("LISTP")#idx("RDELETE")
+The other changes are commands too. Run them in the same kind of job, and reload
+with #cmd("RAKFUSER") after a change of a user and with #cmd("RAKFPROF") after a
+change of a profile:
+
+#tab(caption: [Further RAKF commands])[
+  #table(columns: (1fr, 3.0in),
+    table.header([To], [Command],),
+    [set a new password], [#cmd("ALTUSER ADAMS PASSWORD(password)")],
+    [delete a user], [#cmd("DELUSER ADAMS")],
+    [delete a profile and its permits], [#cmd("RDELETE resource CLASS(class)")],
+    [show a user], [#cmd("LISTUSER ADAMS")],
+    [show profiles], [#cmd("LISTP name"), also with the beginning of a name],
+  )
+]
+
+#cmd("LISTUSER") and #cmd("LISTP") show what RAKF has loaded, so run them after
+the reload. They need APF authorization: a system on which they are not in the
+table of authorized TSO commands ends them with the abend S047\; the
+documentation of RAKF says how to add them.
+
 === Which Identity Does Work Run Under <ug-security-identity>
 
 #idx("identity")
@@ -339,8 +369,11 @@ table. The HTTPD User's Guide has a capture of such a start in the chapter
 
 To cure it:
 
-+ Correct #cmd("USERS") and #cmd("PROFILES") in #cmd("SYS1.SECURE.CNTL") before
-  the next IPL. RAKF reads them at the IPL.
++ Correct the tables before the next IPL, because RAKF reads them at the IPL.
+  With RAKF 2.0.0 or later use the commands (@ug-security-users). Only with an
+  older RAKF do you edit #cmd("USERS") and #cmd("PROFILES") in
+  #cmd("SYS1.SECURE.CNTL"). Then run #cmd("S RAKFUSER") and #cmd("S RAKFPROF")
+  and read the console.
 + *Restart HTTPD.* HTTPD makes the test once, at the start. A server that wrote
   #cmd("HTTPD042W") keeps refusing logins until it is stopped and started
   again, also after the tables are right.
@@ -713,8 +746,8 @@ hand-written table aborts the reload (@ug-security-jp-byhand).
 + Keep the layout: the class in columns 1 to 8 (#cmd("FACILITY") fills them),
   the resource from column 9, the group from column 53 and the access from
   column 61.
-+ Reload with #cmd("S RAKFPROF") and look at the console. A reload that worked
-  answers #cmd("RAKFPROF7  RAKF PROFILES UPDATED").
++ Reload with #cmd("S RAKFPROF") and look at the console, before the next IPL.
+  A reload that worked answers #cmd("RAKFPROF7  RAKF PROFILES UPDATED").
 
 #screen(```
 FACILITYMVSMF.CONSOLE                                       NONE

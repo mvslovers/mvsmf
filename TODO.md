@@ -538,6 +538,12 @@ so no ACEE decides anything on that path; #345 is a policy vacuum.
 
 ## Recently closed
 
+**SMP DD name of its own (#654), in its PR**: `[smp]` sets
+`target_dd = "ZMFLINK"` and `[smp.predecessor]`; fresh install, upgrade from
+1.4.2 and removal measured on MVS/CE and TK5 containers. Open: the books
+(`ug-install`, `ug-remove`) and the remaining 1.4.2 identifiers in
+`docs/installation.md` and `docs/uninstall.md`. #654 closes with the books.
+
 **1.4.1 release mechanics (#570), PR #581 merged 2026-11-07** (`d0ef4b8`):
 1.4.1 is cut from `main` with #570, #578 and #573, no release branch (Board
 decision). `mbt.toml` sets `version = "1.4.1"`, `fmid = "TZMF141"` and

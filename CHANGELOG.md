@@ -13,6 +13,13 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 
 ### Changed
 
+- SMP installs `MVSMF.LINKLIB` through the DD name `ZMFLINK` instead of
+  `LINKLIB`, which the standard SMP procedures use for `SYS1.LINKLIB`. Data set
+  names and the way you install stay the same. The install and accept jobs carry
+  a statement for each of the two names, both for `MVSMF.LINKLIB`: do not remove
+  the one for `LINKLIB`, an upgrade from 1.4.2 or older deletes the old module
+  through it. An SMP job of your own for this or a later release names
+  `ZMFLINK` (#654).
 - Built with cc370 1.6.6, up from 1.6.3. The linker (`ld370`) up to 1.6.5
   could leave a section out of a load module without any message and with
   return code 0 (mvslovers/cc370#1052). libc370 stays at 2.29.1.

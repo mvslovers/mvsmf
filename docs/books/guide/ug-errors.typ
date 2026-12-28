@@ -76,10 +76,11 @@ Some answers have no body at all.
     failed - You may not use this protected data set.”], [RAKF refused the
     access to the data set.], [@ug-security],
   [#cmd("500"), #cmd("rc") 900, #cmd("category") 8, #cmd("reason") 7, “Dynamic
-    allocation Error”], [The allocation of a new data set was refused. Two
-    checks can cause this, and the answer is the same for both: the user has
-    no ALTER access to the new name, or the user has no UPDATE access to the
-    master catalog. The system log tells them apart.], [@ug-security],
+    allocation Error”], [The create of a data set failed. Two security checks
+    give this answer, among other causes: the user has no ALTER access to the
+    new name, or no UPDATE access to the master catalog. #cmd("RAKF000A") with
+    the master catalog on the console shows the second. An empty console does
+    not rule out the first.], [@ug-security],
   [#cmd("500"), #cmd("category") 16, “iconv_open() failed.”], [The
     #cmd("X-IBM-Data-Type") header names an encoding mvsMF does not support.
     The detail names the two that it does.], [@ug-data],

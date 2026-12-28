@@ -83,14 +83,15 @@ status is #cmd("400") and the message is
 A field with a number in quotes counts as missing: write #cmd("80"), not
 #cmd("\"80\"").
 
-mvsMF has no check of its own for a create. The system allocates the data set
-for the caller, and RAKF can refuse it there, in two steps. The first looks at
-the name of the new data set: a data set whose first qualifier is the user ID of
-the caller is always allowed. The second looks at the catalog: when the first
-qualifier has no alias in the catalog, the caller needs UPDATE to the resource
-#cmd("SYS1.VSAM.MASTER.CAT"). The sessions of this chapter were taken by a
-user who has this right through a group. @ug-security shows how to give it. If
-the allocation fails, the answer is #cmd("500") with the return code
+RAKF can refuse a create in two steps. The first looks at the name of the new
+data set, for which the caller needs ALTER access: a data set whose first
+qualifier is the user ID of the caller is always allowed. From mvsMF 1.5.0,
+mvsMF asks for this access before it allocates. The second looks at the
+catalog: when the first qualifier has no alias in the catalog, the caller needs
+UPDATE access to the master catalog, and the system checks that during the
+allocation. The sessions of this chapter were taken by a user who has this
+right through a group. @ug-security-dsn-catalog shows how to give it. If the
+create fails, the answer is #cmd("500") with the return code
 #cmd("900"), the category #cmd("8"), the reason #cmd("7") and the message
 #cmd("Dynamic allocation Error"). The report does not say whether RAKF refused
 the name, RAKF refused the catalog, or the system could not meet the

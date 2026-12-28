@@ -146,8 +146,9 @@ record that is too long, produces no console message.
       [Not used. The message was written for every failed create of a data set.
        Both reachable causes are mistakes of the client (a name the user may
        not allocate, or space and attribute values that do not fit), so the
-       failure is reported in the HTTP response only. A refusal by the security
-       product is logged by that product. The number is retired and is not
+       failure is reported in the HTTP response only. A refusal at the master
+       catalog is logged by the security product\; from mvsMF 1.5.0 a refusal
+       for the new name is not logged at all. The number is retired and is not
        given to another message, so that a search of an old log for it never
        finds a different text.],
     [#cmd("MVSMF103E")], [#cmd("DELETE FAILED %s RC=%d ERRNO=%d")],

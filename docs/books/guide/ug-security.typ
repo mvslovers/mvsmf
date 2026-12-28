@@ -366,7 +366,7 @@ for a member is the check for the library.
     [Read a data set; list the members of a library; read a member], [READ],
     [Write a data set; write, rename or delete a member], [UPDATE],
     [Rename a data set (the old name and the new name are checked); delete a
-      data set], [ALTER],
+      data set; create a data set (from mvsMF 1.5.0)], [ALTER],
   )
 ]
 
@@ -375,7 +375,8 @@ for a member is the check for the library.
 === What a Refused User Sees <ug-security-dsn-refused>
 
 #idx("data set", "refusal")
-A refused operation answers HTTP 500 with an error report:
+A refused operation answers HTTP 500 with an error report. A create answers
+with another one (@ug-security-dsn-create):
 
 #screen(raw(read("../ex/ug-security/d-refused-read.txt"), block: true))
 
@@ -393,43 +394,73 @@ the data set, for a member to its library, and a refusal is the same report
 === What Decides Create <ug-security-dsn-create>
 
 #idx("data set", "creating")
-The create request has no check of its own in mvsMF. The operating system
-allocates the data set under the identity of the caller, and RAKF can refuse
-it there. A failed allocation, whatever the reason, answers HTTP 500 with the
-category 8, the return code 900, the reason 7 and the message "Dynamic
-allocation Error". The answer does not say why. A success answers 201.
+A new data set needs ALTER access to its name. From mvsMF 1.5.0, mvsMF asks
+RAKF for it before it allocates, and a caller without it gets no allocation.
+The operating system then allocates the data set under the identity of the
+caller, and checks the catalog (@ug-security-dsn-catalog). A failed create,
+whatever the reason, answers HTTP 500 with the category 8, the return code 900,
+the reason 7 and the message "Dynamic allocation Error". The answer does not
+say why. A success answers 201.
 
 #screen(raw(read("../ex/ug-security/d-refused-create.txt"), block: true))
 
-RAKF logs a refusal on the console. A client that reads the console services
-(@ug-console) can see it there.
+#idx("RAKF000A")
+When mvsMF refuses the new name, nothing is written to the console, neither by
+mvsMF nor by RAKF. *An empty console does not rule out a missing authority.*
+
+#idx("S130")#idx("abend S130")
+#note[*Before mvsMF 1.5.0*, mvsMF makes no check of its own for a create. The
+system refuses the name during the allocation, and RAKF writes #cmd("RAKF0005")
+and #cmd("RAKF000A") with the new name to the console. On MVS/CE the answer is
+the allocation error above. On TK5 Update 6 the request ends in an abend
+instead: HTTP 500 with the message
+#cmd("Internal server error (abend S130)"), and #cmd("MVSMF901E") on the
+console.]
 
 === Create Needs the Catalog Too <ug-security-dsn-catalog>
 
-#idx("data set", "creating")#idx("SYS1.VSAM.MASTER.CAT")#idx("master catalog")
+#idx("data set", "creating")#idx("master catalog")
+#idx("SYS1.VSAM.MASTER.CAT")#idx("SYS1.MCAT.TK5")
 A create request passes two RAKF checks, in this order:
 
 + *The name of the new data set.* A data set whose first qualifier is the user
   ID of the caller is always allowed. Under any other first qualifier the
   caller needs ALTER through a profile; READ is not enough. The session in
-  @ug-security-dsn-create is a refusal at this step: the new name has no profile
-  that gives the user access. RAKF writes #cmd("RAKF0005") and #cmd("RAKF000A")
-  to the console, and #cmd("RAKF000A") names the new data set.
-+ *The catalog.* When the high-level qualifier of the name has no alias in the
+  @ug-security-dsn-create is a refusal at this step: the name is under the user
+  ID of another user, and no profile gives the caller ALTER. From mvsMF 1.5.0
+  mvsMF makes this check, and a refusal writes nothing to the console.
++ *The catalog.* When the first qualifier of the name has no alias in the
   catalog, the data set goes to the master catalog, and the caller needs UPDATE
-  to the resource #cmd("SYS1.VSAM.MASTER.CAT") in the class #cmd("DATASET").
-  Without it the allocation fails, and #cmd("RAKF000A") on the console names
-  #cmd("SYS1.VSAM.MASTER.CAT") instead of the new data set.
+  to it, for a name under the own user ID as well. The operating system makes
+  this check during the allocation. Without the access the allocation fails,
+  and the console shows #cmd("RAKF0005"), #cmd("RAKF000A") with the master
+  catalog, and #cmd("IEC331I").
 
 The two refusals look the same to the client: both answer HTTP 500 with the
-body of @ug-security-dsn-create (return code 900, category 8, reason 7). Tell
-them apart in the log of the console, where the second message names the
-resource that was refused.
+body of @ug-security-dsn-create (return code 900, category 8, reason 7). When
+#cmd("RAKF000A") on the console names the master catalog, the catalog refused.
+When the console is empty, the name can still be the reason.
+
+The resource of the second check is in the class #cmd("DATASET"), and it is the
+name of the master catalog. That name differs between the systems:
+
+#tab(caption: [The master catalog on MVS/CE and on TK5])[
+  #table(columns: (1.3in, 2.3in, 1fr),
+    [], [MVS/CE], [TK5 Update 6],
+    [Master catalog], [#cmd("SYS1.VSAM.MASTER.CATALOG")],
+      [#cmd("SYS1.MCAT.TK5")],
+    [#cmd("RAKF000A") shows], [#cmd("SYS1.VSAM.MASTER.CAT")],
+      [#cmd("SYS1.MCAT.")],
+    [Profile], [#cmd("SYS1.VSAM.MASTER.CAT")], [#cmd("SYS1.MCAT.*")],
+  )
+]
 
 To let the members of a group create data sets that the master catalog holds,
-give the group UPDATE to the catalog. The job below defines the profile, adds
-the group #cmd("CATUPD") with UPDATE, connects the user #cmd("SMITH") to the
-group, and reloads both tables:
+give the group UPDATE to the catalog. The job below is the one for MVS/CE. It
+defines the profile, adds the group #cmd("CATUPD") with UPDATE, connects the
+user #cmd("SMITH") to the group, and reloads both tables. The profile
+#cmd("SYS1.VSAM.MASTER.CAT") covers the longer name of the catalog
+(@ug-security-dsn-match):
 
 #screen(```
 //CATALOG  JOB (ACCT),'CATALOG',CLASS=A,MSGCLASS=H,GROUP=RAKFADM
@@ -447,7 +478,17 @@ CONNECT SMITH GROUP(CATUPD)
 //RAKFUSER EXEC RAKFUSER
 ```)
 
-The output of the step #cmd("TSO"):
+*On TK5 this job does not help*: its profile does not match
+#cmd("SYS1.MCAT.TK5"), and the create is still refused. TK5 Update 6 already
+has the profile #cmd("SYS1.MCAT.*"), with READ for everyone and UPDATE for the
+groups #cmd("ADMIN") and #cmd("RAKFADM"). Leave out the line #cmd("ADDSD"), and
+write the line #cmd("PE") like this:
+
+#screen(```
+PE SYS1.MCAT.* CLASS(DATASET) ID(CATUPD) ACCESS(UPDATE)
+```)
+
+The output of the step #cmd("TSO") of the job for MVS/CE:
 
 #screen(raw(read("../ex/ug-security/r-catalog-out.txt"), block: true))
 
@@ -481,7 +522,7 @@ Four more rules apply to data sets:
 
 - *The sort order is EBCDIC.* A blank sorts before a period, a period before
   a dollar sign, a dollar sign before a star, a star before the characters
-  #cmd("\#") and #cmd("@"), these before letters, and letters before digits.
+  #cmd("#") and #cmd("@"), these before letters, and letters before digits.
 - *Own data sets are granted.* A data set whose first qualifier is the user ID
   of the caller needs no profile.
 - *The OPERATIONS attribute counts* in the classes DATASET, DASDVOL and

@@ -18,6 +18,7 @@
 #include "httpcgi.h"
 #include "ntstore.h"
 #include "mvsmfctx.h"
+#include "identity.h"
 #include "mttsnap.h"
 #include "collpoll.h"
 
@@ -187,7 +188,8 @@ static int json_get_str(const char *body, const char *key, char *out, size_t out
 	return 0;
 }
 
-/* Issue an operator command via SVC 34 (MGCR), under the caller's ACEE. */
+/* Issue an operator command via SVC 34 (MGCR). The caller holds the identity
+ * window, so it is issued under the request's user. */
 __asm__("\n&FUNC	SETC 'issue_command'");
 static void issue_command(const char *cmd, unsigned cmdlen)
 {
@@ -848,8 +850,15 @@ int consoleIssueHandler(Session *session)
 		}
 	}
 
-	/* issue under the authenticated user's ACEE (set by the identity middleware) */
+	/* issue under the authenticated user (identity.h) */
+	if (identity_enter(session) != 0) {
+		send_console_error(session, HTTP_STATUS_INTERNAL_SERVER_ERROR, 8, 14,
+		    "The command was NOT issued.");
+		rc = -1;
+		goto quit;
+	}
 	issue_command(cmd_upper, (unsigned)cmdlen);
+	identity_leave(session);
 
 	/* unsol-key: uppercase it and anchor on the end of the table *before* the
 	 * awaited (unsolicited) message can arrive */

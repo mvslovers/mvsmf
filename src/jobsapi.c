@@ -18,6 +18,7 @@
 
 #include "common.h"
 #include "dsnchk.h"
+#include "identity.h"
 #include "httpcgi.h"
 #include "jclines.h"
 #include "jobauth.h"
@@ -163,7 +164,7 @@ jobListHandler(Session *session)
 
 	process_job_list_filters(session, &filter, &jesfilt, status, sizeof(status));
 
-	jes = jesopen();
+	jes = user_jesopen(session);
 	session_register_jes(session, jes);
 	if (!jes) {
 		wtof(MSG_JES_UNAVAILABLE);
@@ -895,7 +896,7 @@ do_print_sysout(Session *session, JESJOB *job, unsigned dsid)
 	jwn_printable(jobname_p, sizeof(jobname_p), (const char *)job->jobname);
 	jwn_printable(jobid_p, sizeof(jobid_p), (const char *)job->jobid);
 
-	JES *jes = jesopen();
+	JES *jes = user_jesopen(session);
 	session_register_jes(session, jes);
 	if (!jes) {
 		wtof(MSG_JES_UNAVAILABLE);
@@ -1447,7 +1448,7 @@ JESJOB* find_job_by_name_and_id(Session *session, const char *jobname, const cha
 		goto quit;
 	}
 
-	jes = jesopen();
+	jes = user_jesopen(session);
 	session_register_jes(session, jes);
 	if (!jes) {
 		wtof(MSG_JES_UNAVAILABLE);
@@ -1766,7 +1767,7 @@ __asm__("\n&FUNC    SETC 'open_intrdr'");
 static
 int open_intrdr(Session *session, VSFILE **intrdr)
 {
-	if (jesiropn(intrdr) < 0) {
+	if (user_jesiropn(session, intrdr) < 0) {
 		wtof(MSG_INTRDR_OPEN);
 		sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR, CATEGORY_SERVICE,
 						RC_SEVERE, REASON_SERVER_ERROR,
@@ -1928,7 +1929,7 @@ submit_file(Session *session, VSFILE *intrdr, const char *filename,
 		}
 	}
 
-	fp = fopen(dsname, "re");
+	fp = user_fopen(session, dsname, "re");
 	if (!fp) {
 		char msg[MAX_ERR_MSG_LENGTH] = {0};
 		snprintf(msg, sizeof(msg), ERR_MSG_SUBMIT_FILE_OPEN, dsname);

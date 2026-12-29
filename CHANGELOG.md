@@ -36,7 +36,10 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   (mvslovers/libc370#949) (#650).
 - Renaming a data set to a name that belongs to another catalog now catalogs
   the data set in that catalog. Before, the entry stayed in the old catalog,
-  where the new name is not found, or the rename failed (#672).
+  where the new name is not found, or the rename failed (#672). This does not
+  hold for a data set that is still renamed with IDCAMS `ALTER`, for example
+  because the caller may not update the catalog of the new name: the answer can
+  be 204 and the new name is then not found (#667).
 - Creating a data set accepts only known values for `dsorg` (`PS`, `PSU`, `PO`,
   `POU`, `DA`, `DAU`), `recfm` (`F`, `V` or `U`, followed by any of `B`, `S`,
   `T`, `A`, `M`, each at most once, `A` and `M` not together) and `alcunit`

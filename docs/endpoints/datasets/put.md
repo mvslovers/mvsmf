@@ -94,7 +94,11 @@ fails after that, for example because a job holds the data set or the new name
 exists, is 500
 (`{"rc":8,"category":6,"reason":8,"message":"Rename operation failed"}`) and
 writes `MVSMF104E` to the console. A new name that belongs to another catalog is
-cataloged there.
+cataloged there, but not in the cases below that are renamed with IDCAMS
+`ALTER`. **If the caller may not update that catalog, for example, the answer can
+be 204 and the new name is then not found** (issue #667). The data set is then on
+the volume under the new name, and its catalog entry is in the catalog of the old
+name.
 
 The rename is done by `rename()` of libc370, inside the server. Built with
 libc370 2.30.5 or later, a cataloged non-VSAM data set on one volume is renamed

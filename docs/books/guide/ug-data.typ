@@ -81,7 +81,9 @@ status is #cmd("400") and the message is
 #screen(raw(read("../ex/ug-data/d-create-bad.txt"), block: true))
 
 A field with a number in quotes counts as missing: write #cmd("80"), not
-#cmd("\"80\"").
+#cmd("\"80\""). From mvsMF 1.5.0 the fields #cmd("dsorg"), #cmd("recfm") and
+#cmd("alcunit") take only known values, in upper or lower case. Another value is
+refused with 400 and the same message. The _mvsMF Reference_ lists the values.
 
 RAKF can refuse a create in two steps. The first looks at the name of the new
 data set, for which the caller needs ALTER access: a data set whose first

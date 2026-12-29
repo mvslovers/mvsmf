@@ -26,9 +26,15 @@ accept job #cmd("MVSMFACC") accepts it, so that a later #cmd("RESTORE") has a
 previous level to go back to (@ug-install-accept). The install job
 #cmd("MVSMFINS") ends after the #cmd("APPLY") and does not. After the accept job
 the #cmd("UCLIN") statements, which edit the inventory directly, are the way
-back. Before it, the function is applied and not accepted: the header of the
-accept job says that a #cmd("RESTORE") can still take it out. That was run only
-in the case of @ug-install-upgrade-back. @ug-remove-applied tells what the inventory holds in that state.
+back. Before it, the function is applied and not accepted. What a
+#cmd("RESTORE") can do then depends on how the function came there
+(@ug-install-accept). After a first install it takes the function out. After an
+upgrade SMP4 refuses it with return code 12, #cmd("HMA2452") and
+#cmd("HMA3703"), and changes nothing: there the #cmd("UCLIN") job and then a
+#cmd("REJECT") are the way out, also before the accept. The header of the accept
+job says that a #cmd("RESTORE") can still take the function out. That is not so
+after an upgrade. @ug-remove-applied tells what the inventory holds in the state
+applied and not accepted.
 A #cmd("REJECT") is still needed for a package that was received and not
 accepted (@ug-remove-pts).
 
@@ -48,8 +54,8 @@ Each of the two zones needs its own block. #cmd("CDS") is the target zone and
 #tab(caption: [The SYSMOD ids of mvsMF])[
   #table(columns: (1.2in, 1.2in, 1fr),
     [SYSMOD], [mvsMF release], [Note],
-    [#cmd("TZMF150")], [1.5.0], [Comes with mvsMF 1.5.0. It deletes #cmd("TZMF142"), #cmd("TZMF141") and #cmd("TZMF140").],
-    [#cmd("TZMF142")], [1.4.2], [The current release. It deletes #cmd("TZMF141") and #cmd("TZMF140").],
+    [#cmd("TZMF150")], [1.5.0], [The current release. It deletes #cmd("TZMF142"), #cmd("TZMF141") and #cmd("TZMF140").],
+    [#cmd("TZMF142")], [1.4.2], [Spent.],
     [#cmd("TZMF141")], [1.4.1], [Spent.],
     [#cmd("TZMF140")], [1.4.0], [Spent.],
     [#cmd("TZMF130")], [1.3.0], [Spent.],
@@ -165,6 +171,12 @@ fault. #cmd("MVSMF.MVSMFLOD") is in the list of @ug-remove-delete.
 
 *Then reject the package* (@ug-remove-pts). The install job has also received
 #cmd("TZMF150"), and #cmd("UCLIN") does not take that back.
+
+*If the earlier release was not accepted either*, the distribution zone holds
+neither release, and the PTS holds both packages. The job so changed ends with
+return code 08 there as well. Reject both packages, each with its own id. That
+was run on a TK5 test system that had applied 1.4.1 and then 1.5.0 and had
+accepted neither.
 
 == Checking the Inventory <ug-remove-check>
 

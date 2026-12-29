@@ -1,0 +1,10 @@
+SMPPTS   SYSMOD ENTRIES
+  NAME
+TZMF150   TYPE            = FUNCTION
+          STATUS          = REC  APP
+          JCLIN           = YES
+          DATE/TIME REC   = 26.363  01:26:20
+          APPLY CDSID     = MVS
+          SREL   VER(001) = Z038
+          DELETE VER(001) = TZMF142   TZMF141   TZMF140
+          MOD             = MVSMF

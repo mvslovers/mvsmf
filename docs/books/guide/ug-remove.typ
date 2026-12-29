@@ -29,6 +29,8 @@ the #cmd("UCLIN") statements, which edit the inventory directly, are the way
 back. Before it, the function is applied and not accepted: the header of the
 accept job says that a #cmd("RESTORE") can still take it out. That was run only
 in the case of @ug-install-upgrade-back. @ug-remove-applied tells what the inventory holds in that state.
+A #cmd("REJECT") is still needed for a package that was received and not
+accepted (@ug-remove-pts).
 
 == Freeing the Inventory <ug-remove-uclin>
 
@@ -129,36 +131,39 @@ whole #cmd("UCLIN ACDS") block after the return code 08 of the first one
 
 === Applied but Not Accepted <ug-remove-applied>
 
-If the install job ran and the accept job did not, the two zones differ. This is
-what a TK5 test system held after #cmd("MVSMFINS") of 1.4.2, as an upgrade from
-1.4.1:
+#idx("removal", "applied only")
+If the install job ran and the accept job did not, the two zones differ. If the
+install job ended as expected and copied #cmd("MVSMF") (the #cmd("HMA2380")
+line), the shortest way is to run #cmd("MVSMFACC") first and then the job of
+@ug-remove-uclin as it stands.
 
-- The target zone has #cmd("TZMF142") with the status #cmd("REC APP"), and
-  #cmd("TZMF141") as a deleted function (#cmd("DELBY = TZMF142")).
-- The distribution zone does not have #cmd("TZMF142"): a #cmd("LIST") reports it
-  as not found. #cmd("TZMF141") is still there with the status
+To remove the product without accepting it, take the measured case. This is what
+a TK5 test system held after #cmd("MVSMFINS") of 1.5.0, as an upgrade from
+1.4.2:
+
+- The target zone has #cmd("TZMF150") with the status #cmd("REC APP"), and
+  #cmd("TZMF142") as a deleted function (#cmd("DELBY = TZMF150")).
+- The distribution zone does not have #cmd("TZMF150"): a #cmd("LIST") reports it
+  as not found. #cmd("TZMF142") is still there with the status
   #cmd("REC APP ACC RGN"), and it owns #cmd("MOD(MVSMF)").
 - #cmd("MVSMF.MVSMFLOD") still exists, and #cmd("MVSMF.AMVSMFLD") still holds the
-  module of 1.4.1.
+  module of 1.4.2.
 
 The job of @ug-remove-uclin is written for the accepted state, where the same id
-owns the module in both zones. In the state above the distribution zone names
-#cmd("TZMF141") as the owner. Write #cmd("TZMF141") in the first #cmd("DEL") of
-the #cmd("UCLIN ACDS") block, and #cmd("TZMF142") in the first #cmd("DEL") of
-the #cmd("UCLIN CDS") block. This follows from the
-ownership rule. The #cmd("UCLIN") job was not run on a system in this state. The
-statement #cmd("DEL SYSMOD(TZMF142)") in the #cmd("UCLIN ACDS") block then names
-an id that the zone does not hold: it reports #cmd("HMA2532") and the block ends
-with return code 08, which is no fault, as above. #cmd("MVSMF.MVSMFLOD") is in
-the list of @ug-remove-delete. The #cmd("LIST") step of @ug-remove-check does not
-change.
+owns the module in both zones. Here the distribution zone names
+#cmd("TZMF142") as the owner. Write #cmd("TZMF142") in the first #cmd("DEL") of
+the #cmd("UCLIN ACDS") block, and leave #cmd("TZMF150") in the first
+#cmd("DEL") of the #cmd("UCLIN CDS") block. On a system that came from 1.4.1 or
+1.4.0 the owner in the distribution zone is #cmd("TZMF141") or
+#cmd("TZMF140"). The job so changed ends with return code 08, and its
+#cmd("LIST") step reports every id as not found. That was run on a TK5 test
+system that came from 1.4.2 and on an MVS/CE test system that came from 1.4.1.
+The statement #cmd("DEL SYSMOD(TZMF150)") in the #cmd("UCLIN ACDS") block names
+an id that the zone does not hold: it reports #cmd("HMA2532"), which is no
+fault. #cmd("MVSMF.MVSMFLOD") is in the list of @ug-remove-delete.
 
-After #cmd("MVSMFINS") of 1.5.0, as an upgrade from 1.4.2, an MVS/CE test system
-showed the same picture one release later: the module belonged to
-#cmd("TZMF150") in the target zone and to #cmd("TZMF142") in the distribution
-zone, which did not have #cmd("TZMF150"). There, write #cmd("TZMF142") in the
-first #cmd("DEL") of the #cmd("UCLIN ACDS") block and keep #cmd("TZMF150") in
-that of the #cmd("UCLIN CDS") block.
+*Then reject the package* (@ug-remove-pts). The install job has also received
+#cmd("TZMF150"), and #cmd("UCLIN") does not take that back.
 
 == Checking the Inventory <ug-remove-check>
 
@@ -196,6 +201,69 @@ If the list prints the id, the id is still in the zone. An id that is in use
 prints its type, its status and an FMID. The entry of a deleted release prints
 the type #cmd("FUNCTION") and the entry #cmd("DELBY"), and SMP4 answers it with
 return code 0. Read the output, not the return code.
+
+== The Package in the PTS <ug-remove-pts>
+
+#idx("PTS")#idx("REJECT", "removal")#idx("HMA3862")#idx("reinstall")
+The #cmd("UCLIN") job edits the target zone and the distribution zone. It does
+not touch the SMP PTS, where #cmd("RECEIVE") stored the package. Whether the PTS
+still holds it depends on the accept job:
+
+- *The accept job #cmd("MVSMFACC") ran.* The PTS no longer holds the package.
+  There is nothing more to do, and the same release installs again.
+- *The package was received and not accepted.* The PTS still holds it, also
+  after the #cmd("UCLIN") job. The next install job of the same release ends
+  with return code 8 in the step #cmd("RECV"), and its #cmd("APPLY CHECK") and
+  #cmd("APPLY") do not run:
+
+#screen(raw(read("../ex/ug-remove/reinstall-refused.txt"), block: true))
+
+To see which of the two you have, ask the PTS:
+
+```
+//MVSMFPTS JOB (SYS),'MVSMF PTS',
+//             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1),
+//             REGION=4096K
+//LIST    EXEC SMPAPP
+//SMPCNTL  DD *
+ LIST PTS SYSMOD(TZMF150) .
+/*
+//
+```
+
+Return code 4 with the id reported as not found means that there is nothing to
+do. Return code 0 with an entry means that the PTS holds the package. This is
+the entry after an install job that ran its #cmd("APPLY"), listed after the
+#cmd("UCLIN") job:
+
+#screen(raw(read("../ex/ug-remove/pts-list.txt"), block: true))
+
+Then reject the package, after the #cmd("UCLIN") job:
+
+```
+//MVSMFREJ JOB (SYS),'MVSMF REJECT',
+//             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1),
+//             REGION=4096K
+//REJECT  EXEC SMPAPP
+//SMPCNTL  DD *
+ REJECT S(TZMF150) .
+/*
+//
+```
+
+The job ends with return code 4:
+
+#screen(raw(read("../ex/ug-remove/reject.txt"), block: true))
+
+For a package that the PTS does not hold, the same job ends with return code 12,
+reports #cmd("HMA2462 ** SYSMOD TZMF150 NOT FOUND ON SMPPTS LIBRARY") and
+changes nothing.
+
+This was measured with mvsMF 1.5.0 on an MVS/CE test system. After an upgrade
+that was not accepted, the install job was refused as shown above, and after the
+#cmd("REJECT") it ran through. After an accept job and the #cmd("UCLIN") job, the
+#cmd("LIST") did not find the package, and the install job ran through without a
+#cmd("REJECT").
 
 == You Installed a Development Build with a Later FMID <ug-remove-dev>
 

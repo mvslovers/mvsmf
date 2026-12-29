@@ -550,7 +550,11 @@ container (fresh install; upgrades from 1.4.2, 1.4.1 and 1.4.0; removal; 1.5.0
 straight over 1.3.0 and the way back). Found on the way: after an install that
 was never accepted, the removal also needs `REJECT S(TZMF150)`, or the next
 install job ends CC 0008 (`HMA3862`). Open in the books (#665): 1.5.0 as the
-current release, that `REJECT`, and the way over 1.3.0.
+current release and the way over 1.3.0.
+
+**Removal and the SMP PTS (#588), in its PR**: `docs/uninstall.md` and the
+removal chapter say when a `REJECT` is needed before the same release installs
+again (received and not accepted), measured with 1.5.0 on an MVS/CE container.
 
 **1.4.1 release mechanics (#570), PR #581 merged 2026-11-07** (`d0ef4b8`):
 1.4.1 is cut from `main` with #570, #578 and #573, no release branch (Board

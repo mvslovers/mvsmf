@@ -471,7 +471,9 @@ The query parameter #cmd("exec-data") applies. mvsMF looks the job up after the
 internal reader is closed. When JES2 has not yet written the owner of the job,
 mvsMF writes the user ID of the caller into the #cmd("owner") field. It never
 replaces an owner that JES2 wrote. The operator console gets #cmd("MVSMF203I")
-for every submitted job.
+once for each submit, not once for each job. With several jobs in one request,
+the message carries the job name of the first JOB statement and the job ID of
+the last job.
 
 #idx("job", "submit", "job not found")#idx("reduced answer")
 From mvsMF 1.5.0, a lookup that finds no job does not make the request fail. A

@@ -7,6 +7,7 @@
  */
 
 #include <ctype.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "dslock.h"
@@ -42,6 +43,31 @@ dslock_rname(char rname[DSLOCK_RNAME_SIZE], const char *dsn, size_t dsnlen)
 	rname[DSLOCK_RNAME_LEN] = '\0';
 
 	return 0;
+}
+
+#ifdef __MVS__
+__asm__("\n&FUNC    SETC 'dslock_name_len'");
+#endif
+int
+dslock_name_len(const char *rname)
+{
+	size_t len = strlen(rname);
+
+	while (len > 0 && rname[len - 1] == ' ') {
+		len--;
+	}
+
+	return (int) len;
+}
+
+#ifdef __MVS__
+__asm__("\n&FUNC    SETC 'dslock_busy_message'");
+#endif
+void
+dslock_busy_message(char message[DSLOCK_BUSY_MSG_SIZE], const char *dsn)
+{
+	(void) snprintf(message, DSLOCK_BUSY_MSG_SIZE,
+		ERR_MSG_DATASET_BUSY, dsn);
 }
 
 #ifdef __MVS__

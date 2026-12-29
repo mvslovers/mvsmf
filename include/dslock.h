@@ -31,9 +31,15 @@
 
 #include <stddef.h>
 
+#include "dsapi_err.h"
+
 #define DSLOCK_QNAME        "MVSLDSW "
 #define DSLOCK_RNAME_LEN    44
 #define DSLOCK_RNAME_SIZE   (DSLOCK_RNAME_LEN + 1)
+
+/** @brief Room for ERR_MSG_DATASET_BUSY with the longest data set name. */
+#define DSLOCK_BUSY_MSG_SIZE \
+	(sizeof(ERR_MSG_DATASET_BUSY) - sizeof("%s") + 1 + DSLOCK_RNAME_LEN)
 
 /** @brief How long a request waits for another writer. */
 #define DSLOCK_WAIT_SECONDS 10
@@ -100,6 +106,13 @@ typedef struct dslock_ops {
  */
 int dslock_rname(char rname[DSLOCK_RNAME_SIZE], const char *dsn,
 	size_t dsnlen) asm("DSL0001");
+
+/** @brief Length of the data set name in an RNAME, without the padding. */
+int dslock_name_len(const char *rname) asm("DSL0006");
+
+/** @brief The text of the 503 answer for a data set that stayed busy. */
+void dslock_busy_message(char message[DSLOCK_BUSY_MSG_SIZE],
+	const char *dsn) asm("DSL0007");
 
 /**
  * @brief Take a place behind everybody who already waits.

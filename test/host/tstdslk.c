@@ -101,6 +101,28 @@ static void test_rname(void)
 		"45 characters refused, not cut");
 }
 
+static void test_busy_message(void)
+{
+	const char *longest =
+		"ABCDEFGH.ABCDEFGH.ABCDEFGH.ABCDEFGH.ABCDEFGH";
+	char message[DSLOCK_BUSY_MSG_SIZE];
+	char rname[DSLOCK_RNAME_SIZE];
+	char expected[200];
+
+	dslock_busy_message(message, longest);
+	snprintf(expected, sizeof(expected), "Data set %s is in use by "
+		"another write request; try again later", longest);
+	CHECK(strcmp(message, expected) == 0,
+		"503 text complete with a 44 character name");
+	CHECK(strlen(message) == sizeof(message) - 1,
+		"503 text: the buffer fits the longest name exactly");
+
+	dslock_rname(rname, "SYS1.PARMLIB", 12);
+	CHECK(dslock_name_len(rname) == 12, "name length without padding");
+	dslock_rname(rname, longest, 44);
+	CHECK(dslock_name_len(rname) == 44, "name length of 44 characters");
+}
+
 static void test_wait(void)
 {
 	FAKE f;
@@ -231,6 +253,7 @@ static void test_queue(void)
 int main(void)
 {
 	test_rname();
+	test_busy_message();
 	test_wait();
 	test_queue();
 

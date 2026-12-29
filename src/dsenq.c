@@ -61,6 +61,7 @@ ds_real_name(const char *dsname, char real[DSLOCK_RNAME_SIZE], int *rc)
 	const unsigned char *addr;
 	unsigned	swa;
 	int		result = -1;
+	int		freerc;
 
 	*rc = __dsalcf(ddname, "DSN=%s;DISP=SHR", dsname);
 	if (*rc != 0) {
@@ -82,7 +83,12 @@ ds_real_name(const char *dsname, char real[DSLOCK_RNAME_SIZE], int *rc)
 		}
 	}
 
-	(void) __dsfree(ddname);
+	/* the library stays allocated to the server: a job that wants it
+	   exclusively waits, with no other hint why */
+	freerc = __dsfree(ddname);
+	if (freerc != 0) {
+		wtof(MSG_DS_FREE_FAILED, ddname, dsname, freerc);
+	}
 
 	return result;
 }
@@ -94,6 +100,7 @@ dsenq_request(void *ctx, const char *rname)
 	DSENQ_WAIT		*wait = (DSENQ_WAIT *) ctx;
 	unsigned long long	now = 0;
 	int			turn = 1;
+	int			rc;
 
 	/* an earlier writer waits for this data set: it asks, we do not */
 	if (wait->ticket) {
@@ -106,8 +113,15 @@ dsenq_request(void *ctx, const char *rname)
 		return DSLOCK_ENQ_BUSY;
 	}
 
-	return __enqdeq(DSLOCK_QNAME, rname,
+	rc = __enqdeq(DSLOCK_QNAME, rname,
 		ENQ_EXC | ENQ_SYSTEM | ENQ_USE, 0);
+	if (rc == 0) {
+		/* recorded at once: from here on only this name lets the
+		   recovery of an abend release the ENQ */
+		memcpy(wait->session->dslock_rname, rname, DSLOCK_RNAME_SIZE);
+	}
+
+	return rc;
 }
 
 __asm__("\n&FUNC    SETC 'dsenq_pause'");
@@ -155,7 +169,7 @@ int
 ds_write_lock(Session *session, const char *dsname)
 {
 	char	real[DSLOCK_RNAME_SIZE];
-	char	message[96];
+	char	message[DSLOCK_BUSY_MSG_SIZE];
 	int	rc = 0;
 	unsigned long long now = 0;
 	DSLOCK_RESULT result;
@@ -194,13 +208,12 @@ ds_write_lock(Session *session, const char *dsname)
 
 	switch (result) {
 	case DSLOCK_HELD:
-		memcpy(session->dslock_rname, real, sizeof(real));
-		return 0;
+		return 0;	/* recorded by dsenq_request() */
 
 	case DSLOCK_BUSY:
 	case DSLOCK_STOPPING:
 		/* no WTO: a busy data set is nothing an operator acts on */
-		snprintf(message, sizeof(message), ERR_MSG_DATASET_BUSY, dsname);
+		dslock_busy_message(message, dsname);
 		sendErrorResponse(session, HTTP_STATUS_SERVICE_UNAVAILABLE,
 			CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_BUSY,
 			message, NULL, 0);
@@ -219,11 +232,19 @@ __asm__("\n&FUNC    SETC 'ds_write_unlock'");
 void
 ds_write_unlock(Session *session)
 {
+	int rc;
+
 	if (!session || session->dslock_rname[0] == '\0') {
 		return;
 	}
 
 	/* SCOPE is part of the resource identity: the DEQ names it too */
-	(void) __enqdeq(DSLOCK_QNAME, session->dslock_rname, ENQ_SYSTEM, 1);
+	rc = __enqdeq(DSLOCK_QNAME, session->dslock_rname, ENQ_SYSTEM, 1);
+	if (rc != 0) {
+		/* every later writer of this data set is answered 503 */
+		wtof(MSG_DS_UNLOCK_FAILED,
+			dslock_name_len(session->dslock_rname),
+			session->dslock_rname, rc);
+	}
 	session->dslock_rname[0] = '\0';
 }

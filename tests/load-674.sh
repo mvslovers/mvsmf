@@ -14,6 +14,7 @@
 #   busy      one upload that takes longer than the wait: the other writers of
 #             the library get 503 and change nothing; readers and writers of
 #             another library do not wait
+#   ifmatch   two conditional writes based on one ETag: 204 and 412
 #   dirops    member delete and rename while an upload is running
 #
 # Run by name only, in a throwaway container:
@@ -50,7 +51,13 @@ esac
 WORK="${MVSMF_CONN_DIR}/load674"
 mkdir -p "$WORK" || exit 1
 
-PDS="${MVSMF_USER}.LOAD674.PDS"
+# 44 characters, the longest name there is: the 503 message must hold it
+PDS="${MVSMF_USER}.LOAD674"
+while [ "${#PDS}" -lt 35 ]; do PDS="${PDS}.PPPPPPPP"; done
+if [ "${#PDS}" -lt 43 ]; then
+	q=PPPPPPPP
+	PDS="${PDS}.${q:0:$((43 - ${#PDS}))}"
+fi
 OTHER="${MVSMF_USER}.LOAD674.OTHER"
 ALIAS="${MVSMF_USER}.LOAD674.ALIAS"
 DS_URL="${BASE_URL}/zosmf/restfiles/ds"
@@ -223,8 +230,9 @@ content KEEP NEW "$WORK/new.KEEP"
 content SLOW NEW "$WORK/new.SLOW"
 check "write KEEP" 204 "$(put "$PDS" KEEP "$WORK/old.KEEP" "$WORK/reply")"
 
-# slow_put SECONDS -- uploads SLOW with a pause in the middle of the body. A
-# line every two seconds keeps the server's ten second receive limit away.
+# slow_put SECONDS [HEADER] -- uploads SLOW with a pause in the middle of the
+# body. A line every two seconds keeps the server's ten second receive limit
+# away.
 slow_put() {
 	{
 		head -n 50 "$WORK/new.SLOW"
@@ -236,7 +244,7 @@ slow_put() {
 		done
 		tail -n +"$i" "$WORK/new.SLOW"
 	} | req -o "$WORK/reply.SLOW" -w '%{http_code}' -X PUT \
-		-H 'Content-Type: text/plain' -H 'Expect:' -T - \
+		-H 'Content-Type: text/plain' -H 'Expect:' ${2:+-H "$2"} -T - \
 		"${DS_URL}/${PDS}(SLOW)" > "$WORK/code.SLOW"
 }
 
@@ -249,8 +257,9 @@ check "a second writer of the library gets 503" 503 \
 	"$(put "$PDS" KEEP "$WORK/new.KEEP" "$WORK/reply")"
 waited=$(($(date +%s) - started))
 if [ "$waited" -ge 9 ]; then pass "after waiting (${waited}s)"; else fail "after waiting" "${waited}s"; fi
-if grep -q "$PDS" "$WORK/reply"; then pass "the message names the data set"
-else fail "the message names the data set" "$(head -c 200 "$WORK/reply")"; fi
+if grep -qF "Data set ${PDS} is in use by another write request; try again later" "$WORK/reply"
+then pass "the message names the data set (${#PDS} characters) and is complete"
+else fail "the message names the data set and is complete" "$(head -c 250 "$WORK/reply")"; fi
 if same "$PDS" KEEP "$WORK/old.KEEP"; then pass "the member is unchanged, and reading it does not wait"
 else fail "the member is unchanged, and reading it does not wait"; fi
 check "a writer of another library does not wait" 204 \
@@ -261,6 +270,29 @@ if same "$PDS" SLOW "$WORK/new.SLOW"; then pass "and holds what was sent"
 else fail "and holds what was sent"; fi
 check "afterwards the second writer succeeds" 204 \
 	"$(put "$PDS" KEEP "$WORK/new.KEEP" "$WORK/reply")"
+
+# ------------------------------------------------------------------- ifmatch
+echo "=== two conditional writes based on one ETag ==="
+
+content SLOW OLD "$WORK/old.SLOW"
+content SLOW TWO "$WORK/two.SLOW"
+check "write SLOW" 204 "$(put "$PDS" SLOW "$WORK/old.SLOW" "$WORK/reply")"
+etag=$(req -D - -o /dev/null -H 'X-IBM-Return-Etag: true' "${DS_URL}/${PDS}(SLOW)" |
+	tr -d '\r' | awk 'tolower($1) == "etag:" { print $2 }')
+if [ -n "$etag" ]; then pass "read the ETag"; else fail "read the ETag"; fi
+
+# the second starts while the first is inside its body: without the lock both
+# compare the ETag before anything has changed, and both are answered 204
+slow_put 4 "If-Match: ${etag}" &
+slow=$!
+sleep 1
+second=$(req -o "$WORK/reply" -w '%{http_code}' -X PUT -H 'Content-Type: text/plain' \
+	-H "If-Match: ${etag}" --data-binary "@$WORK/two.SLOW" "${DS_URL}/${PDS}(SLOW)")
+wait "$slow"
+check "the first conditional write succeeds" 204 "$(cat "$WORK/code.SLOW")"
+check "the second is refused" 412 "$second"
+if same "$PDS" SLOW "$WORK/new.SLOW"; then pass "the member holds the first write"
+else fail "the member holds the first write"; fi
 
 # -------------------------------------------------------------------- dirops
 echo "=== delete and rename while an upload is running ==="

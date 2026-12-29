@@ -117,6 +117,14 @@
  * "in use" (#674). Nothing was written. */
 #define MSG_DS_LOCK_FAILED	"MVSMF109E WRITE LOCK REQUEST FOR %s FAILED RC=%d"
 
+/** MVSMF110E the DEQ of the data set write lock failed (#674): the lock stays
+ * held, and later writes to that data set are refused. */
+#define MSG_DS_UNLOCK_FAILED	"MVSMF110E RELEASE OF WRITE LOCK OF %.*s FAILED RC=%d"
+
+/** MVSMF111W the allocation made to resolve the data set name could not be
+ * freed (#674); the data set stays allocated to the server. */
+#define MSG_DS_FREE_FAILED	"MVSMF111W FREE OF DD %s FOR %s FAILED RC=%d"
+
 /*
  * MVSMF2xx -- jobs (restjobs)
  */

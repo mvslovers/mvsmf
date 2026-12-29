@@ -65,7 +65,7 @@ change): `internals/codepage.md`.
 
 mvsMF uses [mbt](https://github.com/mvslovers/mbt) **3** as its build tool:
 `mbt` on the `PATH`, the project in `mbt.toml`, no submodule and no Makefile
-(#396). `[toolchain] mbt = "3.0"` pins the release line.
+(#396). `[toolchain] mbt = "3.2.1"` pins that exact release.
 
 ### Build Commands
 

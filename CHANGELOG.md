@@ -20,6 +20,11 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   the one for `LINKLIB`, an upgrade from 1.4.2 or older deletes the old module
   through it. An SMP job of your own for this or a later release names
   `ZMFLINK` (#654).
+- The install and accept jobs of the package promise that a `RESTORE` can take
+  the installation out again before the `ACCEPT` only after a first install.
+  After an upgrade SMP refuses the `RESTORE` with RC 12 and `HMA2452`: the
+  install job now says so at its top, and asks for a copy of the libraries of
+  the product and of the SMP data sets before you submit it (#683).
 - Built with cc370 1.6.6, up from 1.6.3. The linker (`ld370`) up to 1.6.5
   could leave a section out of a load module without any message and with
   return code 0 (mvslovers/cc370#1052).
@@ -87,6 +92,9 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 - `%` in the `dslevel` value of the data set list is now a wildcard, next to
   `*` and `?`, and stands for exactly one character. It was compared
   literally, so a level holding it answered 200 with an empty list (#617).
+- The install job ran `APPLY CHECK` and `APPLY` although the `TSO RECEIVE` of
+  the sample library (step `RECV2`) had failed, and could then apply a package
+  that an earlier run had received. Both steps are now skipped (#683).
 
 ## [1.4.2] - 2026-12-27
 

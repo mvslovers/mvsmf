@@ -38,9 +38,12 @@ in the package.
 
 **The release is accepted on the package the CI builds, never on one built
 locally.** `release.yml` runs mbt's reusable `release3.yml`, which installs
-the newest mbt 3 release at the time of the run and packages with it. The
-pin `[toolchain] mbt = "3.0"` is satisfied by any 3.0.x, so an older local
-mbt does not switch and builds a package of its own. That is how it went
+the newest mbt 3 release at the time of the run; that one fetches and runs
+the release `[toolchain] mbt` names (`3.2.1`, an exact pin), and packages
+with it. A local build still differs where its cc370 or libc370 differ, or
+where `MBT_NO_SWITCH=1` keeps another mbt. The former pin `"3.0"` was
+satisfied by any 3.0.x, so an older local mbt did not switch and built a
+package of its own. That is how it went
 wrong twice: the candidates were packaged locally by an mbt whose install
 job still ran the `ACCEPT`; the published packages (mbt 3.0.1,
 mvslovers/mbt#328) have an install job that ends after the `APPLY` and a

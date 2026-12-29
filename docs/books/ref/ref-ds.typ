@@ -15,6 +15,12 @@ _mvsMF User's Guide_ shows each task with a session.
 mvsMF is a clone of the z/OSMF data set service. This chapter describes what
 mvsMF 1.5.0 does.
 
+#idx("two CPUs")#idx("CPUs, two")#idx("server", "stops answering")
+#note[*A defect* (mvsmf\#709): Known limitation: on a system with two CPUs the
+server can stop answering while several data set requests run in parallel. The
+cause is not yet known; 1.4.1 behaves the same way. In the tests run so far it
+did not happen on one CPU.]
+
 == Request Summary <ref-ds-sum>
 
 #tab(caption: [Data set requests])[

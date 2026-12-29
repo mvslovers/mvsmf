@@ -148,7 +148,9 @@ mvsmf_on_exit cleanup
 echo "=== ${CLIENTS} writers, ${MEMBERS} members each, one PDS ==="
 
 idcams "DELETE ${ALIAS} ALIAS" >/dev/null
-rc=$(idcams "DEFINE ALIAS (NAME(${ALIAS}) RELATE(${PDS}))")
+# two cards: with a 44 character name the command would pass column 72
+rc=$(idcams "DEFINE ALIAS (NAME(${ALIAS}) -
+   RELATE(${PDS}))")
 have_alias=1
 if [ "$rc" != "CC 0000" ]; then
 	have_alias=0

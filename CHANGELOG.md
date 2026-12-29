@@ -38,6 +38,9 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 
 ### Fixed
 
+- The `SHA256SUMS` file of a release lists every other file of that release: the
+  install package (`.tar.gz` and `.zip`), the load module XMIT and both manuals.
+  It listed only the manuals before (#585).
 - Creating a data set the caller may not create ended, on TK5 and other systems
   at the same service level of the MVS allocation routines, in "Internal server
   error (abend S130)". mvsMF now checks the authority (ALTER on the new name)

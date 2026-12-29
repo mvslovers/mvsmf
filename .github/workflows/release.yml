@@ -38,14 +38,26 @@ jobs:
       - name: Build the manuals
         run: SOURCE_DATE_EPOCH=0 make -C docs/books
 
+      # release3.yml uploads dist/* without a checksum file. SHA256SUMS is
+      # written here, from scratch on every run, over all assets of the release.
+      # The manuals are summed from the files just built: --clobber replaces
+      # assets that an earlier run of this job may have left.
       - name: Attach the manuals and their sums
         run: |
-          cd docs/books
-          assets=$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
-          if printf '%s\n' "$assets" | grep -qx SHA256SUMS; then
-            gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p SHA256SUMS
-          else
-            : > SHA256SUMS
-          fi
-          sha256sum ml08-0001-*.pdf ml08-0002-*.pdf >> SHA256SUMS
-          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber ml08-0001-*.pdf ml08-0002-*.pdf SHA256SUMS
+          assets=$(mktemp -d)
+          gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -D "$assets"
+          cp docs/books/ml08-0001-*.pdf docs/books/ml08-0002-*.pdf "$assets/"
+          rm -f "$assets/SHA256SUMS"
+
+          version=${GITHUB_REF_NAME#v}
+          for f in "mvsmf-$version-dist.tar.gz" "mvsmf-$version-dist.zip" "mvsmf-$version-load.xmit"; do
+            if [ ! -f "$assets/$f" ]; then
+              echo "::error::release asset $f is missing, SHA256SUMS not written"
+              exit 1
+            fi
+          done
+
+          (cd "$assets" && sha256sum -- *) > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber \
+            docs/books/ml08-0001-*.pdf docs/books/ml08-0002-*.pdf SHA256SUMS

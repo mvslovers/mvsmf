@@ -170,7 +170,8 @@ its `APPLY`, the entry says `STATUS = REC APP`, also after the `UCLIN` job. Then
 //
 ```
 
-The job ends RC 04:
+For a package that was applied and then removed by the `UCLIN` job, the job ends
+RC 04:
 
 ```
 HMA4081    SYSMOD TZMF150 NOT APPLIED OR NOT ACCEPTED

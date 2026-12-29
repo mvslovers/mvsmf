@@ -155,9 +155,10 @@ owns the module in both zones. Here the distribution zone names
 the #cmd("UCLIN ACDS") block, and leave #cmd("TZMF150") in the first
 #cmd("DEL") of the #cmd("UCLIN CDS") block. On a system that came from 1.4.1 or
 1.4.0 the owner in the distribution zone is #cmd("TZMF141") or
-#cmd("TZMF140"). The job so changed ends with return code 08, and its
-#cmd("LIST") step reports every id as not found. That was run on a TK5 test
-system that came from 1.4.2 and on an MVS/CE test system that came from 1.4.1.
+#cmd("TZMF140"). The job so changed ends with return code 08, and the
+#cmd("LIST") job of @ug-remove-check then reports every id as not found. That was
+run on a TK5 test system that came from 1.4.2 and on an MVS/CE test system that
+came from 1.4.1.
 The statement #cmd("DEL SYSMOD(TZMF150)") in the #cmd("UCLIN ACDS") block names
 an id that the zone does not hold: it reports #cmd("HMA2532"), which is no
 fault. #cmd("MVSMF.MVSMFLOD") is in the list of @ug-remove-delete.
@@ -251,7 +252,8 @@ Then reject the package, after the #cmd("UCLIN") job:
 //
 ```
 
-The job ends with return code 4:
+For a package that was applied and then removed by the #cmd("UCLIN") job, the
+job ends with return code 4:
 
 #screen(raw(read("../ex/ug-remove/reject.txt"), block: true))
 

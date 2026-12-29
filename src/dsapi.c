@@ -3487,7 +3487,7 @@ extract_json_int(const char *json, const char *key, int *out)
 //                   -> target_member = NULL, target_dsn = newdsn (URL), olddsn from body
 //
 // PDS members are renamed with __renmem() (STOW change); cataloged data sets
-// with rename() (IDCAMS ALTER). Returns 204 on success.
+// with rename() of libc370. Returns 204 on success.
 __asm__("\n&FUNC    SETC 'ds_rename'");
 static int
 process_rename(Session *session, const char *target_dsn,
@@ -3651,7 +3651,7 @@ process_rename(Session *session, const char *target_dsn,
 				ERR_MSG_DATASET_NOT_FOUND, NULL, 0);
 		}
 
-		rc = user_rename(session, from_dsn, target_dsn);	// IDCAMS ALTER NEWNAME
+		rc = user_rename(session, from_dsn, target_dsn);	// libc370
 		if (rc == 0) {
 			return sendDefaultHeaders(session, 204, "application/json", 0);
 		}

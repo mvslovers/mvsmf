@@ -6,8 +6,10 @@ version = "1.5.0-dev"
 kind = "application"
 
 [toolchain]
-# mbt: the mbt 3 release line this project is built with; a newer installed
-# mbt switches to a matching 3.0.x by itself.
+# mbt: pinned to an exact release; an installed mbt 3 of another version
+# fetches it and runs it.
+# 3.2.1: the install and accept jobs of a package with a delete list promise a
+# RESTORE only after a first install, not after an upgrade (mvslovers/mbt#397).
 #
 # cc370 and libc370 pin what release.yml (mbt's release3.yml) builds the
 # published artifacts against; build.yml
@@ -49,7 +51,7 @@ kind = "application"
 # without a message and with return code 0 (mvslovers/cc370#1052).
 cc370 = "1.6.6"
 libc370 = "2.30.4"
-mbt = "3.0"
+mbt = "3.2.1"
 
 [dependencies]
 "mvslovers/crypto370" = ">=1.0.0"

@@ -555,6 +555,14 @@ predecessor that was only applied upgrades with return code 0.
 removal chapter say when a `REJECT` is needed before the same release installs
 again (received and not accepted), measured with 1.5.0 on an MVS/CE container.
 
+**Pin `mbt = "3.2.1"` (#683), in its PR**: the generated install and accept
+jobs promise a `RESTORE` only after a first install (mbt#397), and `APPLYCHK`
+and `APPLY` name `RECV2` in their `COND` (mbt#380, from 3.2.0). Compared as
+packages of one source state built with 3.0.1, 3.1.0, 3.2.0 and 3.2.1; the
+install job was not run. The accept job still explains in two comments what a
+`RESTORE` does without saying that this needs a first install (`GUARD`,
+`ACCEPT`); those sentences are mbt's and unchanged.
+
 **1.4.1 release mechanics (#570), PR #581 merged 2026-11-07** (`d0ef4b8`):
 1.4.1 is cut from `main` with #570, #578 and #573, no release branch (Board
 decision). `mbt.toml` sets `version = "1.4.1"`, `fmid = "TZMF141"` and

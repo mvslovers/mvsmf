@@ -123,6 +123,69 @@ SMP-installed, so there is nothing below `TZMF110`.
 
 `LMOD` exists only in the CDS; there is nothing to delete for it in the ACDS.
 
+### The package in the SMP PTS
+
+The `UCLIN` job edits the target and the distribution zone. It does not touch the
+SMP PTS, where `RECEIVE` stored the package. Whether the PTS still holds it
+depends on the accept job:
+
+- **The accept job `MVSMFACC` ran.** The PTS no longer holds the package. There
+  is nothing more to do, and the same release installs again.
+- **The package was received and not accepted.** The PTS still holds it, also
+  after the `UCLIN` job. The next install job of the same release ends CC 0008 in
+  the step `RECV`, and its `APPLY CHECK` and `APPLY` do not run:
+
+  ```
+  HMA3862 ** SYSMOD TZMF150 ALREADY RECEIVED
+  HMA3902 ** SYSMOD TZMF150 SELECTED BUT COULD NOT BE RECEIVED
+  HMA3920    SYSMOD TZMF150 NOT RECEIVED
+  ```
+
+To see which of the two you have, ask the PTS:
+
+```jcl
+//MVSMFPTS JOB (SYS),'MVSMF PTS',
+//             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1),
+//             REGION=4096K
+//LIST    EXEC SMPAPP
+//SMPCNTL  DD  *
+ LIST PTS SYSMOD(TZMF150) .
+/*
+//
+```
+
+RC 04 with the id reported as not found means there is nothing to do. RC 00 and
+an entry `TZMF150` means the PTS holds the package; after an install job that ran
+its `APPLY`, the entry says `STATUS = REC APP`, also after the `UCLIN` job. Then
+`REJECT` it, after the `UCLIN` job:
+
+```jcl
+//MVSMFREJ JOB (SYS),'MVSMF REJECT',
+//             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1),
+//             REGION=4096K
+//REJECT  EXEC SMPAPP
+//SMPCNTL  DD  *
+ REJECT S(TZMF150) .
+/*
+//
+```
+
+For a package that was applied and then removed by the `UCLIN` job, the job ends
+RC 04:
+
+```
+HMA4081    SYSMOD TZMF150 NOT APPLIED OR NOT ACCEPTED
+HMA2270    REJECT PROCESSING SUCCESSFULLY COMPLETED FOR SYSMOD TZMF150
+```
+
+For a package the PTS does not hold, the same job ends RC 12 with
+`HMA2462 ** SYSMOD TZMF150 NOT FOUND ON SMPPTS LIBRARY` and changes nothing.
+
+Measured with 1.5.0 on an MVS/CE test container. After an upgrade that was not
+accepted, the install job ended with the three lines above; after the `REJECT` it
+ran through. After an accept job and the `UCLIN` job, the `LIST` did not find the
+package, and the install job ran through without a `REJECT`.
+
 ### Applied, not accepted
 
 If the install job ran and the accept job did not, the two zones differ. If the
@@ -153,24 +216,9 @@ install, where the ACDS holds no mvsMF entry; every id was reported as not found
 there too.
 
 **Then `REJECT` the package.** The install job has also received `TZMF150`, and
-`UCLIN` does not take that back. If you leave it, the next install job of 1.5.0
-ends CC 0008 with `HMA3862 ** SYSMOD TZMF150 ALREADY RECEIVED`, and its
-`APPLY CHECK` and `APPLY` do not run.
-
-```jcl
-//MVSMFREJ JOB (SYS),'MVSMF REJECT',
-//             CLASS=A,MSGCLASS=H,MSGLEVEL=(1,1),
-//             REGION=4096K
-//REJECT  EXEC SMPAPP
-//SMPCNTL  DD  *
- REJECT S(TZMF150) .
-/*
-//
-```
-
-The job ends RC 04, with `HMA4081 SYSMOD TZMF150 NOT APPLIED OR NOT ACCEPTED`
-and `HMA2270 REJECT PROCESSING SUCCESSFULLY COMPLETED`. On the test system a new
-install and accept then ended CC 0000. The `REJECT` is needed after a first
+`UCLIN` does not take that back: run the `REJECT` job of
+[The package in the SMP PTS](#the-package-in-the-smp-pts). On the test system a
+new install and accept then ended CC 0000. The `REJECT` is needed after a first
 install and after an upgrade alike. Then go on with sections 2 and 3.
 
 ### A development build with a later FMID

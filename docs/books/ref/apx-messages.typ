@@ -159,7 +159,9 @@ record that is too long, produces no console message.
        @ref-ds-idcams. #cmd("ERRNO=16") means that the data set is in use,
        #cmd("ERRNO=13") that the change was refused. With #cmd("ERRNO=5") or
        #cmd("ERRNO=2"), look at the catalog and the volume: the entry and the
-       data set may no longer agree (@ref-ds-repair). A VSAM cluster that ends
+       data set may no longer agree (@ref-ds-repair). #cmd("ERRNO=5") can also
+       come from a delete that the security product refused. The data set and its
+       catalog entry are then both still there. A VSAM cluster that ends
        with return code 4 and #cmd("ERRNO=5") may already be deleted.],
     [#cmd("MVSMF104E")], [#cmd("RENAME %s TO %s FAILED RC=%d")],
       [The rename of a data set failed after mvsMF had found the old name in

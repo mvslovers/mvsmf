@@ -911,10 +911,10 @@ system.]
 
 #idx("master catalog", "rename")
 The last case is a common one. As delivered, TK5 Update 6 and MVS/CE give an
-ordinary user no update access to the master catalog. A rename by such a user of
-a data set that is cataloged there therefore runs IDCAMS #cmd("ALTER"). It also
-writes the security messages #cmd("RAKF000A") and #cmd("IEC331I 056-006") to the
-console.
+ordinary user no update access to the master catalog. A rename by such a user to
+a name that belongs to the master catalog therefore runs IDCAMS #cmd("ALTER").
+It also writes the security messages #cmd("RAKF000A") and
+#cmd("IEC331I 056-006") to the console.
 
 Delete or rename a data set of these cases when the server has no other work,
 or do it with a batch job.

@@ -103,6 +103,20 @@ the file. mvsMF treats it as a utility request (the _mvsMF Reference_
 describes it). Send the body of a file with another content type, or without
 one.
 
+=== Uploading Several Files <ug-uss-parallel>
+
+#idx("upload", "parallel")#idx("parallel uploads")#idx("stall, upload")#idx("timeout", "upload")
+#note[*A defect* (mvsmf\#594): with two or more parallel uploads of files into
+the UFS, single uploads can stall, usually for 30 to 80 seconds, and in one
+measured case for more than 300 seconds. Every upload that was reported as
+successful had the correct content. Upload the files one after the other, or
+give the client a generous time limit.]
+
+In the case of more than 300 seconds the client gave up, and the file was still
+written completely afterwards. So after a time limit has run out, look at the
+file before you send it again. The measurements cover uploads of files in the
+UFS only.
+
 == Listing a Directory <ug-uss-list>
 
 #idx("directory", "list")#idx("list")#idx("X-IBM-Max-Items")

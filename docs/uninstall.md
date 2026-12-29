@@ -12,14 +12,25 @@ to use.
 ## Why UCLIN and not RESTORE/REJECT
 
 Both are refused once the FMID has been accepted. The accept job `MVSMFACC`
-accepts it, so that a later RESTORE has a previous level to go back to; the
-install job `MVSMFINS` ends after the APPLY and does not. After the accept job
-`UCLIN` edits the inventory directly and is the only way back. Before it, the
-function is applied and not accepted: the header of the accept job says a RESTORE
-can still take it out. That was run only in the case of 1.5.0 and 1.4.2
-[installed straight over 1.3.0](installation.md#do-not-install-150-straight-over-130).
-The next section tells what the inventory holds and what to change in the `UCLIN`
-job.
+accepts it; the install job `MVSMFINS` ends after the APPLY and does not. After
+the accept job `UCLIN` edits the inventory directly and is the only way back.
+
+Before the accept job the function is applied and not accepted, and what a
+`RESTORE` can do depends on how it came there:
+
+- **After a first install** a `RESTORE` ends RC 00 and takes the function out:
+  it deletes the module from `MVSMF.LINKLIB`.
+- **After an upgrade from 1.4.1 or 1.4.2** SMP refuses it with RC 12,
+  `HMA2452` and `HMA3703`, and changes nothing. There the `UCLIN` job followed
+  by a `REJECT` is the way out, before the accept as well.
+- **1.5.0 installed
+  [straight over 1.3.0](installation.md#do-not-install-150-straight-over-130)**
+  is restored with RC 00.
+
+The comments in the generated jobs say that a `RESTORE` can still take the
+function out. That is true only for a first install. The section
+[Applied, not accepted](#applied-not-accepted) tells what the inventory holds
+and what to change in the `UCLIN` job.
 
 ## 1. Free the inventory entries
 

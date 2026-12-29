@@ -112,12 +112,21 @@ volume to allocate on — `PUB000` on a stock MVS/CE:
 On TK5 leave those two lines as they are.
 
 **The install job stops after the APPLY, on purpose.** ACCEPT is the point
-without a way back: SMP refuses RESTORE and REJECT for an accepted FMID. The
-header of the accept job says that until the ACCEPT a RESTORE can still take the
-function out again. A RESTORE was run only in the case of 1.5.0 and 1.4.2
-[installed straight over 1.3.0](#do-not-install-150-straight-over-130). So the
+without a way back: SMP refuses RESTORE and REJECT for an accepted FMID. So the
 install job does not make that decision for you. Try the product first, then
 submit `MVSMFACC`.
+
+**Before the accept, a `RESTORE` works after a first install, not after an
+upgrade.** The comments in the generated jobs, at the end of `MVSMFINS` and in
+the header of `MVSMFACC`, say that a `RESTORE` can still take the function out
+again. That is true only for a first install. This is what
+`RESTORE S(TZMF150)` does while `TZMF150` is applied and not accepted:
+
+| The install job was | The `RESTORE` |
+|---|---|
+| a first install | ends RC 00. It deletes the module from `MVSMF.LINKLIB`; a new install then ends CC 0000 |
+| an upgrade from 1.4.1 or 1.4.2 | is refused with RC 12: `HMA2452 ** SYSMOD TZMF150 SELECTED FOR RESTORE DELETES SYSMODS` and `HMA3703 ** RESTORE PROCESSING TERMINATED BECAUSE FUNCTION SYSMOD TZMF150 FAILED`. The inventory and the module stay as they are, and mvsMF still answers 1.5.0. The way back is [Returning to the earlier release](#returning-to-the-earlier-release) |
+| 1.5.0 [straight over 1.3.0](#do-not-install-150-straight-over-130) | ends RC 00 |
 
 What the two jobs leave behind, measured on a TK5 test container, as an upgrade
 from 1.4.2:
@@ -136,9 +145,9 @@ from 1.4.2:
 `LIST CDS SYSMOD(TZMF150)`; only when it ends RC 00 does `ACCEPT` run, and
 `CLEANUP` scratches `MVSMF.MVSMFLOD` only when `GUARD` and `ACCEPT` both ended RC
 00. The gate is the entry of `TZMF150` in the target zone, not the return code of
-the install job: after an upgrade the install job ends CC 0004, and the accept
-job still runs through. The header of the accept job says to submit it
-after an install job whose APPLY CHECK and APPLY ended RC 0, or RC 4 for `HMA2461`
+the install job: after an upgrade from an accepted release the install job ends
+CC 0004, and the accept job still runs through. The header of the accept job
+says to submit it after an install job whose APPLY CHECK and APPLY ended RC 0, or RC 4 for `HMA2461`
 (a predecessor in delete) or `HMA4441` alone, and not after RC 8 or 12. The
 `ACCEPT` step prints `HMA2380 COPY SUCCESSFUL … LIBRARY=AMVSMFLD`
 for `MVSMF`.
@@ -562,12 +571,19 @@ owns the module before you start:
 older the way over 1.4.0. An id that is not found means a fresh install (or a
 hand-copied `MVSMF`, see below).
 
+**After an upgrade there is no way back through SMP `RESTORE`, not even before
+the accept job.** SMP refuses it with RC 12. Before you submit the install job,
+make sure that you have the package of the release you run now: installing it
+again is the way back, see
+[Returning to the earlier release](#returning-to-the-earlier-release).
+
 **Expected return codes of an upgrade to 1.5.0.** RECEIVE and APPLY CHECK end
 RC 00. The APPLY ends **RC 04**, on `HMA2461 ... NOT FOUND ON SMPSCDS LIBRARY`
 for the deleted id: a deleted SYSMOD has no backup entry. That is expected, the
 install job ends CC 0004, and the accept job runs through. Measured on TK5 test
 containers, from 1.4.2, from 1.4.1 and from 1.4.0. A fresh install ends RC 00
-throughout.
+throughout. If the earlier release was applied and never accepted, the APPLY
+ends RC 00 and prints no `HMA2461` (measured from 1.4.1).
 
 **Stop HTTPD before the install job and start it afterwards:**
 
@@ -613,6 +629,34 @@ same `HMA2240` line as a good run, and the stand-in was gone.
 An upgrade from 1.4.x needs no change to the jobs. `MVSMF.LINKLIB` keeps its
 name, and so does the STEPLIB of HTTPD. An SMP job of your own for 1.5.0 or
 later names the DD `ZMFLINK`, not `LINKLIB`.
+
+### Returning to the earlier release
+
+After an upgrade, `UCLIN` and `REJECT` take the place of the `RESTORE` that SMP
+refuses: you remove mvsMF from the inventory and install the earlier release
+again. This was run on TK5 test containers that had gone to 1.5.0 and had not
+accepted it, coming from an accepted 1.4.2, from an accepted 1.4.1 and from a
+1.4.1 that was only applied. Not run: the way back after 1.5.0 was accepted,
+and the way back to 1.4.0.
+
+1. Stop HTTPD.
+2. Submit the `UCLIN` job of
+   [Free the inventory entries](uninstall.md#1-free-the-inventory-entries). In
+   the first `DEL` of the `UCLIN ACDS` block write the id of the release you
+   had, for example `TZMF142`, and leave `TZMF150` in the first `DEL` of the
+   `UCLIN CDS` block (see
+   [Applied, not accepted](uninstall.md#applied-not-accepted)). The job ends
+   RC 08, for the ids that a zone does not hold. Do not scratch any data set, and
+   leave the configuration of HTTPD as it is.
+3. Reject the package of 1.5.0 with `REJECT S(TZMF150)`, using the job in
+   [The package in the SMP PTS](uninstall.md#the-package-in-the-smp-pts). It
+   ends RC 04.
+4. If the earlier release was never accepted, the PTS holds its package too.
+   Reject it in the same way, for 1.4.1 with `REJECT S(TZMF141)`. Without that,
+   its install job ends RC 08 with
+   `HMA3862 ** SYSMOD TZMF141 ALREADY RECEIVED`.
+5. Submit the install job of the earlier release, start HTTPD, check the version
+   (step 5) and submit its accept job.
 
 ### Do not install 1.5.0 straight over 1.3.0
 

@@ -529,21 +529,29 @@ so no ACEE decides anything on that path; #345 is a policy vacuum.
 
 ## Recently closed
 
-**Installation and uninstall guide at 1.5.0 (#659), in its PR**: identifiers,
+**`RESTORE` after an upgrade in the two guides (#670), in its PR**:
+`docs/installation.md` and `docs/uninstall.md` say that a `RESTORE` before the
+accept works after a first install and not after an upgrade (RC 12, `HMA2452`,
+`HMA3703`), and the installation guide describes the way back to the earlier
+release. No new runs: the text follows the measurements of the acceptance of
+#659 and of #665. The pin `mbt = "3.0"` keeps the old sentence in the generated
+jobs; mbt 3.2.1 carries the corrected comments (mbt#397).
+
+**Installation and uninstall guide at 1.5.0 (#659), PR #666 merged**: identifiers,
 sample output and the upgrade passages follow `TZMF150`, measured on a TK5
 container (fresh install; upgrades from 1.4.2, 1.4.1 and 1.4.0; removal; 1.5.0
 straight over 1.3.0 and the way back). Found on the way: after an install that
 was never accepted, the removal also needs `REJECT S(TZMF150)`, or the next
 install job ends CC 0008 (`HMA3862`).
 
-**Both books at 1.5.0 (#665), in its PR**: 1.5.0 is the current release in the
+**Both books at 1.5.0 (#665), PR #682 merged**: 1.5.0 is the current release in the
 text, the install chapter covers the way over 1.3.0 and the way back, and the
 reference names the 1453-entry limit of the data set list (#673). Measured on
 TK5 containers: after an upgrade from 1.4.1 or 1.4.2 a `RESTORE` before the
 accept ends with 12, and `UCLIN`, `REJECT` and a new install lead back; a
 predecessor that was only applied upgrades with return code 0.
 
-**Removal and the SMP PTS (#588), in its PR**: `docs/uninstall.md` and the
+**Removal and the SMP PTS (#588), PR #676 merged**: `docs/uninstall.md` and the
 removal chapter say when a `REJECT` is needed before the same release installs
 again (received and not accepted), measured with 1.5.0 on an MVS/CE container.
 

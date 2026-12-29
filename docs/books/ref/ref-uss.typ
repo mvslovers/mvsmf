@@ -202,6 +202,13 @@ partly written. A write that fails because the file reaches its size limit
 (@ref-uss-limits) keeps the bytes that fitted. A write that stops short without
 a reason from UFSD gives 500, category 10, #cmd("Incomplete write to file").
 
+#idx("upload", "parallel")#idx("parallel uploads")#idx("stall, upload")
+#note[*A defect* (mvsmf\#594): with two or more parallel writes of files, single
+writes can stall, usually for 30 to 80 seconds, and in one measured case for
+more than 300 seconds. Every write that was reported as successful had the
+correct content. Send the writes one after the other, or give the client a
+generous time limit.]
+
 == Utility Requests: chtag <ref-uss-chtag>
 
 #idx("chtag")#idx("utilities")

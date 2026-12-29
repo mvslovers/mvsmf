@@ -280,8 +280,8 @@ of both commands and name the volume, #cmd("PUB000") on a stock MVS/CE.
   )
 ]
 
-Each step from #cmd("RECV") on carries a condition on the return code of an
-earlier step. If the condition is not met, the step does not run. A job where
+Each step from #cmd("RECV") on has conditions on the return codes of one or
+more earlier steps. If one of them is not met, the step does not run. A job where
 an early step failed therefore runs fewer steps than the table lists.
 
 The install job ends after the #cmd("APPLY"). The function #cmd("TZMF150") is

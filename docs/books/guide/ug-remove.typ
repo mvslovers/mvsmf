@@ -32,8 +32,8 @@ back. Before it, the function is applied and not accepted. What a
 upgrade SMP4 refuses it with return code 12, #cmd("HMA2452") and
 #cmd("HMA3703"), and changes nothing: there the #cmd("UCLIN") job and then a
 #cmd("REJECT") are the way out, also before the accept. The comments in the
-generated jobs say the same. @ug-remove-applied tells what the inventory holds in
-the state applied and not accepted.
+generated jobs name the refusal, but not this way out. @ug-remove-applied tells
+what the inventory holds in the state applied and not accepted.
 A #cmd("REJECT") is still needed for a package that was received and not
 accepted (@ug-remove-pts).
 

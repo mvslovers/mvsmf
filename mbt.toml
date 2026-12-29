@@ -40,17 +40,22 @@ kind = "application"
 # lost and the data set unreadable (mvslovers/libc370#757, #770;
 # mvslovers/mvsmf#570). 2.29.0 also corrects the stepname and procstep of
 # a step in a procedure that jesjob() returns (mvslovers/libc370#758).
-# 2.30.4, the newest release: since 2.30.2 the names tmpnam() returns are
-# unique in the address space; up to 2.30.1 two programs in one server could
-# name the same temporary data set, abend S213 (mvslovers/libc370#942).  2.30.3
-# checks the names given to remove(), rename() and __listc() and matches
-# patterns (__patmat()) in bounded time.
+# 2.30.4: since 2.30.2 the names tmpnam() returns are unique in the address
+# space; up to 2.30.1 two programs in one server could name the same temporary
+# data set, abend S213 (mvslovers/libc370#942). 2.30.3 checks the names given
+# to remove(), rename() and __listc() and matches patterns (__patmat()) in
+# bounded time.
+# 2.30.5: remove() and rename() of a cataloged non-VSAM data set on one volume
+# no longer run IDCAMS DELETE/ALTER inside the server. Up to 2.30.4, next to
+# other tasks allocating or opening data sets, a data set rename could hang the
+# whole server and a delete could fail (mvslovers/libc370#975, #672). Other
+# cases still go through IDCAMS. A failed call now returns 8 and sets errno.
 # cc370: libc370 2.8.0 and later need cc370 >= 1.6.0, which finds the IBM
 # macros in maclib370, and 2.30.0 and later need cc370 >= 1.6.5.
 # 1.6.6: up to 1.6.5 ld370 could leave a section out of a load module
 # without a message and with return code 0 (mvslovers/cc370#1052).
 cc370 = "1.6.6"
-libc370 = "2.30.4"
+libc370 = "2.30.5"
 mbt = "3.2.1"
 
 [dependencies]

@@ -405,8 +405,8 @@ reload (the abends are in [Job spool authorization](jesspool.md), *Writing
    class, resource and group aborts the reload.
 3. Use this layout: the class in columns 1-8 (`FACILITY` fills them), the
    resource from column 9, the group from column 53, the access from column 61.
-4. Reload with `S RAKFPROF` and look at the console. A reload that worked
-   answers `RAKFPROF7  RAKF PROFILES UPDATED`.
+4. Reload with `S RAKFPROF` and look at the console, before the next IPL. A
+   reload that worked answers `RAKFPROF7  RAKF PROFILES UPDATED`.
 
 ```
 FACILITYMVSMF.CONSOLE                                       NONE
@@ -517,10 +517,12 @@ for a missing or invalid profile table. A rejected user table alone gives
 
 **What to do.**
 
-1. Correct the tables in `SYS1.SECURE.CNTL` (`USERS` and `PROFILES`) **before
-   the next IPL**. RAKF reads them at the IPL. The console shows
-   `RAKFUIDS4  USER TABLE UPDATED` and `RAKFPROF7  RAKF PROFILES UPDATED` when
-   they are loaded.
+1. Correct the tables **before the next IPL**. RAKF reads them at the IPL. With
+   RAKF 2.0.0 or later use the RAKF commands (`ADDUSER`, `ALTUSER`, `CONNECT`,
+   `DELUSER`; `ADDSD`, `RDEFINE`, `PERMIT`, `RDELETE`). Only with an older RAKF
+   edit `USERS` and `PROFILES` in `SYS1.SECURE.CNTL`. Then run `S RAKFUSER` and
+   `S RAKFPROF`: the console shows `RAKFUIDS4  USER TABLE UPDATED` and
+   `RAKFPROF7  RAKF PROFILES UPDATED` when they are loaded.
 2. **Restart HTTPD** (`P HTTPD`, `S HTTPD`). HTTPD makes the test once, at the
    start, and does not repeat it: a server that wrote `HTTPD042W` keeps
    refusing logins until it is restarted, also after the tables are right.

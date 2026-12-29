@@ -360,7 +360,7 @@ inherited identity.
 
 #idx("HASPCKPT")#idx("HASPACE1")#idx("JES2", "checkpoint and spool")
 The jobs service opens the JES2 checkpoint and spool data sets through the C
-library (libc370 2.29.1 in mvsMF 1.5.0). The C library uses the data
+library (libc370 2.30.4 in mvsMF 1.5.0). The C library uses the data
 definitions #cmd("HASPCKPT") and #cmd("HASPACE1") when the address space has
 them. When it has not, the C library allocates the data sets
 #cmd("SYS1.HASPCKPT") and #cmd("SYS1.HASPACE") by name. A JES2 with another

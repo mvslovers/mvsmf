@@ -154,10 +154,22 @@ record that is too long, produces no console message.
     [#cmd("MVSMF103E")], [#cmd("DELETE FAILED %s RC=%d ERRNO=%d")],
       [The scratch or the uncatalog failed after mvsMF had found the data set.
        #cmd("%s") is the data set, or #cmd("DSN(MEMBER)") for the delete of a
-       member. Look at the return code and #cmd("ERRNO").],
+       member. Look at the return code and #cmd("ERRNO"). For a data set, the
+       return code is 8, or the condition code of IDCAMS in the cases of
+       @ref-ds-idcams. #cmd("ERRNO=16") means that the data set is in use,
+       #cmd("ERRNO=13") that the change was refused. With #cmd("ERRNO=5") or
+       #cmd("ERRNO=2"), look at the catalog and the volume: the entry and the
+       data set may no longer agree (@ref-ds-repair). #cmd("ERRNO=5") can also
+       come from a delete that the security product refused. The data set and its
+       catalog entry are then both still there. A VSAM cluster that ends
+       with return code 4 and #cmd("ERRNO=5") may already be deleted.],
     [#cmd("MVSMF104E")], [#cmd("RENAME %s TO %s FAILED RC=%d")],
-      [The rename of a data set failed after mvsMF had found that the new name
-       is free. The names are the old and the new data set name.],
+      [The rename of a data set failed after mvsMF had found the old name in
+       the catalog. The names are the old and the new data set name. Typical
+       causes: the data set is in use, or the new name exists. The return code
+       is 8, or the condition code of IDCAMS in the cases of @ref-ds-idcams.
+       Normally nothing has changed. If in doubt, check both names and repair
+       the catalog as in @ref-ds-repair.],
     [#cmd("MVSMF105E")], [#cmd("RENAME %s(%s) TO (%s) FAILED RC=%d")],
       [The rename of a member failed after mvsMF had found that the new name is
        free. The text shows the data set, the old member name and the new

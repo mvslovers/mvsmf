@@ -28,12 +28,15 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 - Built with cc370 1.6.6, up from 1.6.3. The linker (`ld370`) up to 1.6.5
   could leave a section out of a load module without any message and with
   return code 0 (mvslovers/cc370#1052).
-- Built with libc370 2.30.4, up from 2.29.1. Temporary data set names are now
+- Built with libc370 2.30.5, up from 2.29.1. Temporary data set names are now
   unique in the server's address space: up to libc370 2.30.1 two programs in
   one server could name the same one, and one of them ended with abend S213.
   The data set list uses such a data set (mvslovers/libc370#942). The patterns
   of the data set, member and job lists are matched in bounded time
   (mvslovers/libc370#949) (#650).
+- Renaming a data set to a name that belongs to another catalog now catalogs
+  the data set in that catalog. Before, the entry stayed in the old catalog,
+  where the new name is not found, or the rename failed (#672).
 - Creating a data set accepts only known values for `dsorg` (`PS`, `PSU`, `PO`,
   `POU`, `DA`, `DAU`), `recfm` (`F`, `V` or `U`, followed by any of `B`, `S`,
   `T`, `A`, `M`, each at most once, `A` and `M` not together) and `alcunit`
@@ -61,6 +64,18 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 
 ### Fixed
 
+- Renaming a data set while the server worked on other requests could stop the
+  whole server: no request was answered any more and `CANCEL` had no effect.
+  Deleting one could fail although it was not in use. With libc370 2.30.5 this
+  is fixed for a cataloged non-VSAM data set on one volume
+  (mvslovers/libc370#975). The other cases still go through IDCAMS and can still
+  fail or stop the server next to other requests: VSAM and ISAM data sets, data
+  sets on more than one volume, password-protected data sets, a catalog entry
+  whose volume is not online or whose data set is not on that volume, and for a
+  rename also a generation name (`GnnnnVnn`) as old or new name, a data set
+  that has aliases, and a user who may not update the catalog of the new name.
+  A failed rename or delete of a data set is answered as before; the console
+  message now carries return code 8 (#672).
 - Requests that wrote members into the same partitioned data set at the same
   time overwrote each other's blocks: members ended up with the content of
   another member, with mixed content, empty or missing, and the upload was

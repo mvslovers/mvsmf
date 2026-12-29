@@ -1,6 +1,7 @@
 # Delete Dataset
 
 Deletes a sequential or partitioned dataset. The dataset is uncataloged and scratched.
+An expiration date does not protect a data set from this request.
 
 ## HTTP Method
 DELETE
@@ -27,10 +28,32 @@ On successful completion, this request returns HTTP status code 204 (No Content)
     - Dataset not found in catalog
 - HTTP 500 (Internal Server Error)
     - `{"rc":8,"category":6,"reason":11,"message":"Dataset delete failed"}` —
-      the scratch or uncatalog failed after the data set was found. The caller was authorized and the target existed, so what is left
-      is an enqueue held elsewhere or an I/O error; `MVSMF103E` carries the
-      detail to the operator. (Reason 11 since #319; it reported the allocation
-      failure's reason 2 before, which was never right for a delete.)
+      the scratch or uncatalog failed after the data set was found. The caller
+      was authorized and the target existed, so what is left is a data set in
+      use or an I/O error;
+      `MVSMF103E` carries the detail to the operator. (Reason 11 since #319; it
+      reported the allocation failure's reason 2 before, which was never right
+      for a delete.)
+
+## Next to other requests
+
+The delete is done by `remove()` of libc370, inside the server. Built with
+libc370 2.30.5 or later, a cataloged non-VSAM data set on one volume is deleted
+with `SCRATCH` and `UNCATALOG` instead of IDCAMS `DELETE`, which could fail
+next to other requests (issue #672).
+
+Every other data set is still deleted with IDCAMS `DELETE`, which **can fail, or
+stop the whole server** (no request is answered any more and `CANCEL` has no
+effect), while other requests allocate or open data sets:
+
+- a VSAM or ISAM data set;
+- a data set on more than one volume;
+- a password-protected data set;
+- a catalog entry whose volume is not online, or whose data set is not on that
+  volume;
+- an alias name.
+
+Delete such a data set when the server is otherwise idle, or with a batch job.
 
 ## Authorization
 

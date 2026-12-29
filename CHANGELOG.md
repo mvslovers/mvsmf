@@ -22,7 +22,13 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   `ZMFLINK` (#654).
 - Built with cc370 1.6.6, up from 1.6.3. The linker (`ld370`) up to 1.6.5
   could leave a section out of a load module without any message and with
-  return code 0 (mvslovers/cc370#1052). libc370 stays at 2.29.1.
+  return code 0 (mvslovers/cc370#1052).
+- Built with libc370 2.30.4, up from 2.29.1. Temporary data set names are now
+  unique in the server's address space: up to libc370 2.30.1 two programs in
+  one server could name the same one, and one of them ended with abend S213.
+  The data set list uses such a data set (mvslovers/libc370#942). The patterns
+  of the data set, member and job lists are matched in bounded time
+  (mvslovers/libc370#949) (#650).
 - Creating a data set accepts only known values for `dsorg` (`PS`, `PSU`, `PO`,
   `POU`, `DA`, `DAU`), `recfm` (`F`, `V` or `U`, followed by any of `B`, `S`,
   `T`, `A`, `M`, each at most once, `A` and `M` not together) and `alcunit`

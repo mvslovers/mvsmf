@@ -55,7 +55,7 @@ Ranges:
 
 ## MVSMF1xx — data sets
 
-All nine are server-side failures that carry a return code or `errno` the HTTP
+All ten are server-side failures that carry a return code or `errno` the HTTP
 error body does not surface. Client mistakes (missing name, data set not found,
 member not found, record too long) produce **no** console message.
 

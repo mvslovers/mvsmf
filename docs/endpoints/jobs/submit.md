@@ -63,6 +63,39 @@ is reported; nothing overwrites it.
 The [status](status.md) endpoint has no such knowledge and does not do this, so
 a status poll issued inside that same window can still show an empty `owner`.
 
+### When the job can no longer be looked up
+
+To build the response, mvsMF looks the new job up on the spool. A short job
+whose output goes to a printed `MSGCLASS` can have run, been printed and been
+purged before that happens. A lookup that finds nothing does not make the submit
+fail: JES2 has taken the job and assigned it a job id, so the response is still
+200 (#625). **Do not submit the job again.**
+
+It carries what the submit itself established. `status`, `retcode` and `class`
+are `null`, because only the spool could tell them, and `exec-data=Y` adds no
+`exec-*` fields:
+
+```json
+{
+    "subsystem": "JES2",
+    "jobname": "MYJOB",
+    "jobid": "JOB00456",
+    "owner": "MIKE",
+    "type": "JOB",
+    "class": null,
+    "url": "http://mvs:1080/zosmf/restjobs/jobs/MYJOB/JOB00456",
+    "files-url": "http://mvs:1080/zosmf/restjobs/jobs/MYJOB/JOB00456/files",
+    "status": null,
+    "retcode": null
+}
+```
+
+The same answer is given if the lookup fails for another reason, such as JES2
+data that cannot be opened. If the job was purged, a later
+[status](status.md) request for it answers 404, and `zowe jobs submit` with
+`--wait-for-output` or `--view-all-spool-content` fails at that step. Name a
+held `MSGCLASS` in the JCL if you need the return code or the output.
+
 ## Error Responses
 - HTTP 400 (Bad Request)
     - Invalid internal reader parameters

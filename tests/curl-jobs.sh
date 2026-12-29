@@ -500,9 +500,12 @@ test_submit_literal_notify_not_duplicated() {
 	# keyword and the job never runs. The existing fixtures all write
 	# NOTIFY=&SYSUID, which takes the rewrite branch instead of the presence
 	# test, so this is the only case that exercises the flag.
+	#
+	# MSGCLASS=H holds the output. A printed class lets the job be purged
+	# before its return code is read, and the check is then skipped (#625).
 	local jcl
 	jcl=$(printf '%s\n%s\n' \
-		"//DUPNOTF  JOB (ACCT),'DUP NOTIFY',CLASS=A,NOTIFY=${MVSMF_USER}" \
+		"//DUPNOTF  JOB (ACCT),'DUP NOTIFY',CLASS=A,MSGCLASS=H,NOTIFY=${MVSMF_USER}" \
 		'//STEP1    EXEC PGM=IEFBR14')
 
 	local resp

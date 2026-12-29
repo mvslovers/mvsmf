@@ -22,6 +22,7 @@
 #include "jclines.h"
 #include "jobauth.h"
 #include "jobcard.h"
+#include "jobreply.h"
 #include "jobreq.h"
 #include "subdsn.h"
 #include "jobsapi.h"
@@ -117,6 +118,8 @@ static const unsigned char ASCII_CRLF[] = {CR, LF};
 //
 
 static int send_job_status_response(Session *session, JESJOB *job, const char *host);
+static int send_job_accepted_response(Session *session, const char *jobname, const char *jobid,
+	const char *owner, const char *host);
 static int find_and_send_job_status(Session *session, const char *jobname, const char *jobid, const char *host,
                                    const char *submitter);
 
@@ -1247,8 +1250,6 @@ process_job(JsonBuilder *builder, JESJOB *job, JOBAUTH *ja, const char *owner,
 {
 	int rc = 0;
 
-	const char *host_str = host ? host : "127.0.0.1:8080";
-
 	char type_str[TYPE_STR_SIZE];
 	char class_str[CLASS_STR_SIZE];
 	char url_str[MAX_URL_LENGTH];
@@ -1288,13 +1289,9 @@ process_job(JsonBuilder *builder, JESJOB *job, JOBAUTH *ja, const char *owner,
 		rc = snprintf(class_str, sizeof(class_str), "%c", job->eclass);
 	} 
 
-	// url is the full url to the job
-	rc = snprintf(url_str, sizeof(url_str),
-					"%s://%s/zosmf/restjobs/jobs/%s/%s", scheme, host_str,
-					jobname_p, jobid_p);
-	
-	// files_url is the full url to the job sysout files
-	rc = snprintf(files_url_str, sizeof(files_url_str), "%s/files", url_str);
+	// url is the full url to the job, files_url the one to its sysout files
+	rc = jobreply_urls(url_str, files_url_str, sizeof(url_str), scheme,
+					host, jobname_p, jobid_p);
 
 	if (rc < 0) {
 		return -1;
@@ -2191,6 +2188,34 @@ send_job_status_response(Session *session, JESJOB *job, const char *host)
 	return rc;
 }
 
+/* The answer to a submit whose job can no longer be looked up (#625): what the
+   submit itself established, and null for the rest. */
+__asm__("\n&FUNC    SETC 'send_job_accepted_response'");
+static int
+send_job_accepted_response(Session *session, const char *jobname, const char *jobid,
+                           const char *owner, const char *host)
+{
+    int rc = 0;
+
+    JsonBuilder *builder = createResponseBuilder(session);
+
+    if (!builder) {
+        sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR, CATEGORY_UNEXPECTED,
+                      RC_SEVERE, REASON_SERVER_ERROR, ERR_MSG_SERVER_ERROR, NULL, 0);
+        return -1;
+    }
+
+    rc = jobreply_accepted(builder, jobname, jobid, owner,
+                           getRequestScheme(session), host);
+    if (rc == 0) {
+        rc = sendJSONResponse(session, HTTP_STATUS_OK, builder);
+    }
+
+    freeJsonBuilder(builder);
+
+    return rc;
+}
+
 /*
  * Report a single job, optionally completing its owner from the identity that
  * submitted it (issue #210).
@@ -2234,13 +2259,20 @@ find_and_send_job_status(Session *session, const char *jobname, const char *jobi
        nobody's, so this is the one place that makes it the submitter's */
     job = find_job_by_name_and_id(session, jobname, jobid, &joblist,
                                   JWN_OP_READ, submitter, NULL);
-    if (!job) {
+    /* A submit passes a submitter, a status request passes NULL. Only the
+       first one knows that the job exists even when the lookup does not. */
+    switch (jobreply_kind(job != NULL, submitter != NULL, jobid)) {
+    case JOBREPLY_STATUS:
+        rc = send_job_status_response(session, job, host);
+        break;
+    case JOBREPLY_ACCEPTED:
+        rc = send_job_accepted_response(session, jobname, jobid, submitter, host);
+        break;
+    default:
         send_job_not_found(session, jobname, jobid);
         rc = -1;
-		goto quit;
+        break;
     }
-
-    rc = send_job_status_response(session, job, host);
 
 quit:
     if (joblist) {

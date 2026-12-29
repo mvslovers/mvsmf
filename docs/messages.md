@@ -73,7 +73,7 @@ member not found, record too long) produce **no** console message.
 
 | Id | Text | Meaning and action |
 |---|---|---|
-| `MVSMF201E` | `UNABLE TO OPEN THE JES2 CHECKPOINT AND SPOOL DATA SETS` | JES2 is down, or mvsMF cannot open its data sets. Every job endpoint fails while this lasts. Check JES2. |
+| `MVSMF201E` | `UNABLE TO OPEN THE JES2 CHECKPOINT AND SPOOL DATA SETS` | JES2 is down, or mvsMF cannot open its data sets. The job endpoints that read the job queue or the spool fail while this lasts. From mvsMF 1.5.0 a submit is the exception: once JES2 has taken the job, the answer is 200 with `class`, `status` and `retcode` set to `null` (#625), so do not submit the job again. See [When the job can no longer be looked up](endpoints/jobs/submit.md#when-the-job-can-no-longer-be-looked-up). Check JES2. |
 | `MVSMF202W` | `SPOOL READ jobname(jobid) DSID n: reason` | A spool read broke **after** the first record had gone to the client, so the response was already committed to 200. The records already sent are valid; the rest is missing. `reason` is free text and stays mixed case. |
 | `MVSMF203I` | `JOB jobname(jobid) SUBMITTED` | A job entered the system through mvsMF. The audit trail for web-submitted work — `$HASP100` does not say where it came from. mvsMF's own tooling goes through the same door, so a deploy produces a short burst of these (`MBTDEPL`, `MVSMFACT`); that is not client traffic. |
 | `MVSMF204E` | `UNABLE TO OPEN THE JES2 INTERNAL READER` | `jesiropn()` failed. No job can be submitted until this clears. |

@@ -69,7 +69,10 @@ __asm__("\n&FUNC    SETC 'identity_reset'");
 static int
 identity_reset(MVSMF_CTX *ctx)
 {
-	racf_set_acee(ctx->server_acee);
+	/* an abend of the first window can come before the value is read */
+	if (ctx->server_acee_read) {
+		racf_set_acee(ctx->server_acee);
+	}
 	return 0;
 }
 

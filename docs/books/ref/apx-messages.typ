@@ -190,7 +190,8 @@ record that is too long, produces no console message.
       [mvsMF could not open the JES2 checkpoint and spool data sets. Either JES2
        is down or the data sets cannot be opened from the address space of
        HTTPD. The job routes that read the job queue or the spool fail while
-       this lasts. Check JES2.],
+       this lasts. From mvsMF 1.5.0 a submit is the exception: it answers 200
+       without the status of the job (@ref-jobs-submitresp). Check JES2.],
     [#cmd("MVSMF202W")], [#cmd("SPOOL READ %-8.8s(%-8.8s) DSID %u: %s")],
       [A read of spool output ended early after output had gone to the
        client, so the response was already committed with status 200. The

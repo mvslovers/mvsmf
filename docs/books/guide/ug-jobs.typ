@@ -61,6 +61,18 @@ and the owner of the job, the URLs of the job and of its files, and the status
 use. Set #var("JOBID") to it. The field #cmd("retcode") is #cmd("null") as long as
 the job has not ended.
 
+#idx("job", "submit", "job already purged")#idx("purge", "before the answer")
+A short job can be gone before mvsMF reads it back for the answer: its output
+goes to a class that is printed, and it is printed and purged at once. From
+mvsMF 1.5.0 the answer is then still #cmd("200"), with the name, the ID, the
+owner and the URLs of the job. The fields #cmd("status"), #cmd("retcode") and
+#cmd("class") are #cmd("null"). JES2 has taken the job, so *do not submit it
+again*. A later status request for a purged job answers 404. If you need the
+return code or the output, name a held output class on the JOB statement and on
+the #cmd("SYSOUT") DD statements, as the jobs of this chapter do with the class
+#cmd("H"). Before mvsMF 1.5.0 such a submit answers 404, although JES2 has taken
+the job.
+
 mvsMF writes the JCL to the JES2 internal reader. It reads the body as ASCII
 text and converts it to EBCDIC (CP037). A line of the JCL is one card of 80
 columns: a longer line is cut at column 80, a carriage return at the end of a
@@ -325,7 +337,8 @@ the same request as the first job:
 
 A job that was submitted a moment ago can get a 404 here, even for the user who
 submitted it, until JES2 has written the owner of the job. Ask again after a
-moment. A job that JES2 does not know gets the answer 404 and an error report. The
+moment. A job that is already purged keeps getting the 404
+(@ug-jobs-submit). A job that JES2 does not know gets the answer 404 and an error report. The
 answer is the same for a job the user may not see, so that it does not tell a
 user whether a job of somebody else exists (@ug-jobs-others):
 

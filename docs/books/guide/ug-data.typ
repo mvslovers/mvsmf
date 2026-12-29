@@ -486,8 +486,13 @@ covers it and gives the caller ALTER access, unless its first qualifier is the
 user ID of the caller. mvsMF 1.5.0 does not itself refuse a new name that no
 profile covers, and the rename does not work. On TK5 the answer is #cmd("500")
 with the message #cmd("Rename operation failed"), and nothing is changed. On
-MVS/CE the answer is #cmd("204") and the data set has the new name, but an
-ordinary data set can then no longer be opened, not even by its owner.]
+MVS/CE a user who may update the catalog of the new name gets #cmd("204"): the
+data set has the new name, but an ordinary data set can then no longer be
+opened, not even by its owner. A user who may not update that catalog gets
+#cmd("500"), but the data set already has the new name on the volume, and the
+catalog still has the old name. The _mvsMF Reference_ (chapter "Data Set
+Services", section "Repair After a Failed Delete or Rename") shows how to repair
+this.]
 
 == Deleting a Member and a Data Set <ug-data-delete>
 
@@ -507,12 +512,35 @@ A #cmd("DELETE") with the name of a data set removes the data set:
 #screen(raw(read("../ex/ug-data/d-del-ds.txt"), block: true))
 
 mvsMF asks for no confirmation, and the data set is scratched and uncataloged.
-A read now says that the data set is not
+An expiration date does not protect a sequential or partitioned data set. A read now says that the data set is not
 cataloged. The status is #cmd("404"), and the message is #cmd("Dataset not found"):
 
 #screen(raw(read("../ex/ug-data/d-del-ds-gone.txt"), block: true))
 
 A delete of a data set needs a higher access than a write. See the next section.
+
+#idx("IDCAMS", "delete and rename")#idx("server", "hang after a rename")
+#idx("restriction", "delete and rename")
+#note[*A restriction*: to delete or rename an ordinary data set (cataloged,
+non-VSAM, on one volume), mvsMF 1.5.0 no longer runs IDCAMS #cmd("DELETE") or
+#cmd("ALTER") inside the server. In some cases it still does. While other
+requests allocate or open data sets, such a request can fail, or it can stop the
+whole server: no request is then answered any more, and #cmd("CANCEL") has no
+effect. This applies to
+
+- VSAM and ISAM data sets,
+- data sets on more than one volume,
+- password-protected data sets,
+- alias names, and for a rename also data sets that have aliases,
+- catalog entries whose volume is not online, or whose data set is not there,
+- for a rename, generation names (#cmd("GnnnnVnn")),
+- for a rename, a user who may not update the catalog of the new name. As
+  delivered, TK5 Update 6 and MVS/CE give an ordinary user no update access to
+  the master catalog.
+
+Delete or rename such a data set when the server has no other work, or do it
+with a batch job. The _mvsMF Reference_ (chapter "Data Set Services", section
+"Data Sets That Still Go Through IDCAMS") lists the cases one by one.]
 
 == What an Unauthorized User Sees <ug-data-denied>
 

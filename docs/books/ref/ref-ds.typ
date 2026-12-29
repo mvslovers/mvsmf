@@ -809,6 +809,14 @@ success is #cmd("204") with the content type #cmd("application/json") and no
 body. A removal that fails answers #cmd("500") (category 6, rc 8, reason 11,
 #cmd("Dataset delete failed")) and writes #cmd("MVSMF103E").
 
+#idx("expiration date")#idx("EXPDT")#idx("RETPD")
+An expiration date does not protect a sequential or partitioned data set from
+this request. A delete of such a data set with #cmd("EXPDT") or #cmd("RETPD")
+answers #cmd("204"), and the data set is gone.
+
+#note[*A restriction*: not every delete of a data set is safe next to other
+requests. See @ref-ds-idcams.]
+
 == Rename a Data Set or a Member <ref-ds-rename>
 
 #idx("rename")#idx("rename request")
@@ -840,10 +848,19 @@ library.
 that covers it and gives ALTER, unless its first qualifier is the ID of the
 user. mvsMF 1.5.0 does not itself refuse a new name that no profile covers, and
 the rename does not work. On TK5 the answer is #cmd("500") (reason 8), nothing is
-changed, and mvsMF writes #cmd("MVSMF104E"). On MVS/CE the answer is
-#cmd("204") and the data set has the new name, but an ordinary data set can then
-no longer be opened, not even by its owner: a read ends in #cmd("500") after an
-abend S913.]
+changed, and mvsMF writes #cmd("MVSMF104E"). On MVS/CE the result depends on the
+catalog of the new name:
+
+- A user who may update that catalog gets #cmd("204"). The data set has the new
+  name, but an ordinary data set can then no longer be opened, not even by its
+  owner: a read ends in #cmd("500") after an abend S913.
+- A user who may not update it, for example an ordinary user with a new name in
+  the master catalog, gets #cmd("500") (reason 8) and #cmd("MVSMF104E"). The
+  data set already has the new name on the volume, and the catalog still has the
+  old name. A read of the old name then ends in #cmd("500") after an abend S213,
+  and a delete of it fails. A second rename of the old name answers
+  #cmd("204"), but it renames only the catalog entry. Repair the catalog as in
+  @ref-ds-repair, and define a profile that covers the new name.]
 
 #tab(caption: [Statuses of the rename request])[
   #table(columns: (0.6in, 0.5in, 1fr),
@@ -853,6 +870,70 @@ abend S913.]
     [404], [5], [Member rename: the old member does not exist.],
     [400], [7], [Member rename: the new member exists: #cmd("Rename target already exists").],
     [500], [8], [Any other failure: #cmd("Rename operation failed"). Writes #cmd("MVSMF104E") for a data set and #cmd("MVSMF105E") for a member.],
+  )
+]
+
+A new name may belong to another catalog than the old one. From mvsMF 1.5.0 on,
+the data set is then cataloged in the catalog of the new name. This does not hold
+for the cases of @ref-ds-idcams. Before 1.5.0 the entry stayed in the old
+catalog, where the new name is not found, or the rename failed.
+
+=== Data Sets That Still Go Through IDCAMS <ref-ds-idcams>
+
+#idx("IDCAMS", "delete and rename")#idx("server", "hang after a rename")
+#idx("VSAM", "delete and rename")#idx("restriction", "delete and rename")
+mvsMF 1.5.0 deletes and renames an ordinary data set (cataloged, non-VSAM, on
+one volume) with the volume and catalog services of MVS, without IDCAMS
+#cmd("DELETE") and #cmd("ALTER"). So it no longer has the failures that these two
+commands have next to other requests. The cases of the table below still run
+IDCAMS #cmd("DELETE") or #cmd("ALTER") inside the server, as every data set did
+before 1.5.0.
+
+#note[*A restriction*: while other requests allocate or open data sets, a
+delete or rename that runs one of these commands can fail, or it can stop the
+whole server. No request is then answered any more, #cmd("CANCEL") has no
+effect, and the catalog resource #cmd("SYSIGGV2") stays held for the whole
+system.]
+
+#tab(caption: [Cases that run IDCAMS DELETE or ALTER])[
+  #table(columns: (1fr, 0.6in, 0.6in),
+    [Case], [Delete], [Rename],
+    [A VSAM or ISAM data set], [yes], [yes],
+    [A data set on more than one volume], [yes], [yes],
+    [A password-protected data set], [yes], [yes],
+    [A catalog entry whose volume is not online, or whose data set is not on that volume], [yes], [yes],
+    [An alias name], [yes], [yes],
+    [A data set that has aliases], [no], [yes],
+    [A generation name (#cmd("GnnnnVnn")) as the old or the new name], [no], [yes],
+    [A user who may not update the catalog of the new name], [no], [yes],
+  )
+]
+
+#idx("master catalog", "rename")
+The last case is a common one. As delivered, TK5 Update 6 and MVS/CE give an
+ordinary user no update access to the master catalog. A rename by such a user of
+a data set that is cataloged there therefore runs IDCAMS #cmd("ALTER"). It also
+writes the security messages #cmd("RAKF000A") and #cmd("IEC331I 056-006") to the
+console.
+
+Delete or rename a data set of these cases when the server has no other work,
+or do it with a batch job.
+
+=== Repair After a Failed Delete or Rename <ref-ds-repair>
+
+#idx("catalog", "repair")#idx("NOSCRATCH")#idx("DEFINE NONVSAM")
+For an ordinary data set, mvsMF changes the volume first and the catalog
+second. When the second step fails and cannot be undone, or the server ends
+between the two steps, the catalog and the volume no longer agree. Check both names with IDCAMS
+#cmd("LISTCAT") and look at the volume. Then repair the catalog with IDCAMS in a
+batch job:
+
+#tab(caption: [Repair of the catalog])[
+  #table(columns: (1fr, 1.6fr),
+    [State], [Repair],
+    [A delete removed the data set, and its catalog entry is still there.], [#cmd("DELETE ")#var("name")#cmd(" NOSCRATCH")],
+    [The data set has the new name on the volume, and the catalog still has the old name.], [#cmd("DELETE ")#var("oldname")#cmd(" NOSCRATCH"). If the new name is not cataloged, #cmd("DEFINE NONVSAM(NAME(")#var("newname")#cmd(") DEVICETYPES(")#var("type")#cmd(") VOLUMES(")#var("volser")#cmd("))").],
+    [A rename left the data set under the old name, and the new name is cataloged too.], [#cmd("DELETE ")#var("newname")#cmd(" NOSCRATCH")],
   )
 ]
 

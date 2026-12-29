@@ -400,7 +400,7 @@ loses its line end.
 === The JOB Statement <ref-jobs-jobcard>
 
 #idx("JOB statement")#idx("USER")#idx("PASSWORD")#idx("NOTIFY")
-mvsMF rewrites the JOB statement of the JCL from either source:
+mvsMF rewrites the first JOB statement of the JCL from either source:
 
 + The JOB statement is the first line that starts with #cmd("//") and has the
   operation #cmd("JOB"), and the continuation lines after it. A line is a
@@ -456,6 +456,13 @@ The user ID and the password add their own length. #cmd("NOTIFY=$MVSMF,") adds
 together) fit in every case. mvsMF refuses the line only if user ID and
 password together exceed 20 characters when it adds a #cmd("NOTIFY"), or 34
 when the statement has one.
+
+#idx("job", "several in one request")
+mvsMF applies these steps to the first JOB statement only. A further JOB
+statement in the same request goes to JES2 unchanged: without #cmd("USER=") and
+#cmd("PASSWORD=") of its own it runs as a separate job under the default account
+of the system, without an owner. Send one job in each request. With more than
+one, the job ID of the answer is that of the last job.
 
 === The Answer <ref-jobs-submitresp>
 

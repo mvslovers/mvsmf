@@ -236,6 +236,9 @@ Where you read the messages:
 The table lists what you see, the likely cause, and where to look. Each row is
 derived from the code of HTTPD and mvsMF. The status is what the client gets.
 
+If no request is answered any more on a system with two CPUs, see the known
+limitation in @ug-data-twocpu.
+
 #tab(caption: [Symptoms and causes])[
   #table(columns: (1.9in, 1fr),
     [Symptom], [Cause and remedy],

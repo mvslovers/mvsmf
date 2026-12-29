@@ -129,6 +129,13 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   the sample library (step `RECV2`) had failed, and could then apply a package
   that an earlier run had received. Both steps are now skipped (#683).
 
+### Known issues
+
+- Known limitation: on a system with two CPUs the server can stop answering
+  while several data set requests run in parallel. The cause is not yet known;
+  1.4.1 behaves the same way. In the tests run so far it did not happen on one
+  CPU. (#709)
+
 ## [1.4.2] - 2026-12-27
 
 A fix release for 1.4.1. Names taken from a request are checked before they are

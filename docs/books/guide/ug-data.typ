@@ -56,6 +56,14 @@ returns a JSON error report with the fields #cmd("category"), #cmd("rc"),
 #cmd("reason") and #cmd("message"), and sometimes #cmd("details"). The reports
 are listed in the _mvsMF Reference_, and @ug-errors explains how to read one.]
 
+=== Parallel Requests on Two CPUs <ug-data-twocpu>
+
+#idx("two CPUs")#idx("CPUs, two")#idx("server", "stops answering")
+#note[*A defect* (mvsmf\#709): Known limitation: on a system with two CPUs the
+server can stop answering while several data set requests run in parallel. The
+cause is not yet known; 1.4.1 behaves the same way. In the tests run so far it
+did not happen on one CPU.]
+
 == Creating a Data Set and a PDS <ug-data-create>
 
 #idx("create", "data set")#idx("PDS", "create")#idx("allocation")

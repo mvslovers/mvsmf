@@ -25,9 +25,11 @@ drop() {
 # hold TAG DISP -- a job that holds DEMO.SEQ with DISP=DISP for 40 seconds and
 # takes no write lock
 hold() {
+	tag=$1
+	disp=$2
 	{
 		printf '%s\n' \
-			"//HOLD$1 JOB (ACCT),'HOLD',CLASS=A,MSGCLASS=H" \
+			"//HOLD$tag JOB (ACCT),'HOLD',CLASS=A,MSGCLASS=H" \
 			'//S       EXEC ASMFCLG' \
 			'//ASM.SYSIN DD *' \
 			'HOLD     CSECT' \
@@ -36,7 +38,7 @@ hold() {
 			'         USING *,12' \
 			'         ST    13,SAVE+4' \
 			'         LA    13,SAVE' \
-			"         WTO   'DEMO $1 HELD'" \
+			"         WTO   'DEMO $tag HELD'" \
 			'         STIMER WAIT,BINTVL=TIME' \
 			'         L     13,SAVE+4' \
 			'         RETURN (14,12),RC=0' \
@@ -44,18 +46,18 @@ hold() {
 			'SAVE     DS    18F' \
 			'         END   HOLD' \
 			'/*' \
-			"//GO.HELD DD DSN=$MVSMF_USER.DEMO.SEQ,DISP=$2" \
+			"//GO.HELD DD DSN=$MVSMF_USER.DEMO.SEQ,DISP=$disp" \
 			'//'
 	} | req -o /dev/null -X PUT -H 'Content-Type: text/plain' --data-binary @- \
 		"$MVSMF_URL/zosmf/restjobs/jobs"
 	i=0
 	while [ $i -lt 60 ]; do
 		req "$MVSMF_URL/zosmf/restconsoles/v1/log?timeRange=2m" |
-			grep -q "DEMO $1 HELD" && return 0
+			grep -q "DEMO $tag HELD" && return 0
 		sleep 2
 		i=$((i + 1))
 	done
-	echo "the job HOLD$1 does not hold the data set" >&2
+	echo "the job HOLD$tag does not hold the data set" >&2
 	exit 1
 }
 

@@ -41,6 +41,12 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 - The `SHA256SUMS` file of a release lists every other file of that release: the
   install package (`.tar.gz` and `.zip`), the load module XMIT and both manuals.
   It listed only the manuals before (#585).
+- Submitting a job could answer 404 "not found" although JES2 had accepted the
+  job and run it: a short job whose output is printed and purged at once was
+  gone before mvsMF read it back for the response. A client that took this for a
+  failure could run the job a second time. The submit now answers 200 with the
+  job name and id; `status`, `retcode` and `class` are `null` in that case
+  (#625).
 - Creating a data set the caller may not create ended, on TK5 and other systems
   at the same service level of the MVS allocation routines, in "Internal server
   error (abend S130)". mvsMF now checks the authority (ALTER on the new name)

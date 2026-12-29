@@ -368,6 +368,13 @@ rent = false          # mbtcheck.h keeps file-static counters
 [test.TSTALCVL]
 rent = false          # mbtcheck.h keeps file-static counters
 
+# TSTJRPLY: #625 — a submit JES2 accepted was answered with 404 when the job
+# was printed and purged before the status lookup. Portable C (`mbt test`); the
+# TU #includes src/jobreply.c so it drives the real decision and answer
+# jobsapi.c uses — do not list jobreply.c here.
+[test.TSTJRPLY]
+rent = false          # mbtcheck.h keeps file-static counters
+
 # ── SMP4 distribution ────────────────────────────────────
 # `mbt package` renders the install package from this; `mbt dist` alone
 # re-renders it. ufsd is the reference implementation -- this block follows it

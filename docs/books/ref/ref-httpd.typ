@@ -10,7 +10,7 @@ member of the data definition #cmd("HTTPPRM"), the options of a route, the rule
 by which HTTPD picks a route, the gate in front of the route, the procedure and
 its STEPLIB, and the HTTPD messages that concern mvsMF. The text describes
 HTTPD 4.3.0. Where a function comes only with HTTPD 4.4.0, the text says so.
-mvsMF 1.4.2 needs HTTPD 4.2.0 or later.
+mvsMF 1.5.0 needs HTTPD 4.2.0 or later.
 
 The steps that put the lines in place are in the chapter “Installing mvsMF” of
 the _mvsMF User's Guide_. The profiles that #cmd("RES=") names are described in
@@ -360,7 +360,7 @@ inherited identity.
 
 #idx("HASPCKPT")#idx("HASPACE1")#idx("JES2", "checkpoint and spool")
 The jobs service opens the JES2 checkpoint and spool data sets through the C
-library (libc370 2.29.1 in mvsMF 1.4.2). The C library uses the data
+library (libc370 2.29.1 in mvsMF 1.5.0). The C library uses the data
 definitions #cmd("HASPCKPT") and #cmd("HASPACE1") when the address space has
 them. When it has not, the C library allocates the data sets
 #cmd("SYS1.HASPCKPT") and #cmd("SYS1.HASPACE") by name. A JES2 with another

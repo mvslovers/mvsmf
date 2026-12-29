@@ -538,19 +538,19 @@ so no ACEE decides anything on that path; #345 is a policy vacuum.
 
 ## Recently closed
 
-**SMP DD name of its own (#654), in its PR**: `[smp]` sets
-`target_dd = "ZMFLINK"` and `[smp.predecessor]`; fresh install, upgrade from
-1.4.2 and removal measured on MVS/CE and TK5 containers. The books
-(`ug-install`, `ug-remove`) name the new DD name and the removal job carries
-`TZMF150` (#663).
-
 **Installation and uninstall guide at 1.5.0 (#659), in its PR**: identifiers,
 sample output and the upgrade passages follow `TZMF150`, measured on a TK5
 container (fresh install; upgrades from 1.4.2, 1.4.1 and 1.4.0; removal; 1.5.0
 straight over 1.3.0 and the way back). Found on the way: after an install that
 was never accepted, the removal also needs `REJECT S(TZMF150)`, or the next
-install job ends CC 0008 (`HMA3862`). Open in the books (#665): 1.5.0 as the
-current release and the way over 1.3.0.
+install job ends CC 0008 (`HMA3862`).
+
+**Both books at 1.5.0 (#665), in its PR**: 1.5.0 is the current release in the
+text, the install chapter covers the way over 1.3.0 and the way back, and the
+reference names the 1453-entry limit of the data set list (#673). Measured on
+TK5 containers: after an upgrade from 1.4.1 or 1.4.2 a `RESTORE` before the
+accept ends with 12, and `UCLIN`, `REJECT` and a new install lead back; a
+predecessor that was only applied upgrades with return code 0.
 
 **Removal and the SMP PTS (#588), in its PR**: `docs/uninstall.md` and the
 removal chapter say when a `REJECT` is needed before the same release installs

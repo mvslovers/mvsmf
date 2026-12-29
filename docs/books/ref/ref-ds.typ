@@ -13,7 +13,7 @@ and the operator messages that these requests write are in @ref-ds-msgs. The
 _mvsMF User's Guide_ shows each task with a session.
 
 mvsMF is a clone of the z/OSMF data set service. This chapter describes what
-mvsMF 1.4.2 does.
+mvsMF 1.5.0 does.
 
 == Request Summary <ref-ds-sum>
 
@@ -249,6 +249,12 @@ list and when nothing matches. The body is a JSON object:
 ]
 
 mvsMF does not send #cmd("totalRows").
+
+#idx("list", "incomplete")#idx("catalog", "1453 entries")
+#note[*A defect* (mvsmf\#673): the list of a level with more than 1453 catalog
+entries can be incomplete, and the response does not say so. All entry types
+count: data sets, VSAM clusters, GDG bases and aliases. So the list can be short
+also with fewer than 1453 data sets under the level.]
 
 #tab(caption: [Fields of an item, in the order mvsMF writes them])[
   #table(columns: (0.85in, 1fr),

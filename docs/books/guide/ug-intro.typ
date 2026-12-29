@@ -89,10 +89,10 @@ are the rules of HTTPD and of the security product. They are described in
 == What mvsMF Needs <ug-intro-needs>
 
 #idx("requirements")
-mvsMF runs on MVS 3.8j as a module of HTTPD. The build file of mvsMF 1.4.2
+mvsMF runs on MVS 3.8j as a module of HTTPD. The build file of mvsMF 1.5.0
 names these products as dependencies:
 
-#tab(caption: [Products that mvsMF 1.4.2 is built with])[
+#tab(caption: [Products that mvsMF 1.5.0 is built with])[
   #table(columns: (1.2in, 1.1in, 1fr),
     [Product], [Version], [Used for],
     [HTTPD (httpd)], [4.2.0 or later], [The web server that runs mvsMF. The
@@ -181,6 +181,42 @@ that were typed with #cmd("curl"):
     [start it, stop it, find a problem], [@ug-ops],
     [remove mvsMF], [@ug-remove],
     [look up a word], [@ug-glossary],
+  )
+]
+
+== What Is New in mvsMF 1.5.0 <ug-intro-new-150>
+
+#idx("mvsMF 1.5", "changes")
+mvsMF 1.5.0 changes these behaviours against 1.4.2:
+
+#tab(caption: [Changes in mvsMF 1.5.0])[
+  #table(columns: (3.4in, 1fr),
+    [Change], [Where],
+    [SMP installs the library through the DD name #cmd("ZMFLINK") instead of
+      #cmd("LINKLIB"). The data set names and the way to install stay the same.
+      An SMP job of your own names #cmd("ZMFLINK").], [@ug-install-ddname],
+    [A create request takes only known values for #cmd("dsorg"), #cmd("recfm")
+      and #cmd("alcunit"). Another value answers 400.], [@ug-data-create],
+    [A body in JSON may have at most 65,536 bytes. A longer one answers 413.],
+      [@ug-intro-platform],
+    [A create of a data set that the caller may not create answers 500 with
+      #cmd("Dynamic allocation Error"). On TK5 it ended in an abend
+      #cmd("S130") before, and it left storage behind in HTTPD.],
+      [@ug-data-create],
+    [In the value of #cmd("dslevel"), #cmd("%") is a wildcard for exactly one
+      character. Before, it was compared as it stands.], [@ug-data-list],
+    [A recursive delete of a UNIX directory stops with 400
+      #cmd("Path name too long") at a path of 256 characters or more. Before,
+      the path was cut, and the delete could remove another entry.],
+      [@ug-uss-delete],
+    [A UNIX file at a path of 252 to 255 characters is refused with 400. Before,
+      the request answered 200 and made no file.], [@ug-uss-make],
+    [A list of a path that names a file has no limit of its own for the file
+      name any more.], [@ug-uss-list],
+    [A submit that JES2 accepted answers 200 also when the job is already gone
+      when mvsMF looks it up for the answer. #cmd("status"), #cmd("retcode") and
+      #cmd("class") are then null. Before, the answer was 404.],
+      [@ug-jobs-submit],
   )
 ]
 

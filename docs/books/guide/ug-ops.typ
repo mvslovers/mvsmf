@@ -169,7 +169,7 @@ so use it between load runs and never during one.
 
 mvsMF before 1.3.0 lost a block of 128 bytes of the C startup in subpool 0 at the
 end of each request, so each request took a little storage from HTTPD for good.
-The library under mvsMF 1.3.0 to 1.4.2 frees the block.
+The library under mvsMF 1.3.0 and later frees the block.
 
 == Replacing the Module <ug-ops-replace>
 
@@ -211,7 +211,7 @@ information, #cmd("W") warning, #cmd("E") error. The ranges are:
   )
 ]
 
-The range #cmd("MVSMF4xx") for the console services holds no message in 1.4.2.
+The range #cmd("MVSMF4xx") for the console services holds no message in 1.5.0.
 The range #cmd("MVSMF3xx") holds one: #cmd("MVSMF301E"), a read of a UFS file
 that failed after the answer had started. A message of mvsMF is for what an
 operator can act on. What a client causes, for

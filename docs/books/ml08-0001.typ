@@ -11,8 +11,8 @@
   edition: [
     #text(font: head-font, weight: "bold", size: 11pt)[First Edition (October 2026)]
 
-    This edition applies to Version 1 Release 4 of mvsMF, the z/OSMF REST API
-    for MVS 3.8j (mvsmf 1.4.2), and to all subsequent releases and
+    This edition applies to Version 1 Release 5 of mvsMF, the z/OSMF REST API
+    for MVS 3.8j (mvsmf 1.5.0), and to all subsequent releases and
     modifications until otherwise indicated in new editions.
 
     Comments on this book may be addressed to the issue tracker of the
@@ -41,7 +41,7 @@ running it and removing it again. Every endpoint, parameter, header, field,
 status code and message in full is the subject of the companion volume, the
 _mvsMF Reference_.
 
-The book describes mvsMF 1.4: how to use it, how to install it, upgrade it and
+The book describes mvsMF 1.5: how to use it, how to install it, upgrade it and
 take it off a system again, and how to run it. mvsMF is a clone of the REST
 interface of IBM's z/OSMF. It is not z/OSMF.
 

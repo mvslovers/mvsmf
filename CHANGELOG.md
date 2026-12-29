@@ -35,9 +35,27 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   the USS utilities and the console command. A longer body is answered with
   413. JCL submitted inline and USS file contents keep their limit of less
   than 16 MB.
+- Writing, deleting or renaming a PDS member can now wait for another request
+  that writes the same library, and answer 503 "Data set ... is in use by
+  another write request; try again later" after 10 seconds. Nothing is changed
+  then; repeat the request. A client that sends an upload slowly keeps the
+  library busy for as long as the upload takes, and one that stops sending is
+  given up after about 10 seconds. Reading, and writing into another data set,
+  does not wait (#674).
+- A member write into a library that cannot be allocated, typically because a
+  job holds it exclusively or its volume is not available, answers 500 "The
+  data set could not be locked for writing; nothing was changed", and the
+  console shows `MVSMF108E`. Deleting a member of such a library answered 404
+  "Member not found" before (#674).
 
 ### Fixed
 
+- Requests that wrote members into the same partitioned data set at the same
+  time overwrote each other's blocks: members ended up with the content of
+  another member, with mixed content, empty or missing, and the upload was
+  answered 204. Member upload, delete and rename now take turns per data set,
+  whether the request names the data set or a catalog alias of it. TSO editors
+  and batch jobs do not take part, so they are not protected against (#674).
 - The `SHA256SUMS` file of a release lists every other file of that release: the
   install package (`.tar.gz` and `.zip`), the load module XMIT and both manuals.
   It listed only the manuals before (#585).

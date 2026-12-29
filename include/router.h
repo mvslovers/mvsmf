@@ -112,6 +112,10 @@ struct session {
        console_lock: recovery keeps the task alive, so task end does not
        release it. */
     int dslist_lock;                      /**< Nonzero while the list ENQ is held */
+    /* The data set write lock (#674, dsenq.h): the resource name this request
+       holds, empty when none. Here and not in a static, so that recovery can
+       release it for the same reason as the two above. */
+    char dslock_rname[45];                /**< Held write lock RNAME, or "" */
 } __attribute__((aligned(FULL_WORD_ALIGNMENT)));
 
 /**

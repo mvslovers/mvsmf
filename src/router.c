@@ -10,6 +10,8 @@
 
 #include "router.h"
 #include "dsapi.h"      /* DSLIST_LOCK_RNAME -- list lock recovery (#436) */
+#include "dsenq.h"      /* ds_write_unlock -- write lock recovery (#674) */
+#include "dslock.h"
 #include "common.h"
 #include "reqpath.h"
 #include "httpcgi.h"
@@ -398,6 +400,14 @@ static int safe_unlock_thunk(void *anchor)
     return 0;
 }
 
+// Same for the data set write lock (#674).
+__asm__("\n&FUNC    SETC 'safe_unlkwrt'");
+static int safe_unlock_write_thunk(Session *session)
+{
+    ds_write_unlock(session);
+    return 0;
+}
+
 // Same for the data set list ENQ, which is named, not addressed (#436).
 __asm__("\n&FUNC    SETC 'safe_unlkres'");
 static int safe_unlock_dslist_thunk(void *unused)
@@ -464,6 +474,19 @@ void session_cleanup(Session *session)
         wtof(MSG_RECOVERY_DSLSTLK);
         if (try(safe_unlock_dslist_thunk, NULL) != 0) {
             wtof(MSG_RECOVERY_DSLSTLK_ABEND);
+        }
+    }
+
+    // The data set write lock (#674). After the files above: the member that
+    // was open for output is closed before the next writer is let in. Left
+    // held, every later write to this data set is refused with 503.
+    if (session->dslock_rname[0] != '\0') {
+        char rname[DSLOCK_RNAME_SIZE];
+
+        memcpy(rname, session->dslock_rname, sizeof(rname));
+        wtof(MSG_RECOVERY_DSLOCK, rname);
+        if (try(safe_unlock_write_thunk, session) != 0) {
+            wtof(MSG_RECOVERY_DSLOCK_ABEND, rname);
         }
     }
 

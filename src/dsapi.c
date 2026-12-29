@@ -30,6 +30,7 @@
 #include "reclimit.h"
 #include "ispfstat.h"
 #include "dsnchk.h"
+#include "dsenq.h"
 #include "allocval.h"
 #include "authdec.h"
 
@@ -2906,7 +2907,11 @@ int memberGetHandler(Session *session)
     return rc;
 }
 
-int memberPutHandler(Session *session)
+/* PUT of one member, rename included. Runs under the write lock of the PDS
+ * once the checks are through (#674); memberPutHandler() releases it for every
+ * way out of here. */
+__asm__("\n&FUNC    SETC 'member_put'");
+static int member_put(Session *session)
 {
     int rc = 0;
     char *dsname = NULL;
@@ -3010,6 +3015,15 @@ int memberPutHandler(Session *session)
         return sendErrorResponse(session, HTTP_STATUS_NOT_FOUND,
             CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_NOT_FOUND,
             ERR_MSG_DATASET_NOT_FOUND, NULL, 0);
+    }
+
+    /* One writer per PDS (#674): two DCBs open for output on one data set
+       overwrite each other's blocks. After the authorization checks, so that
+       nobody without UPDATE can hold up a library; before the If-Match check
+       and the first OPEN, so that what they see cannot change under this
+       request. */
+    if (ds_write_lock(session, dsname) != 0) {
+        return 0;
     }
 
     /* If-Match, before anything is opened for output (issue #152). A missing
@@ -3331,6 +3345,10 @@ int memberPutHandler(Session *session)
         }
     }
 
+    /* Closed and stamped: the next writer may start before the client has
+       taken its answer. */
+    ds_write_unlock(session);
+
     // Send response
     session->headers_sent = 1;
     if ((rc = http_resp(session->httpc, 204)) < 0) {
@@ -3350,6 +3368,14 @@ error:
     if (fp) {
         session_fclose(session, fp);
     }
+    return rc;
+}
+
+int memberPutHandler(Session *session)
+{
+    int rc = member_put(session);
+
+    ds_write_unlock(session);
     return rc;
 }
 
@@ -3491,7 +3517,20 @@ process_rename(Session *session, const char *target_dsn,
 			return 0;
 		}
 
+		/* The rename rewrites the directory, so it takes its turn with the
+		   writers of this PDS (#674). The answer for a data set that is not
+		   cataloged is the one __renmem() led to. */
+		if (!dataset_cataloged(target_dsn)) {
+			return sendErrorResponse(session, HTTP_STATUS_NOT_FOUND,
+				CATEGORY_SERVICE, RC_ERROR, REASON_MEMBER_NOT_FOUND,
+				ERR_MSG_MEMBER_NOT_FOUND, NULL, 0);
+		}
+		if (ds_write_lock(session, target_dsn) != 0) {
+			return 0;
+		}
 		rc = __renmem(target_dsn, from_member, target_member);
+		ds_write_unlock(session);
+
 		if (rc == 0) {
 			return sendDefaultHeaders(session, 204, "application/json", 0);
 		}
@@ -3948,8 +3987,10 @@ int datasetDeleteHandler(Session *session)
 	return rc;
 }
 
-__asm__("\n&FUNC    SETC 'DAPI0013'");
-int memberDeleteHandler(Session *session)
+/* DELETE of one member, under the write lock of the PDS (#674);
+ * memberDeleteHandler() releases it for every way out of here. */
+__asm__("\n&FUNC    SETC 'member_delete'");
+static int member_delete(Session *session)
 {
 	int rc = 0;
 	char *dsname = NULL;
@@ -3978,6 +4019,18 @@ int memberDeleteHandler(Session *session)
 		return 0;
 	}
 
+	/* A delete rewrites the directory, so it takes its turn with the writers
+	   of this PDS (#674). A data set that is not cataloged keeps the answer the
+	   open below gave it. */
+	if (!dataset_cataloged(dsname)) {
+		return sendErrorResponse(session, HTTP_STATUS_NOT_FOUND,
+			CATEGORY_SERVICE, RC_ERROR, REASON_MEMBER_NOT_FOUND,
+			ERR_MSG_MEMBER_NOT_FOUND, NULL, 0);
+	}
+	if (ds_write_lock(session, dsname) != 0) {
+		return 0;
+	}
+
 	/* Verify member exists by attempting to open it */
 	fp = fopen(dataset, "r");
 	if (!fp) {
@@ -3996,8 +4049,19 @@ int memberDeleteHandler(Session *session)
 			ERR_MSG_DELETE_FAILED, NULL, 0);
 	}
 
+	ds_write_unlock(session);
+
 	/* Send HTTP 204 No Content */
 	rc = sendDefaultHeaders(session, 204, "application/json", 0);
 
+	return rc;
+}
+
+__asm__("\n&FUNC    SETC 'DAPI0013'");
+int memberDeleteHandler(Session *session)
+{
+	int rc = member_delete(session);
+
+	ds_write_unlock(session);
 	return rc;
 }

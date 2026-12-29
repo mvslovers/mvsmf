@@ -2,6 +2,7 @@
 #include "ntstore.h"
 #include <mvs/storage.h> /* __getmsp */
 #include <mvs/lock.h>   /* lock / unlock, LOCK_EXC */
+#include <string.h>
 #include "httpcgi.h"    /* HTTPD, HTTPX, http_get_httpx, http_cgictx_get */
 
 /*
@@ -73,4 +74,29 @@ NT_STORE *mvsmf_kvstore(void *httpd)
 	}
 
 	return (NT_STORE *)ctx->kvstore;
+}
+
+__asm__("\n&FUNC	SETC 'mvsmf_dsqueue'");
+DSLOCK_QUEUE *mvsmf_dsqueue(void *httpd)
+{
+	MVSMF_CTX *ctx = mvsmf_ctx_get(httpd);
+	if (!ctx) {
+		return (DSLOCK_QUEUE *)0;
+	}
+
+	if (!ctx->dsqueue) {
+		lock((void *)&ctx->dsqueue, LOCK_EXC);
+		if (!ctx->dsqueue) {
+			/* subpool 0 explicitly, as for the cursor store (#223) */
+			DSLOCK_QUEUE *q =
+				(DSLOCK_QUEUE *)__getmsp(sizeof(DSLOCK_QUEUE), 0);
+			if (q) {
+				memset(q, 0, sizeof(DSLOCK_QUEUE));
+				ctx->dsqueue = q;
+			}
+		}
+		unlock((void *)&ctx->dsqueue, LOCK_EXC);
+	}
+
+	return (DSLOCK_QUEUE *)ctx->dsqueue;
 }

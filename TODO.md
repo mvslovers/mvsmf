@@ -538,6 +538,13 @@ so no ACEE decides anything on that path; #345 is a policy vacuum.
 
 ## Recently closed
 
+**Concurrent writes into one PDS (#674), in its PR**: member PUT, DELETE and
+rename take turns per data set through the ENQ `MVSLDSW` + real data set name;
+503 after 10 s; `tests/load-674.sh`. Open afterwards: FTPD takes the same ENQ
+(mvslovers/ftpd#520) and the mixed run of both, alias included; a sequential
+data set written by two requests at once can end up with mixed records, and no
+lock covers it.
+
 **Installation and uninstall guide at 1.5.0 (#659), in its PR**: identifiers,
 sample output and the upgrade passages follow `TZMF150`, measured on a TK5
 container (fresh install; upgrades from 1.4.2, 1.4.1 and 1.4.0; removal; 1.5.0

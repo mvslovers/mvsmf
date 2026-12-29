@@ -108,6 +108,15 @@
  * an operator can add space; nothing else can recover the records. */
 #define MSG_DS_WRITE_NOSPACE	"MVSMF107E OUT OF SPACE WRITING %s - RECORDS LOST"
 
+/** MVSMF108E a write was refused because the data set behind the name could
+ * not be determined (#674): the name is cataloged, and allocating it failed --
+ * typically another job holds it exclusively. Nothing was changed. */
+#define MSG_DS_RESOLVE_FAILED	"MVSMF108E ALLOCATION OF %s FOR LOCKING FAILED RC=%d"
+
+/** MVSMF109E ENQ refused the data set write lock with a return code other than
+ * "in use" (#674). Nothing was written. */
+#define MSG_DS_LOCK_FAILED	"MVSMF109E WRITE LOCK REQUEST FOR %s FAILED RC=%d"
+
 /*
  * MVSMF2xx -- jobs (restjobs)
  */
@@ -204,6 +213,14 @@
 /** MVSMF916W the recovery DEQ abended; data set lists will wait until restart */
 #define MSG_RECOVERY_DSLSTLK_ABEND \
 	"MVSMF916W RECOVERY DEQ ABENDED, DATA SET LISTS WILL WAIT"
+
+/** MVSMF917I recovery is releasing the data set write lock (#674) */
+#define MSG_RECOVERY_DSLOCK	"MVSMF917I RECOVERY RELEASING THE WRITE LOCK OF %s"
+
+/** MVSMF918W the recovery DEQ abended; writes to that data set will be refused
+    until restart */
+#define MSG_RECOVERY_DSLOCK_ABEND \
+	"MVSMF918W RECOVERY DEQ ABENDED, WRITES TO %s WILL BE REFUSED"
 
 /*
  * Arguments for MSG_STORAGE_FAILED -- uppercase, since they are substituted

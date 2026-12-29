@@ -33,6 +33,52 @@
 int ds_write_lock(Session *session, const char *dsname) asm("DSE0001");
 
 /**
+ * @brief Answer a request that cannot have a data set whose write lock it asked
+ *        for, when that is because the data set cannot be allocated.
+ *
+ * A job that takes no lock can take the data set while a request waits for
+ * another writer: an open that fails then does not mean "not there".
+ *
+ * @param session  Request session.
+ * @param dsname   The data set name as folded from the request.
+ * @return 1 when the data set cannot be allocated and the 500 has been sent, 0
+ *         when it can, and nothing has been sent.
+ */
+int ds_write_refused(Session *session, const char *dsname) asm("DSE0003");
+
+/**
+ * @brief Send the 500 of a data set that could not be had for writing.
+ *
+ * @param session  Request session.
+ */
+void ds_write_failed(Session *session) asm("DSE0004");
+
+/**
+ * @brief Open a data set or a member for output, under the write lock.
+ *
+ * The data set is allocated here, DISP=OLD for a data set and DISP=SHR for a
+ * member of a library, and opened by the DD name. fopen() on a data set name
+ * would go on to DISP=(NEW,CATLG) when the allocation is refused; a refusal is
+ * instead asked again for about a second. The DD goes with the CLOSE.
+ *
+ * @param session  Request session.
+ * @param target   "DSN" or "DSN(MEMBER)".
+ * @param mode     fopen() mode, "w" or "wb".
+ * @return The stream, or NULL after a console message.
+ */
+FILE *ds_open_output(Session *session, const char *target, const char *mode)
+	asm("DSE0005");
+
+/**
+ * @brief Free the DD of an output open that did not come back: an abend inside
+ *        OPEN. Does nothing otherwise.
+ *
+ * @param session  Request session.
+ * @param dsname   For the console message if the DD cannot be freed.
+ */
+void ds_free_output(Session *session, const char *dsname) asm("DSE0006");
+
+/**
  * @brief Release the write lock. Does nothing when none is held.
  *
  * @param session  Request session.

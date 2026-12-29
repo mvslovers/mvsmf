@@ -70,10 +70,13 @@ On successful completion, this request returns HTTP status code 204 (No Content)
       written
     - The data set could not be locked for writing (`reason` 15): it is
       cataloged but cannot be allocated, typically because a job holds it
-      exclusively without taking the lock. Nothing was written; the console
-      shows `MVSMF108E`, `MVSMF109E` or `MVSMF112E`. See
+      exclusively without taking the lock, or a catalog alias was redefined
+      while the request waited. Nothing was written; the console shows
+      `MVSMF108E`, `MVSMF109E`, `MVSMF112E` or `MVSMF113E`. See
       [messages](../../messages.md).
-    - The data set cannot be opened for writing
+    - The data set cannot be opened for writing. Another program that has it
+      (`DISP=SHR` is enough) and takes no write lock is asked again for about a
+      second, then the request fails with nothing written (`MVSMF114E`)
     - I/O error during write
     - The dataset ran out of space mid-upload. The write abends, the router's
       recovery closes and frees the DD, and the message names the abend:
@@ -103,7 +106,11 @@ that serializes the writers of a partitioned data set, see
 
 - A program that holds the data set exclusively (`DISP=OLD`) **and** takes the
   lock is waited for in the same way. One that holds it without the lock is
-  not: the request is answered 500 (`reason` 15) at once.
+  not: the request is answered 500. That is `reason` 15 also when it takes the
+  data set while the request waits for another writer; a data set that exists
+  is not reported as 404.
+- A write never creates a data set: the data set is allocated as it is in the
+  catalog, or the request fails.
 - With `If-Match`, the comparison is made under the lock: of two conditional
   writes based on the same `ETag`, one answers 204 and the other 412.
 - Deleting or renaming a whole data set does not take the lock, and neither do

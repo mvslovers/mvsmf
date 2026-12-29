@@ -60,6 +60,8 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   job holds it exclusively, answers 500 "The data set could not be locked for
   writing; nothing was changed", and the console shows `MVSMF108E`. Deleting a
   member of such a library answered 404 "Member not found" before (#674).
+  Deleting or renaming a member answers the same when the job takes the library
+  while the request waits for another writer (#693).
 - Writing a sequential data set can now wait for another request that writes the
   same data set, and answer 503 "Data set ... is in use by another write
   request; try again later" after 10 seconds. The data set is unchanged then.
@@ -69,6 +71,9 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   writing; nothing was changed", with `MVSMF108E` on the console. A program that
   holds a data set exclusively and takes the same write lock is waited for, for
   sequential and partitioned data sets alike (#693).
+- A write of a data set that another program is using now tries for about a
+  second before it answers 500, and the console shows `MVSMF114E` instead of
+  `MVSMF101E`. A write never allocates a new data set (#693).
 
 ### Fixed
 

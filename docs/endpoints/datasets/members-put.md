@@ -62,9 +62,14 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 - HTTP 500 (Internal Server Error)
     - The library could not be locked for writing (`reason` 15): it is cataloged
       but cannot be allocated, typically because a job holds it exclusively
-      without taking the lock. Nothing was written; the console shows
-      `MVSMF108E`, `MVSMF109E` or `MVSMF112E`. See
+      without taking the lock, or a catalog alias was redefined while the
+      request waited. Nothing was written; the console shows `MVSMF108E`,
+      `MVSMF109E`, `MVSMF112E` or `MVSMF113E`. See
       [messages](../../messages.md).
+    - The library was taken exclusively, without the lock, while the request
+      waited for another writer. Nothing was written. A member rename answers
+      `reason` 15 (`MVSMF108E`); a member write answers "Cannot open dataset
+      member for writing" (`MVSMF114E`)
     - `fileEncoding` names a code page other than IBM-037 or IBM-1047
       (`category` 16, `rc` 121, see [encoding.md](encoding.md)); nothing was
       written

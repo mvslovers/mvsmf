@@ -20,6 +20,14 @@
 #            delete and rename, by the real name or an alias, gets 503
 #   noenq    a job holds a data set with DISP=OLD without the lock: the write
 #            fails, and not with "not found"
+#   late     a job takes a data set and a PDS with DISP=OLD while requests
+#            already wait for their locks: 500, not "not found"
+#   moved    an alias is redefined while a request waits for the data set
+#            behind it: 500, and neither data set is written
+#   shared   a job holds a data set and a PDS with DISP=SHR without the lock:
+#            the data set write fails with nothing written, member writes work
+#   leftover at the end a job gets every data set with DISP=OLD, so the server
+#            has kept none of them allocated
 #
 # Run by name only, in a throwaway container:
 #
@@ -31,11 +39,10 @@
 #   RUNS [20]   LINES [500]
 #
 # A write refused with an S913 abend is counted apart and does not fail the
-# overlap part: it is the known loss of a request's identity when another
-# request ends, not the subject here. Its write lock is released by the
-# recovery, and the data set must still hold the other write.
+# overlap part: it is not the subject of this test. Its write lock is released
+# by the recovery, and the data set must still hold the other write.
 #
-# The held and noenq parts need a target user who may submit jobs that run the
+# The parts from held on need a target user who may submit jobs that run the
 # procedure ASMFCLG, and may read the hardcopy log. The alias needs the
 # authority to DEFINE ALIAS; without it those checks are skipped and the run
 # says so.
@@ -172,15 +179,17 @@ idcams() {	# COMMAND... -- one card per argument, prints the return code
 	job_rc "$url"
 }
 
-# hold_job TAG SECONDS LOCK DSN... -- a job that holds every DSN with DISP=OLD
-# for SECONDS; with LOCK=lock it takes their write locks too. It says
-# "LOAD693 TAG HELD" on the console once it has both. Prints the job url.
+# hold_job TAG SECONDS LOCK DISP DSN... -- a job that holds every DSN with
+# DISP=DISP (OLD, SHR, or NONE for no allocation at all) for SECONDS; with
+# LOCK=lock it takes their write locks too. It says "LOAD693 TAG HELD" on the
+# console once it has both. Prints the job url. Every job has a name of its
+# own: JES2 does not run two jobs of one name at the same time.
 hold_job() {
-	local tag="$1" seconds="$2" lock="$3" i=0 dsn
-	shift 3
+	local tag="$1" seconds="$2" lock="$3" disp="$4" i=0 dsn
+	shift 4
 	{
 		printf '%s\n' \
-			"//LOAD693H JOB (ACCT),'LOAD693',CLASS=A,MSGCLASS=H" \
+			"//L693${tag} JOB (ACCT),'LOAD693',CLASS=A,MSGCLASS=H" \
 			'//S       EXEC ASMFCLG' \
 			'//ASM.SYSIN DD *' \
 			'HOLD     CSECT' \
@@ -211,8 +220,9 @@ hold_job() {
 		printf '%s\n' '         END   HOLD' '/*'
 		i=0
 		for dsn in "$@"; do
+			[ "$disp" = NONE ] && break
 			i=$((i + 1))
-			echo "//GO.HOLD${i} DD DSN=${dsn},DISP=OLD"
+			echo "//GO.HOLD${i} DD DSN=${dsn},DISP=${disp}"
 		done
 		echo '//'
 	} | submit
@@ -226,6 +236,24 @@ held() {	# TAG -- waits until the job says it holds
 		sleep 2
 	done
 	return 1
+}
+
+# catalog_of NAME -- prints the catalog NAME is in. A DELETE ALIAS in a later
+# job than the DEFINE does not find the alias unless it names the catalog.
+catalog_of() {
+	local url
+	url=$(printf '%s\n' \
+		"//LOAD693C JOB (ACCT),'LOAD693',CLASS=A,MSGCLASS=H" \
+		'//S       EXEC PGM=IDCAMS' \
+		'//SYSPRINT DD SYSOUT=*' \
+		'//SYSIN    DD *' \
+		" LISTCAT ENTRIES($1) ALL" \
+		'/*' '//' | submit)
+	[ -n "$url" ] || return 1
+	job_rc "$url" >/dev/null
+	# the record ends in a byte that arrives as a period: cut it off
+	req "$url/files/102/records" |
+		awk '$1 == "IN-CAT" { sub(/[^A-Z0-9@#$]+$/, "", $3); print $3; exit }'
 }
 
 cleanup() {
@@ -371,7 +399,7 @@ content KEEP "$WORK/keep"
 check "write the data set" 204 "$(put "$SEQ" "$WORK/old" "$WORK/reply")"
 check "write member KEEP" 204 "$(put "${PDS}(KEEP)" "$WORK/keep" "$WORK/reply")"
 
-url=$(hold_job H1 120 lock "$SEQ" "$PDS")
+url=$(hold_job H1 120 lock OLD "$SEQ" "$PDS")
 if [ -n "$url" ] && held H1; then
 	pass "the job holds both"
 
@@ -429,7 +457,7 @@ fi
 echo "=== a job holds a data set with DISP=OLD and no lock ==="
 
 check "write the data set" 204 "$(put "$BARE" "$WORK/old" "$WORK/reply")"
-url=$(hold_job H2 30 nolock "$BARE")
+url=$(hold_job H2 30 nolock OLD "$BARE")
 if [ -n "$url" ] && held H2; then
 	pass "the job holds it"
 	code=$(put "$BARE" "$WORK/b" "$WORK/reply")
@@ -442,6 +470,138 @@ if [ -n "$url" ] && held H2; then
 else
 	fail "the job holds it" "no 'LOAD693 H2 HELD' on the console (${url:-not submitted})"
 fi
+
+logged() {	# TEXT -- the hardcopy log of the last minutes holds it
+	req "${BASE_URL}/zosmf/restconsoles/v1/log?timeRange=3m" | grep -qF "$1"
+}
+
+# locked_out DESCRIPTION NAME -- NAME.code and NAME.reply hold a 500 that says
+# the data set could not be locked
+locked_out() {
+	check "$1 gets 500" 500 "$(cat "$WORK/$2.code")"
+	if grep -qF "could not be locked for writing" "$WORK/$2.reply"
+	then pass "$1: nothing was changed"
+	else fail "$1: nothing was changed" "$(head -c 250 "$WORK/$2.reply")"; fi
+}
+
+send() {	# NAME CURL-ARGS... -- NAME.code and NAME.reply get the answer
+	local name="$1"
+	shift
+	req -o "$WORK/$name.reply" -w '%{http_code}' "$@" > "$WORK/$name.code"
+}
+
+# ---------------------------------------------------------------------- late
+echo "=== a job takes the data sets while requests wait for their locks ==="
+
+check "write the data set" 204 "$(put "$SEQ" "$WORK/old" "$WORK/reply")"
+check "write member KEEP" 204 "$(put "${PDS}(KEEP)" "$WORK/keep" "$WORK/reply")"
+
+url=$(hold_job H3 9 lock NONE "$SEQ" "$PDS")
+if [ -n "$url" ] && held H3; then
+	rm -f "$WORK"/L?.code "$WORK"/L?.reply
+	send L1 -X PUT -H 'Content-Type: text/plain' --data-binary "@$WORK/b" \
+		"${DS_URL}/${SEQ}" &
+	send L2 -X DELETE "${DS_URL}/${PDS}(KEEP)" &
+	send L3 -X PUT -H 'Content-Type: application/json' \
+		-d "{\"request\":\"rename\",\"from-dataset\":{\"dsn\":\"${PDS}\",\"member\":\"KEEP\"}}" \
+		"${DS_URL}/${PDS}(MOVED)" &
+	sleep 1
+	url2=$(hold_job H4 20 nolock OLD "$SEQ" "$PDS")
+	if [ -n "$url2" ] && held H4; then
+		if [ ! -s "$WORK/L1.code" ] && [ ! -s "$WORK/L2.code" ] &&
+		   [ ! -s "$WORK/L3.code" ]; then
+			pass "the second job took them while all three waited"
+		else
+			fail "the second job took them while all three waited"
+		fi
+		wait
+		locked_out "PUT of the data set" L1
+		locked_out "DELETE of a member" L2
+		locked_out "rename of a member" L3
+		check "the first job ended well" "CC 0000" "$(job_rc "$url")"
+		check "the second job ended well" "CC 0000" "$(job_rc "$url2")"
+		if same "$SEQ" "$WORK/old"; then pass "the data set is unchanged"
+		else fail "the data set is unchanged"; fi
+		if same "${PDS}(KEEP)" "$WORK/keep"; then pass "the member is unchanged"
+		else fail "the member is unchanged"; fi
+	else
+		fail "the second job holds them" "no 'LOAD693 H4 HELD' on the console"
+		wait
+	fi
+else
+	fail "the job holds the locks" "no 'LOAD693 H3 HELD' on the console (${url:-not submitted})"
+fi
+
+# --------------------------------------------------------------------- moved
+catalog=""
+[ "$have_alias" = 1 ] && catalog=$(catalog_of "$ALIAS")
+if [ -n "$catalog" ]; then
+	echo "=== the alias is redefined while a request waits ==="
+
+	check "write the data set" 204 "$(put "$SEQ" "$WORK/old" "$WORK/reply")"
+	check "write the other data set" 204 "$(put "$OTHER" "$WORK/keep" "$WORK/reply")"
+
+	url=$(hold_job H5 9 lock OLD "$SEQ")
+	if [ -n "$url" ] && held H5; then
+		rm -f "$WORK/M.code" "$WORK/M.reply"
+		send M -X PUT -H 'Content-Type: text/plain' --data-binary "@$WORK/b" \
+			"${DS_URL}/${ALIAS}" &
+		sleep 1
+		check "redefine the alias" "CC 0000" "$(idcams \
+			"DELETE ${ALIAS} ALIAS CATALOG(${catalog})" \
+			"DEFINE ALIAS (NAME(${ALIAS}) RELATE(${OTHER}))")"
+		if [ ! -s "$WORK/M.code" ]; then pass "while the request waited"
+		else fail "while the request waited"; fi
+		wait
+		locked_out "PUT through the redefined alias" M
+		if logged "MVSMF113E ${ALIAS} NAMES ANOTHER DATA SET"
+		then pass "MVSMF113E is on the console"
+		else fail "MVSMF113E is on the console"; fi
+		check "the job ended well" "CC 0000" "$(job_rc "$url")"
+		if same "$SEQ" "$WORK/old"; then pass "the data set is unchanged"
+		else fail "the data set is unchanged"; fi
+		if same "$OTHER" "$WORK/keep"; then pass "the other data set is unchanged"
+		else fail "the other data set is unchanged"; fi
+		check "put the alias back" "CC 0000" "$(idcams \
+			"DELETE ${ALIAS} ALIAS CATALOG(${catalog})" \
+			"DEFINE ALIAS (NAME(${ALIAS}) RELATE(${SEQ}))")"
+	else
+		fail "the job holds it" "no 'LOAD693 H5 HELD' on the console (${url:-not submitted})"
+	fi
+else
+	echo "  SKIP: the alias cannot be redefined (no alias, or its catalog is unknown)"
+fi
+
+# -------------------------------------------------------------------- shared
+echo "=== a job holds the data sets with DISP=SHR and no lock ==="
+
+check "write the data set" 204 "$(put "$BARE" "$WORK/old" "$WORK/reply")"
+url=$(hold_job H6 30 nolock SHR "$BARE" "$PDS")
+if [ -n "$url" ] && held H6; then
+	pass "the job holds both"
+	check "PUT of the data set fails with 500" 500 "$(put "$BARE" "$WORK/b" "$WORK/reply")"
+	echo "        reply: $(head -c 200 "$WORK/reply")"
+	if logged "MVSMF114E ALLOCATION OF ${BARE} FOR WRITING FAILED"
+	then pass "MVSMF114E is on the console"
+	else fail "MVSMF114E is on the console"; fi
+	if same "$BARE" "$WORK/old"; then pass "the data set is unchanged"
+	else fail "the data set is unchanged"; fi
+	check "PUT of a member succeeds" 204 "$(put "${PDS}(SHARED)" "$WORK/b" "$WORK/reply")"
+	if same "${PDS}(SHARED)" "$WORK/b"; then pass "and the member holds it"
+	else fail "and the member holds it"; fi
+	check "the job ended well" "CC 0000" "$(job_rc "$url")"
+	check "PUT succeeds once the job is gone" 204 "$(put "$BARE" "$WORK/b" "$WORK/reply")"
+	if same "$BARE" "$WORK/b"; then pass "and the data set holds it"
+	else fail "and the data set holds it"; fi
+else
+	fail "the job holds both" "no 'LOAD693 H6 HELD' on the console (${url:-not submitted})"
+fi
+
+# ------------------------------------------------------------------ leftover
+echo "=== the server has kept nothing allocated ==="
+
+url=$(hold_job H7 1 nolock OLD "$SEQ" "$OTHER" "$BARE" "$PDS")
+check "a job gets every data set with DISP=OLD" "CC 0000" "$(job_rc "${url:-none}")"
 
 echo
 echo "=== load-693: $PASSED passed, $FAILED failed ==="

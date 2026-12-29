@@ -2,8 +2,9 @@
  * dsenq.c - the data set write lock on MVS (#674).
  *
  * The name of the lock and the wait loop are portable and live in dslock.c;
- * here are the ENQ itself, the resolution of a catalog alias, and the answers
- * to the client. See include/dslock.h and include/dsenq.h.
+ * here are the ENQ itself, the resolution of a catalog alias, the allocation
+ * for output under the lock, and the answers to the client. See
+ * include/dslock.h and include/dsenq.h.
  */
 
 #include <errno.h>
@@ -28,6 +29,12 @@
 
 /* .01s units, for cthread_timed_wait() */
 #define DSLOCK_PAUSE_TIME   10
+
+/* How often a refused allocation for output is asked, DSLOCK_PAUSE_TIME apart.
+   The lock is held by then, so whoever has the data set takes no lock, or only
+   looks up its name before asking for one, as a writer of another server does
+   (mvslovers/ftpd#560). */
+#define DSOUT_TRIES         10
 
 /* ds_real_name() */
 #define DSNAME_ALLOC_FAILED	(-1)
@@ -130,9 +137,9 @@ ds_catalog_name(const char *dsname, char real[DSLOCK_RNAME_SIZE])
 	return dslock_listcat_name(real, &listcat, dsname);
 }
 
-__asm__("\n&FUNC    SETC 'ds_lock_failed'");
-static void
-ds_lock_failed(Session *session)
+__asm__("\n&FUNC    SETC 'ds_write_failed'");
+void
+ds_write_failed(Session *session)
 {
 	sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,
 		CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_LOCK_FAILED,
@@ -181,14 +188,19 @@ dsenq_pause(void *ctx)
 	(void) cthread_timed_wait((void *) &ecb, DSLOCK_PAUSE_TIME, 0);
 }
 
+__asm__("\n&FUNC    SETC 'ds_server_stopping'");
+static int
+ds_server_stopping(Session *session)
+{
+	return (http_get_flag(session->httpd)
+		& (HTTPD_FLAG_QUIESCE | HTTPD_FLAG_SHUTDOWN)) != 0;
+}
+
 __asm__("\n&FUNC    SETC 'dsenq_stopping'");
 static int
 dsenq_stopping(void *ctx)
 {
-	Session *session = ((DSENQ_WAIT *) ctx)->session;
-
-	return (http_get_flag(session->httpd)
-		& (HTTPD_FLAG_QUIESCE | HTTPD_FLAG_SHUTDOWN)) != 0;
+	return ds_server_stopping(((DSENQ_WAIT *) ctx)->session);
 }
 
 __asm__("\n&FUNC    SETC 'dsenq_expired'");
@@ -200,6 +212,84 @@ dsenq_expired(void *ctx)
 	__getclk(&now);
 
 	return now >= ((DSENQ_WAIT *) ctx)->deadline;
+}
+
+__asm__("\n&FUNC    SETC 'ds_write_refused'");
+int
+ds_write_refused(Session *session, const char *dsname)
+{
+	char	real[DSLOCK_RNAME_SIZE];
+	int	rc = 0;
+
+	if (ds_real_name(dsname, real, &rc) != DSNAME_ALLOC_FAILED) {
+		return 0;
+	}
+	wtof(MSG_DS_RESOLVE_FAILED, dsname, rc);
+	ds_write_failed(session);
+
+	return 1;
+}
+
+__asm__("\n&FUNC    SETC 'ds_free_output'");
+void
+ds_free_output(Session *session, const char *dsname)
+{
+	int rc;
+
+	if (!session || session->write_dd[0] == '\0') {
+		return;
+	}
+
+	/* a CLOSE has freed it already: then there is no DD left to complain
+	   about */
+	rc = __dsfree(session->write_dd);
+	if (rc != 0 && get_dsab(0, session->write_dd)) {
+		wtof(MSG_DS_FREE_FAILED, session->write_dd, dsname, rc);
+	}
+	session->write_dd[0] = '\0';
+}
+
+__asm__("\n&FUNC    SETC 'ds_open_output'");
+FILE *
+ds_open_output(Session *session, const char *target, const char *mode)
+{
+	const char	*member = strchr(target, '(');
+	int		len = member ? (int) (member - target)
+				     : (int) strlen(target);
+	char		ddname[12] = {0};
+	char		name[24];
+	FILE		*fp;
+	int		tries;
+	int		rc;
+
+	for (tries = 1; ; tries++) {
+		rc = __dsalcf(ddname, "DSN=%.*s;DISP=%s;FREE=CLOSE",
+			len, target, member ? "SHR" : "OLD");
+		if (rc == 0) {
+			break;
+		}
+		if (tries >= DSOUT_TRIES || ds_server_stopping(session)) {
+			wtof(MSG_DS_ALLOC_OUTPUT, target, rc);
+			return NULL;
+		}
+		dsenq_pause(NULL);
+	}
+
+	/* recorded across the OPEN: an abend in it reaches the router's
+	   recovery, and nothing else knows the DD */
+	memcpy(session->write_dd, ddname, sizeof(session->write_dd) - 1);
+
+	(void) snprintf(name, sizeof(name), "DD:%s%s", ddname,
+		member ? member : "");
+	fp = fopen(name, mode);
+	if (!fp) {
+		wtof(MSG_DS_OPEN_WRITE, target, errno);
+		ds_free_output(session, target);
+		return NULL;
+	}
+	session->write_dd[0] = '\0';	/* CLOSE frees it from here on */
+
+	return fp;
 }
 
 /* RENT: read-only, so it may be static */
@@ -229,12 +319,12 @@ ds_write_lock(Session *session, const char *dsname)
 	named = ds_real_name(dsname, real, &rc);
 	if (named == DSNAME_NO_DD) {
 		wtof(MSG_DS_NO_DD, dsname);
-		ds_lock_failed(session);
+		ds_write_failed(session);
 		return -1;
 	}
 	if (named != 0 && ds_catalog_name(dsname, real) != 0) {
 		wtof(MSG_DS_RESOLVE_FAILED, dsname, rc);
-		ds_lock_failed(session);
+		ds_write_failed(session);
 		return -1;
 	}
 
@@ -267,15 +357,23 @@ ds_write_lock(Session *session, const char *dsname)
 		   holds it takes no lock, or has just given both up. Only an
 		   allocation that works now, to the same data set, lets the
 		   request write. */
-		if (named != 0
-		    && (ds_real_name(dsname, again, &rc) != 0
-			|| strcmp(again, real) != 0)) {
-			ds_write_unlock(session);
-			wtof(MSG_DS_RESOLVE_FAILED, dsname, rc);
-			ds_lock_failed(session);
-			return -1;
+		if (named == 0) {
+			return 0;
 		}
-		return 0;
+		named = ds_real_name(dsname, again, &rc);
+		if (named == 0 && strcmp(again, real) == 0) {
+			return 0;
+		}
+		ds_write_unlock(session);
+		if (named == DSNAME_ALLOC_FAILED) {
+			wtof(MSG_DS_RESOLVE_FAILED, dsname, rc);
+		} else if (named == DSNAME_NO_DD) {
+			wtof(MSG_DS_NO_DD, dsname);
+		} else {
+			wtof(MSG_DS_NAME_CHANGED, dsname);
+		}
+		ds_write_failed(session);
+		return -1;
 
 	case DSLOCK_BUSY:
 	case DSLOCK_STOPPING:
@@ -288,7 +386,7 @@ ds_write_lock(Session *session, const char *dsname)
 
 	default:
 		wtof(MSG_DS_LOCK_FAILED, dsname, rc);
-		ds_lock_failed(session);
+		ds_write_failed(session);
 		return -1;
 	}
 }

@@ -7,10 +7,11 @@
  *
  * The security product authorizes OPEN, allocation, catalog updates, STOW and
  * the CLOSE of a data set open for output against the user in ASXBSENV, and
- * that is one field for the whole address space: httpd's workers share it. A request therefore sets its user only
- * around the single service call that needs it, under an ENQ that lets one
- * request at a time do so, and puts the server's own user back before it
- * releases the ENQ. Between these windows the field holds the server's user.
+ * that is one field for the whole address space: httpd's workers share it. A
+ * request therefore sets its user only around the single service call that
+ * needs it, under an ENQ that lets one request at a time do so, and puts the
+ * server's own user back before it releases the ENQ. Between these windows the
+ * field holds the server's user.
  *
  * Rules:
  *  - A service that checks authority is called through a function below, never

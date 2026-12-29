@@ -155,7 +155,7 @@ HTTP Request → cgistart (@@START, autocalled from httpd's libhttpd.a) → mvsm
 
 ### Key Source Files
 
-- **mvsmf.c**: Entry point. Registers all routes and middleware, initializes the router and HTTPD session. `identity_middleware` reads the client identity httpd already resolved (Basic/token) via the HTTPX auth export (`http_get_acee`) and sets the task ACEE — no per-request RACF login.
+- **mvsmf.c**: Entry point. Registers all routes and middleware, initializes the router and HTTPD session. `identity_middleware` reads the client identity httpd already resolved (Basic/token) via the HTTPX auth export (`http_get_acee`) and keeps it in the session — no per-request RACF login. It does not set the task ACEE: a service that checks authority is called through `identity.c`, which sets it around that one call (`internals/authorization.md`).
 - **router.c**: HTTP routing framework. Pattern-based URL matching with `{param-name}` path parameters, percent-decoding, middleware chain execution.
 - **dsapi.c**: Dataset REST API handlers — list, read, write, create, delete for sequential datasets and PDS members. Largest file by complexity.
 - **etag.c**: The ETag stamp and `If-Match` / `If-None-Match` handling for data

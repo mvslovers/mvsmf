@@ -135,7 +135,8 @@ The fields come in this order:
     [#cmd("type")], [The first three characters of the job ID: #cmd("JOB"),
       #cmd("STC") or #cmd("TSU").],
     [#cmd("class")], [The execution class of the job, if it is a letter or a
-      digit. Otherwise the first three characters of the job ID.],
+      digit. Otherwise the first three characters of the job ID. #cmd("null")
+      in the reduced answer to a submit (@ref-jobs-submitresp).],
     [#cmd("url")], [The URL of the job:
       #cmd("scheme://host/zosmf/restjobs/jobs/name/id"). The scheme is
       #cmd("https") when the request has the header
@@ -145,7 +146,8 @@ The fields come in this order:
       #cmd("http"). The host is the value of the #cmd("Host") header, or
       #cmd("127.0.0.1:8080") when the request has none.],
     [#cmd("files-url")], [The #cmd("url") with #cmd("/files") added.],
-    [#cmd("status")], [See @ref-jobs-statustab.],
+    [#cmd("status")], [See @ref-jobs-statustab. #cmd("null") in the reduced
+      answer to a submit (@ref-jobs-submitresp).],
     [#cmd("retcode")], [See @ref-jobs-retcode. #cmd("null") when the job has
       no return code.],
     [#cmd("exec-system")], [With #cmd("exec-data"): the system ID that JES2
@@ -241,7 +243,8 @@ user ID of the caller as the owner, as the submit request does
 (@ref-jobs-submitresp). While JES2 has not yet written the owner of a job that
 was just submitted, the status request answers 404 even to the user who
 submitted it. A client that polls right after a submit has to accept a 404 for
-the first moments and ask again.
+the first moments and ask again. A job that is already purged gets the same 404,
+and it keeps getting it (@ref-jobs-submitresp).
 
 == Output Files of a Job <ref-jobs-files>
 
@@ -460,9 +463,36 @@ The answer is #cmd("200") and the job object of @ref-jobs-jobobj (not #cmd("201"
 The query parameter #cmd("exec-data") applies. mvsMF looks the job up after the
 internal reader is closed. When JES2 has not yet written the owner of the job,
 mvsMF writes the user ID of the caller into the #cmd("owner") field. It never
-replaces an owner that JES2 wrote. If the lookup finds no job, the answer is the
-404 of @ref-jobs-status although the job was submitted. The operator console
-gets #cmd("MVSMF203I") for every submitted job.
+replaces an owner that JES2 wrote. The operator console gets #cmd("MVSMF203I")
+for every submitted job.
+
+#idx("job", "submit", "job not found")#idx("reduced answer")
+From mvsMF 1.5.0, a lookup that finds no job does not make the request fail. A
+short job whose output goes to a class that is printed can have run, been
+printed and been purged before the lookup. The lookup also finds nothing when
+mvsMF cannot open the JES2 checkpoint and spool data sets; the console then gets
+#cmd("MVSMF201E"). The answer is still #cmd("200"), because JES2 has taken the
+job and given it a job ID. *The client must not submit the job again.* The answer
+is a reduced job object:
+
+#tab(caption: [The reduced answer to a submit])[
+  #table(columns: (1.9in, 1fr),
+    [Field], [Value],
+    [#cmd("subsystem"), #cmd("type"), #cmd("url"), #cmd("files-url")], [As in
+      @ref-jobs-jobobj.],
+    [#cmd("jobname"), #cmd("jobid")], [The job name, and the job ID that the
+      internal reader returned.],
+    [#cmd("owner")], [The user ID of the caller.],
+    [#cmd("class"), #cmd("status"), #cmd("retcode")], [#cmd("null").],
+    [The #cmd("exec-") fields], [Not present, also with #cmd("exec-data").],
+  )
+]
+
+This answer needs a job ID of the form #cmd("JOB") and five digits from the
+internal reader. Without one, the answer is the 404 of @ref-jobs-status. If the
+job was purged, a later request for its status or its output gets that 404 too.
+Before mvsMF 1.5.0, a submit whose job the lookup does not find gets the 404,
+although JES2 has taken the job.
 
 === Errors <ref-jobs-submiterr>
 
@@ -810,7 +840,8 @@ The decision is made by the operation that the request needs:
 ]
 
 A hidden job gets, in every request, the answer that a job gets that does not
-exist: the 404 with reason 2 (the list leaves it out). The answer does not tell
+exist: the 404 with reason 2 (the list leaves it out, and a submit answers as
+in @ref-jobs-submitresp). The answer does not tell
 the caller whether the job exists.
 
 === The Owner Filter <ref-jobs-ownerfilter>

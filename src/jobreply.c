@@ -15,13 +15,11 @@
 static int
 is_batch_jobid(const char *jobid)
 {
-	int ii;
-
 	if (!jobid || strlen(jobid) != 8 || strncmp(jobid, "JOB", 3) != 0) {
 		return 0;
 	}
 
-	for (ii = 3; ii < 8; ii++) {
+	for (int ii = 3; ii < 8; ii++) {
 		if (!isdigit((unsigned char)jobid[ii])) {
 			return 0;
 		}
@@ -45,17 +43,16 @@ jobreply_kind(int found, int submitted, const char *jobid)
 }
 
 int
-jobreply_urls(char *url, size_t url_size, char *files_url, size_t files_size,
-              const char *scheme, const char *host, const char *jobname,
-              const char *jobid)
+jobreply_urls(char *url, char *files_url, size_t size, const char *scheme,
+              const char *host, const char *jobname, const char *jobid)
 {
-	if (snprintf(url, url_size, "%s://%s/zosmf/restjobs/jobs/%s/%s",
+	if (snprintf(url, size, "%s://%s/zosmf/restjobs/jobs/%s/%s",
 	             scheme, host ? host : "127.0.0.1:8080",
 	             jobname, jobid) < 0) {
 		return -1;
 	}
 
-	if (snprintf(files_url, files_size, "%s/files", url) < 0) {
+	if (snprintf(files_url, size, "%s/files", url) < 0) {
 		return -1;
 	}
 
@@ -82,8 +79,8 @@ jobreply_accepted(JsonBuilder *builder, const char *jobname, const char *jobid,
 	/* the type is the first three characters of the job id */
 	snprintf(type, sizeof(type), "%.3s", jobid_p);
 
-	if (jobreply_urls(url, sizeof(url), files_url, sizeof(files_url),
-	                  scheme, host, jobname_p, jobid_p) < 0) {
+	if (jobreply_urls(url, files_url, sizeof(url), scheme, host,
+	                  jobname_p, jobid_p) < 0) {
 		return -1;
 	}
 

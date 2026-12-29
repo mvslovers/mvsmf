@@ -30,12 +30,12 @@
 int jobreply_kind(int found, int submitted, const char *jobid)
 	asm("JBR0KIND");
 
-/* The "url" and "files-url" of a job. jobname and jobid must be printable
-   already (jwn_printable()). A NULL host selects the default. Returns 0, or
-   -1 if one of the two could not be formatted. */
-int jobreply_urls(char *url, size_t url_size, char *files_url,
-                  size_t files_size, const char *scheme, const char *host,
-                  const char *jobname, const char *jobid)
+/* The "url" and "files-url" of a job, into two buffers of size bytes each.
+   jobname and jobid must be printable already (jwn_printable()). A NULL host
+   selects the default. Returns 0, or -1 if one of the two could not be
+   formatted. */
+int jobreply_urls(char *url, char *files_url, size_t size, const char *scheme,
+                  const char *host, const char *jobname, const char *jobid)
 	asm("JBR0URLS");
 
 /* The job object for JOBREPLY_ACCEPTED. It has the keys of a job status; the

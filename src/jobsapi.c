@@ -1290,8 +1290,8 @@ process_job(JsonBuilder *builder, JESJOB *job, JOBAUTH *ja, const char *owner,
 	} 
 
 	// url is the full url to the job, files_url the one to its sysout files
-	rc = jobreply_urls(url_str, sizeof(url_str), files_url_str,
-					sizeof(files_url_str), scheme, host, jobname_p, jobid_p);
+	rc = jobreply_urls(url_str, files_url_str, sizeof(url_str), scheme,
+					host, jobname_p, jobid_p);
 
 	if (rc < 0) {
 		return -1;

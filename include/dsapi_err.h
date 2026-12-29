@@ -26,6 +26,8 @@
 #define REASON_DELETE_FAILED			11	// Scratch/uncatalog or STOW delete failed (issue #319)
 #define REASON_RECORD_MODE_RECFM_V		12	// X-IBM-Data-Type: record on a RECFM=V data set (issue #455)
 #define REASON_DATASET_NOT_ON_VOLUME		13	// -(volser): cataloged, but on another volume (issue #336)
+#define REASON_DATASET_BUSY			14	// another writer held the data set for 10 s (issue #674)
+#define REASON_DATASET_LOCK_FAILED		15	// the write lock cannot be taken (issue #674)
 
 /* Dynamic allocation failure -- the reference's own report, measured (#317).
  *
@@ -67,5 +69,7 @@
 #define ERR_MSG_DATASET_NOT_ON_VOLUME	"Dataset not found on the requested volume"
 #define ERR_MSG_INVALID_VOLSER		"Invalid volume serial"
 #define ERR_MSG_ETAG_MISMATCH		"The resource was modified since the supplied ETag was created"
+#define ERR_MSG_DATASET_BUSY		"Data set %s is in use by another write request; try again later"
+#define ERR_MSG_DATASET_LOCK_FAILED	"The data set could not be locked for writing; nothing was changed"
 
 #endif // DSAPI_ERR_H

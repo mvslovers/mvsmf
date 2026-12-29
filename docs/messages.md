@@ -55,7 +55,7 @@ Ranges:
 
 ## MVSMF1xx — data sets
 
-All seven are server-side failures that carry a return code or `errno` the HTTP
+All ten are server-side failures that carry a return code or `errno` the HTTP
 error body does not surface. Client mistakes (missing name, data set not found,
 member not found, record too long) produce **no** console message.
 
@@ -68,6 +68,10 @@ member not found, record too long) produce **no** console message.
 | `MVSMF105E` | `RENAME dsn(old) TO (new) FAILED RC=n` | Member rename failed after the target was confirmed free. |
 | `MVSMF106E` | `I/O ERROR READING dsn ERRNO=n` | An uncorrectable I/O error on a read — bad track, wrong-length record, device error. Since libc370 1.0.4 that no longer abends the request, so this message is the only place it announces itself. The client gets a broken transfer, never a short reply that looks complete (until #421 a data set read could still end cleanly). Check the volume — and the data set: one that was allocated and never written has no end-of-file mark, so reading it runs into whatever earlier data sets left on its tracks, and one whose label does not match its blocks fails the same way. Neither is a hardware fault; rewriting or reallocating the data set clears it. |
 | `MVSMF107E` | `OUT OF SPACE WRITING dsn - RECORDS LOST` | The data set filled while a PUT was writing it. Since libc370 1.0.6 an out-of-space write is a return code rather than ABEND SD37, so the request no longer dies into the router's ESTAE and this is the only console record of it. The client is answered 500. **The data set is left short and its previous content is already gone** — the write does not stage (#243), so there is nothing to roll back to. Add space, then have the client repeat the upload. The message also covers the *last, partial block* of a PUT, which reaches the volume only when the data set is closed (#371) -- including a member smaller than one block, written into a full library. |
+| `MVSMF108E` | `ALLOCATION OF dsn FOR LOCKING FAILED RC=n` | A member write, delete or rename was refused because the library is cataloged and could not be allocated, so the data set behind the name is unknown and no lock can protect it. Typically another job holds it exclusively (`DISP=OLD`), or its volume is not available. The client is answered 500; nothing was changed. |
+| `MVSMF109E` | `WRITE LOCK REQUEST FOR dsn FAILED RC=n` | The ENQ for the write lock of a library (QNAME `MVSLDSW`) answered something other than "granted" or "held elsewhere". The request is answered 500 and nothing is written. A library that is merely busy is **not** reported here; the client gets 503. |
+| `MVSMF110E` | `RELEASE OF WRITE LOCK OF dsn FAILED RC=n` | The DEQ of the write lock of a library did not release it. The request that held it is answered as usual, but the lock may stay held for as long as the worker task lives: member writes, deletes and renames in that library then answer 503. Reads and other libraries are unaffected. Restart the server. |
+| `MVSMF111W` | `FREE OF DD ddname FOR dsn FAILED RC=n` | The short allocation that resolves the name of a library before it is locked could not be freed. The request goes on. The library stays allocated `SHR` to the server, so a job that asks for it with `DISP=OLD` waits. Restart the server to free it. |
 
 ## MVSMF2xx — jobs
 
@@ -107,6 +111,8 @@ member not found, record too long) produce **no** console message.
 | `MVSMF914I` | `STORAGE AT INSTRUCTION-8: xxxxxxxx xxxxxxxx *xxxxxxxx xxxxxxxx` | The 16 bytes around the failing instruction of the `MVSMF913I` just before it: 8 bytes before it, then, after the `*`, 8 bytes starting at it. Compare them with the same offset in the module (`dasm370` on the object, or the link map). If they differ, the code was overwritten while it was loaded, and the bytes that do not belong show what wrote them (#425). Issued only together with `MVSMF913I`, and only when all 16 bytes lie inside the running copy of MVSMF (its extent from the CDE whose entry point is MVSMF's own). Anywhere else the bytes could belong to a buffer with another session's request or credentials, and the console is readable by every authenticated user through `/zosmf/restconsoles`. Also not issued when the read itself fails: it runs under its own recovery. |
 | `MVSMF915I` | `RECOVERY RELEASING THE DATA SET LIST LOCK` | An abending handler held the lock that makes data set lists (`GET /zosmf/restfiles/ds`, `fn=listds`) take turns (#436); recovery is releasing it. Informational, and it accompanies a `MVSMF901E`. Its absence after an abend inside a data set list would mean every later list waits for the lock for the life of the address space. |
 | `MVSMF916W` | `RECOVERY DEQ ABENDED, DATA SET LISTS WILL WAIT` | The recovery DEQ abended in turn, so the data set list lock stays held for the life of the address space. Every `GET /zosmf/restfiles/ds` waits for it from now on, until the client gives up; other endpoints are unaffected. Restart the server. |
+| `MVSMF917I` | `RECOVERY RELEASING THE WRITE LOCK OF dsn` | A request that was writing into a library abended while it held the write lock; recovery is releasing it, after closing the files. Informational, and it accompanies a `MVSMF901E`. The next writer of the library does not wait. |
+| `MVSMF918W` | `RECOVERY DEQ ABENDED, WRITES TO dsn WILL BE REFUSED` | The recovery DEQ abended in turn, so the write lock stays held for as long as the worker task lives. Member writes, deletes and renames in that library answer 503. Other libraries and reads are unaffected. Restart the server. |
 
 ## Adding a message
 

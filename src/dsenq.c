@@ -1,0 +1,250 @@
+/*
+ * dsenq.c - the data set write lock on MVS (#674).
+ *
+ * The name of the lock and the wait loop are portable and live in dslock.c;
+ * here are the ENQ itself, the resolution of a catalog alias, and the answers
+ * to the client. See include/dslock.h and include/dsenq.h.
+ */
+
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <mvs/clock.h>
+#include <mvs/dd.h>
+#include <mvs/dynalloc.h>
+#include <mvs/enq.h>
+#include <mvs/lock.h>
+#include <mvs/thread.h>
+#include <mvs/wto.h>
+
+#include "common.h"
+#include "dsapi_err.h"
+#include "dsenq.h"
+#include "dslock.h"
+#include "mvsmfctx.h"
+#include "mvsmfmsg.h"
+
+/* .01s units, for cthread_timed_wait() */
+#define DSLOCK_PAUSE_TIME   10
+
+/* TOD clock units: bit 51 is one microsecond */
+#define TOD_PER_SECOND      (1000000ULL << 12)
+
+typedef struct dsenq_wait {
+	Session			*session;
+	unsigned long long	deadline;	/* TOD value */
+	DSLOCK_QUEUE		*queue;		/* NULL: no order kept */
+	unsigned		ticket;		/* 0: no place in it */
+} DSENQ_WAIT;
+
+/*
+ * The name of the data set OPEN will work with.
+ *
+ * A writer that came in through a catalog alias and one that used the real
+ * name must meet on one lock, and __locate() answers a volume only. Allocation
+ * is what knows: the JFCB of a DD allocated by an alias carries the name of
+ * the data set behind it. Nothing is opened.
+ *
+ * Returns 0, or -1 when the name cannot be resolved -- the caller must then
+ * not write, since a lock taken on the name as typed protects nothing. *rc is
+ * the allocation's return code.
+ */
+__asm__("\n&FUNC    SETC 'ds_real_name'");
+static int
+ds_real_name(const char *dsname, char real[DSLOCK_RNAME_SIZE], int *rc)
+{
+	char		ddname[12] = {0};
+	DSAB		*dsab;
+	TIOTDD		*tiotdd = NULL;
+	const JFCB	*jfcb;
+	const unsigned char *addr;
+	unsigned	swa;
+	int		result = -1;
+	int		freerc;
+
+	*rc = __dsalcf(ddname, "DSN=%s;DISP=SHR", dsname);
+	if (*rc != 0) {
+		return -1;
+	}
+
+	dsab = get_dsab(0, ddname);
+	if (dsab) {
+		tiotdd = (TIOTDD *) dsab->dsabtiot;
+	}
+	if (tiotdd) {
+		/* the three-byte SWA address points 16 bytes short of the block */
+		addr = (const unsigned char *) tiotdd->TIOEJFCB;
+		swa = (unsigned) addr[0] << 16 | (unsigned) addr[1] << 8 | addr[2];
+		if (swa) {
+			jfcb = (const JFCB *) (swa + 16);
+			result = dslock_rname(real, jfcb->jfcbdsnm,
+				sizeof(jfcb->jfcbdsnm));
+		}
+	}
+
+	/* the library stays allocated to the server: a job that wants it
+	   exclusively waits, with no other hint why */
+	freerc = __dsfree(ddname);
+	if (freerc != 0) {
+		wtof(MSG_DS_FREE_FAILED, ddname, dsname, freerc);
+	}
+
+	return result;
+}
+
+__asm__("\n&FUNC    SETC 'dsenq_request'");
+static int
+dsenq_request(void *ctx, const char *rname)
+{
+	DSENQ_WAIT		*wait = (DSENQ_WAIT *) ctx;
+	unsigned long long	now = 0;
+	int			turn = 1;
+	int			rc;
+
+	/* an earlier writer waits for this data set: it asks, we do not */
+	if (wait->ticket) {
+		__getclk(&now);
+		lock((void *) wait->queue, LOCK_EXC);
+		turn = dslock_turn(wait->queue, wait->ticket, rname, now);
+		unlock((void *) wait->queue, LOCK_EXC);
+	}
+	if (!turn) {
+		return DSLOCK_ENQ_BUSY;
+	}
+
+	rc = __enqdeq(DSLOCK_QNAME, rname,
+		ENQ_EXC | ENQ_SYSTEM | ENQ_USE, 0);
+	if (rc == 0) {
+		/* recorded at once: from here on only this name lets the
+		   recovery of an abend release the ENQ */
+		memcpy(wait->session->dslock_rname, rname, DSLOCK_RNAME_SIZE);
+	}
+
+	return rc;
+}
+
+__asm__("\n&FUNC    SETC 'dsenq_pause'");
+static void
+dsenq_pause(void *ctx)
+{
+	/* zeroed every time: a posted ECB would end every later wait at once */
+	unsigned ecb = 0;
+
+	(void) ctx;
+	(void) cthread_timed_wait((void *) &ecb, DSLOCK_PAUSE_TIME, 0);
+}
+
+__asm__("\n&FUNC    SETC 'dsenq_stopping'");
+static int
+dsenq_stopping(void *ctx)
+{
+	Session *session = ((DSENQ_WAIT *) ctx)->session;
+
+	return (http_get_flag(session->httpd)
+		& (HTTPD_FLAG_QUIESCE | HTTPD_FLAG_SHUTDOWN)) != 0;
+}
+
+__asm__("\n&FUNC    SETC 'dsenq_expired'");
+static int
+dsenq_expired(void *ctx)
+{
+	unsigned long long now = 0;
+
+	__getclk(&now);
+
+	return now >= ((DSENQ_WAIT *) ctx)->deadline;
+}
+
+/* RENT: read-only, so it may be static */
+static const DSLOCK_OPS dsenq_ops = {
+	dsenq_request,
+	dsenq_pause,
+	dsenq_stopping,
+	dsenq_expired
+};
+
+__asm__("\n&FUNC    SETC 'ds_write_lock'");
+int
+ds_write_lock(Session *session, const char *dsname)
+{
+	char	real[DSLOCK_RNAME_SIZE];
+	char	message[DSLOCK_BUSY_MSG_SIZE];
+	int	rc = 0;
+	unsigned long long now = 0;
+	DSLOCK_RESULT result;
+	DSENQ_WAIT wait;
+
+	if (ds_real_name(dsname, real, &rc) != 0) {
+		wtof(MSG_DS_RESOLVE_FAILED, dsname, rc);
+		sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,
+			CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_LOCK_FAILED,
+			ERR_MSG_DATASET_LOCK_FAILED, NULL, 0);
+		return -1;
+	}
+
+	__getclk(&now);
+	wait.session = session;
+	wait.deadline = now + DSLOCK_WAIT_SECONDS * TOD_PER_SECOND;
+	wait.queue = mvsmf_dsqueue(session->httpd);
+	wait.ticket = 0;
+
+	if (wait.queue) {
+		/* the place runs out a second after the wait, so a request
+		   that abends in the loop holds nobody up for good */
+		lock((void *) wait.queue, LOCK_EXC);
+		wait.ticket = dslock_join(wait.queue, real, now,
+			wait.deadline + TOD_PER_SECOND);
+		unlock((void *) wait.queue, LOCK_EXC);
+	}
+
+	result = dslock_wait(&wait, &dsenq_ops, real, &rc);
+
+	if (wait.ticket) {
+		lock((void *) wait.queue, LOCK_EXC);
+		dslock_leave(wait.queue, wait.ticket);
+		unlock((void *) wait.queue, LOCK_EXC);
+	}
+
+	switch (result) {
+	case DSLOCK_HELD:
+		return 0;	/* recorded by dsenq_request() */
+
+	case DSLOCK_BUSY:
+	case DSLOCK_STOPPING:
+		/* no WTO: a busy data set is nothing an operator acts on */
+		dslock_busy_message(message, dsname);
+		sendErrorResponse(session, HTTP_STATUS_SERVICE_UNAVAILABLE,
+			CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_BUSY,
+			message, NULL, 0);
+		return -1;
+
+	default:
+		wtof(MSG_DS_LOCK_FAILED, dsname, rc);
+		sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,
+			CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_LOCK_FAILED,
+			ERR_MSG_DATASET_LOCK_FAILED, NULL, 0);
+		return -1;
+	}
+}
+
+__asm__("\n&FUNC    SETC 'ds_write_unlock'");
+void
+ds_write_unlock(Session *session)
+{
+	int rc;
+
+	if (!session || session->dslock_rname[0] == '\0') {
+		return;
+	}
+
+	/* SCOPE is part of the resource identity: the DEQ names it too */
+	rc = __enqdeq(DSLOCK_QNAME, session->dslock_rname, ENQ_SYSTEM, 1);
+	if (rc != 0) {
+		/* every later writer of this data set is answered 503 */
+		wtof(MSG_DS_UNLOCK_FAILED,
+			dslock_name_len(session->dslock_rname),
+			session->dslock_rname, rc);
+	}
+	session->dslock_rname[0] = '\0';
+}

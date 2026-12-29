@@ -382,6 +382,14 @@ rent = false          # mbtcheck.h keeps file-static counters
 [test.TSTJRPLY]
 rent = false          # mbtcheck.h keeps file-static counters
 
+# TSTDSLK: #674 — the resource name of the data set write lock is shared with
+# FTPD byte for byte, and its length comes from strlen(); the wait gives up
+# after 10 s, at once on a stopping server, and never lets a writer through on
+# any other ENQ code. Portable C (`mbt test`); the TU #includes src/dslock.c so
+# it drives the real loop — do not list dslock.c here.
+[test.TSTDSLK]
+rent = false          # mbtcheck.h keeps file-static counters
+
 # ── SMP4 distribution ────────────────────────────────────
 # `mbt package` renders the install package from this; `mbt dist` alone
 # re-renders it. ufsd is the reference implementation -- this block follows it

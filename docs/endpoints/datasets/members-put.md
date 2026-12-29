@@ -55,7 +55,15 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 - HTTP 413 (Request Entity Too Large)
     - A rename request (`Content-Type: application/json`) longer than 65536
       bytes (see [Request body size](../README.md#request-body-size))
+- HTTP 503 (Service Unavailable)
+    - Another request kept writing the library for the whole 10 second wait, or
+      the server is stopping (`reason` 14). Nothing was written; repeat the
+      request. See **One writer per library** below.
 - HTTP 500 (Internal Server Error)
+    - The library could not be locked for writing (`reason` 15): it is cataloged
+      but cannot be allocated, typically because a job holds it exclusively or
+      its volume is not available. Nothing was written; the console shows
+      `MVSMF108E` or `MVSMF109E`. See [messages](../../messages.md).
     - `fileEncoding` names a code page other than IBM-037 or IBM-1047
       (`category` 16, `rc` 121, see [encoding.md](encoding.md)); nothing was
       written
@@ -70,6 +78,41 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 
 Only a missing *dataset* is an error here. A member that does not exist yet is
 what a create looks like, and it is written normally.
+
+## One writer per library
+
+Two programs that write into one partitioned data set at the same time
+overwrite each other's blocks. mvsMF therefore lets the requests that change a
+library take turns: **member PUT, member DELETE and member rename**.
+
+- The lock is per data set, not per member. Writes into different members of
+  one library wait for each other; writes into different libraries do not.
+- A catalog alias and the data set behind it are one lock.
+- Reading never waits: member GET, member list and data set list are not held
+  up by a writer.
+- A request waits up to 10 seconds. Requests waiting for one library are served
+  in the order they arrived. After 10 seconds it is answered
+  **503**, and nothing has changed:
+
+  ```json
+  {"rc":8,"category":6,"reason":14,"message":"Data set MIKE.TEST.JCL is in use by another write request; try again later"}
+  ```
+
+  The message names the data set as the request did. No console message is
+  written.
+- The lock is held while the body is received. A client that stops sending is
+  given up after about 10 seconds and frees the library then. A client that
+  keeps sending, however slowly, holds it until its upload is complete.
+- A lost connection or an abend of the writing request frees the library.
+- A waiting request occupies one of the server's workers. When all of them are
+  busy, further requests of any kind wait for a free one.
+- With `If-Match`, the comparison is made under the lock: of two conditional
+  writes based on the same `ETag`, one answers 204 and the other 412.
+
+The lock is an ENQ with QNAME `MVSLDSW` and the 44 character data set name as
+RNAME, exclusive, scope SYSTEM. It protects only against programs that take the
+same ENQ. **TSO editors and batch jobs do not**, and a `PUT` to a sequential
+data set and the deletion of a whole library are not covered.
 
 ## Conditional writes (optimistic locking)
 

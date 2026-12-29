@@ -529,6 +529,13 @@ so no ACEE decides anything on that path; #345 is a policy vacuum.
 
 ## Recently closed
 
+**Concurrent writes into one PDS (#674), in its PR**: member PUT, DELETE and
+rename take turns per data set through the ENQ `MVSLDSW` + real data set name;
+503 after 10 s; `tests/load-674.sh`. Open afterwards: FTPD takes the same ENQ
+(mvslovers/ftpd#520) and the mixed run of both, alias included; a sequential
+data set written by two requests at once can end up with mixed records, and no
+lock covers it.
+
 **`RESTORE` after an upgrade in the two guides (#670), in its PR**:
 `docs/installation.md` and `docs/uninstall.md` say that a `RESTORE` before the
 accept works after a first install and not after an upgrade (RC 12, `HMA2452`,

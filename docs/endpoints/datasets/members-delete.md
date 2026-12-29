@@ -27,7 +27,16 @@ On successful completion, this request returns HTTP status code 204 (No Content)
     - Dataset or member name holds a character outside the MVS name alphabet (see [Authorization](authorization.md))
 - HTTP 404 (Not Found)
     - Member not found
+- HTTP 503 (Service Unavailable)
+    - Another request kept writing the library for 10 seconds, or the server is
+      stopping (`reason` 14). Nothing was deleted; repeat the request. A delete
+      takes its turn with the writers of the library, see
+      [One writer per library](members-put.md#one-writer-per-library).
 - HTTP 500 (Internal Server Error)
+    - `{"rc":8,"category":6,"reason":15,"message":"The data set could not be locked for writing; nothing was changed"}`
+      — the library is cataloged but cannot be allocated, typically because a
+      job holds it exclusively or its volume is not available (`MVSMF108E` or
+      `MVSMF109E` on the console).
     - `{"rc":8,"category":6,"reason":11,"message":"Dataset delete failed"}` —
       the STOW delete failed after the member was found. The caller was authorized and the target existed, so what is left
       is an enqueue held elsewhere or an I/O error; `MVSMF103E` carries the

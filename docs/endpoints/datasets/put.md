@@ -52,6 +52,11 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 - HTTP 412 (Precondition Failed)
     - `If-Match` was supplied and the dataset no longer matches it (`reason` 10).
       Nothing was written.
+- HTTP 503 (Service Unavailable)
+    - A **member** rename waited 10 seconds for another request that was
+      writing the library. Nothing was renamed, see
+      [One writer per library](members-put.md#one-writer-per-library). Writing
+      a sequential data set takes no such lock.
 - HTTP 413 (Request Entity Too Large)
     - A rename request (`Content-Type: application/json`) longer than 65536
       bytes (see [Request body size](../README.md#request-body-size))

@@ -123,7 +123,8 @@ what mvsMF takes from the model.
 == Writing a Data Set <ug-data-write>
 
 #idx("write", "data set")#idx("replace")
-A #cmd("PUT") to the name of an existing data set replaces its content. The body
+A #cmd("PUT") to the name of an existing data set replaces its content. Only one
+request at a time does this for a data set (@ug-data-busy). The body
 is the new content. A line feed, a carriage return, or a carriage return and a
 line feed together end a record. The terminator is not stored, and an empty line
 is a record of blanks. mvsMF translates the text from ASCII to EBCDIC. mvsMF
@@ -164,6 +165,82 @@ exist, and replaced if it does. The library must exist.
 
 A #cmd("PUT") to the name of a PDS without a member is refused with the status
 #cmd("400"). The message tells to use the form with the member.
+
+== When Another Request Is Writing <ug-data-busy>
+
+#idx("503", "data set in use")#idx("upload", "concurrent")#idx("concurrent uploads")
+#idx("parallel uploads")#idx("lock", "data set")#idx("FTPD", "writing the same data set")
+From mvsMF 1.5.0, one request at a time changes the content of a data set. This
+applies to a write of a data set or a member, and to a delete or a rename of a
+member. The unit is the data set and not the member: two uploads of different
+members of one library also take turns. A catalog alias and the real name are
+the same data set. FTPD (ftpd) takes part in the same turns from FTPD 1.4.0.
+
+A second request waits for the first. After 10 seconds it gives up and answers
+#cmd("503") with reason #cmd("14"), and nothing is changed. Send the request
+again when the other write has ended.
+
+In the next session, a first terminal uploads the member #cmd("BIG") slowly. The
+loop sends one line a second for 25 seconds, and #cmd("-T -") makes curl send
+what the loop writes. The session shows the answer, which arrives at the end:
+
+#screen(raw(read("../ex/ug-data/d-busy-slow.txt"), block: true))
+
+While that upload runs, a second terminal writes another member of the same
+library. The answer comes after 10 seconds. The message names the data set, not
+the member:
+
+#screen(raw(read("../ex/ug-data/d-busy-put.txt"), block: true))
+
+A read is not held up:
+
+#screen(raw(read("../ex/ug-data/d-busy-read.txt"), block: true))
+
+When the first upload has ended, the same write goes through:
+
+#screen(raw(read("../ex/ug-data/d-busy-again.txt"), block: true))
+
+- *The data set is taken as long as the write lasts*, also while the body is
+  still on its way. A client that stops sending is given up after 10 seconds. A
+  client that keeps sending, however slowly, keeps the data set until its upload
+  is complete.
+- *Send many members of one library one after the other.* A script that sends
+  them in parallel has to repeat the requests that get #cmd("503"). Uploads
+  into different data sets do not wait for each other.
+- *A request for the whole data set does not take part.* A delete or a rename of
+  a data set does not wait, and no write waits for it.
+
+*Change in mvsMF 1.5.0:* before, such requests ran at the same time. Writes into
+one data set could overwrite each other, and each was still answered with
+#cmd("204"): a member then held the content of another one, mixed content, or
+nothing. Check data that was uploaded in parallel with an earlier mvsMF.
+
+=== Batch Jobs and TSO Users <ug-data-busy-other>
+
+#idx("batch job", "holding a data set")#idx("TSO", "editing a data set")
+#idx("DISP=OLD")#idx("DISP=SHR")
+Batch jobs and TSO editors do not take these turns. mvsMF does not keep them
+away from a data set, and they do not wait for mvsMF. Do not write into a
+library through mvsMF while a job or a TSO user writes into it: the two can
+overwrite each other's members.
+
+What a write gets when another program has the data set depends on how that
+program holds it. In the next session, a batch job holds a sequential data set
+exclusively (#cmd("DISP=OLD")). The write is refused with #cmd("500") and reason
+#cmd("15"), and nothing is changed:
+
+#screen(raw(read("../ex/ug-data/d-busy-old.txt"), block: true))
+
+The same is true for a member of a library that is held this way. In the second
+session, the job holds the sequential data set shared (#cmd("DISP=SHR")).
+A write of a sequential data set needs it alone, so it fails after about a
+second, and nothing is written:
+
+#screen(raw(read("../ex/ug-data/d-busy-shr.txt"), block: true))
+
+A write of a member needs the library only shared. It goes through while another
+program holds the library shared, and this is the case in which both can write at
+once. Repeat a refused write when the job or the user has released the data set.
 
 == Reading a Data Set <ug-data-read>
 
@@ -465,6 +542,10 @@ binary reads of a data set give the same value.
 #note[*An ETag guards a write that carries it.* A client that sends no
 #cmd("If-Match") overwrites the data set at once. The ETag is a check that the
 client chooses to make.]
+
+From mvsMF 1.5.0, the comparison and the write happen in one turn
+(@ug-data-busy). Of two writes that send the same ETag, only one can succeed:
+the other gets #cmd("412"), or #cmd("503") if it does not get its turn in time.
 
 == Renaming a Member <ug-data-rename>
 

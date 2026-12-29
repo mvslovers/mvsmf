@@ -72,6 +72,16 @@ Some answers have no body at all.
   [#cmd("412"), “The resource was modified since the supplied ETag was
     created”], [A conditional request found that the data set had changed
     since the client read it. Read it again and decide.], [@ug-data],
+  [#cmd("503"), #cmd("reason") 14, “Data set … is in use by another write
+    request; try again later”], [Another request wrote the data set for the
+    whole wait of 10 seconds. Nothing was changed. Send the request again.],
+    [@ug-data-busy],
+  [#cmd("500"), #cmd("reason") 15, “The data set could not be locked for
+    writing; nothing was changed”], [Typically a job holds the data set
+    exclusively. The console shows the cause.], [@ug-data-busy-other],
+  [#cmd("500"), #cmd("reason") 3, “Error writing record”], [The data set could
+    not be written. One cause is another program that holds it\; the console
+    then shows #cmd("MVSMF114E").], [@ug-data-busy-other],
   [#cmd("500"), #cmd("category") 4, “LMOPEN error”, detail “Authorization
     failed - You may not use this protected data set.”], [RAKF refused the
     access to the data set.], [@ug-security],

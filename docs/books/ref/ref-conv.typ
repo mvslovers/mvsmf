@@ -251,7 +251,8 @@ file or of a directory.
     [500], [An error in the server, an I/O error, an abend, a denial by the
       security product, a full volume or a full file system.],
     [503], [Console: the server is quiescing. UFS routes: the UFSD subsystem is
-      not available.],
+      not available. Data sets, from mvsMF 1.5.0: another request kept writing
+      the data set, or HTTPD is stopping (@ref-ds-lock).],
   )
 ] <ref-conv-statustab>
 
@@ -585,6 +586,8 @@ area are in its chapter.
     [Wait for the request body], [mvsMF reads the body one byte at a time. It
       waits 50 ms for a byte and gives up after 200 waits, that is after 10
       seconds. The operator gets MVSMF007W.],
+    [Wait for another writer of a data set], [10 seconds, then the answer is
+      503 (@ref-ds-lock). From mvsMF 1.5.0.],
     [Wait for the client to receive], [A response that makes no progress is
       abandoned after 100 tries of 100 ms, that is after 10 seconds. The
       operator gets MVSMF008W.],

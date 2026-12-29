@@ -1,0 +1,5 @@
+$ printf 'NEW TEXT\n' | curl -s -u "$MVSMF_USER:$MVSMF_PASS" -X PUT \
+  -H 'Content-Type: text/plain' --data-binary @- \
+  -w 'HTTP %{http_code} after %{time_total} seconds\n' \
+  "$MVSMF_URL/zosmf/restfiles/ds/$MVSMF_USER.DEMO.PDS(HELLO)"
+HTTP 204 after 0.221499 seconds

@@ -133,15 +133,15 @@ These messages report failures of the server that carry a return code or an
 client, such as a missing name, a data set or a member that does not exist, or a
 record that is too long, produces no console message.
 
-#tab(caption: [Messages MVSMF101E to MVSMF107E])[
+#tab(caption: [Messages MVSMF101E to MVSMF114E])[
   #table(columns: (0.9in, 1.6in, 1fr),
     [Id], [Text], [Meaning and action],
     [#cmd("MVSMF101E")], [#cmd("OPEN FOR WRITE FAILED %s ERRNO=%d")],
-      [The open for writing of an existing data set failed. #cmd("%s") is the
-       data set or the member that was the target. This is not a mistake of the
-       client. Typical causes: another job holds the data set, there is no
-       space, or the security product refused the open. Look at the cause
-       given by #cmd("ERRNO").],
+      [The data set was allocated for output, but the open failed. #cmd("%s")
+       is the data set or the member that was the target. This is not a mistake
+       of the client. Typical causes: there is no space or no storage, or the
+       security product refused the open. Look at the cause given by
+       #cmd("ERRNO"). A data set that cannot be allocated gives MVSMF114E.],
     [#cmd("MVSMF102E")], [(retired)],
       [Not used. The message was written for every failed create of a data set.
        Both reachable causes are mistakes of the client (a name the user may
@@ -188,6 +188,34 @@ record that is too long, produces no console message.
        gone, because the write does not keep a copy. The message is also
        issued when only the last, partial block cannot be written when the data
        set is closed. Add space. Then have the client send the upload again.],
+    [#cmd("MVSMF108E")], [#cmd("ALLOCATION OF %s FOR LOCKING FAILED RC=%d")],
+      [The data set is cataloged, but it could not be allocated to take its
+       write lock, typically because a job holds it exclusively. The client gets
+       status 500 (@ref-ds-lock), and nothing was changed.],
+    [#cmd("MVSMF109E")], [#cmd("WRITE LOCK REQUEST FOR %s FAILED RC=%d")],
+      [The system refused the request for the write lock with a return code
+       other than "in use". The client gets status 500, and nothing was
+       written.],
+    [#cmd("MVSMF110E")], [#cmd("RELEASE OF WRITE LOCK OF %.*s FAILED RC=%d")],
+      [The lock may stay held. Writes of that data set, and member deletes and
+       renames in it, then answer 503. Reads and other data sets are not
+       affected. Restart HTTPD.],
+    [#cmd("MVSMF111W")], [#cmd("FREE OF DD %s FOR %s FAILED RC=%d")],
+      [An allocation of the server could not be freed. The data set stays
+       allocated to HTTPD, so a job that asks for it with #cmd("DISP=OLD")
+       waits. Restart HTTPD to free it.],
+    [#cmd("MVSMF112E")], [#cmd("NO DATA SET NAME IN THE ALLOCATION OF %s FOR LOCKING")],
+      [The allocation that is to give the name of the data set left no name. The
+       client gets status 500, and nothing was changed. This is not expected.
+       Report it with the job log of HTTPD.],
+    [#cmd("MVSMF113E")], [#cmd("%s NAMES ANOTHER DATA SET THAN WHEN ITS LOCK WAS REQUESTED")],
+      [A catalog alias was redefined while the request waited. The client gets
+       status 500, and nothing was changed. The same request works on the new
+       data set.],
+    [#cmd("MVSMF114E")], [#cmd("ALLOCATION OF %s FOR WRITING FAILED RC=%d")],
+      [The request had the write lock, but the data set could not be allocated
+       for output within about a second: another program has it and takes no
+       lock. The client gets status 500, and nothing was written.],
   )
 ]
 
@@ -263,11 +291,11 @@ record that is too long, produces no console message.
 mvsMF runs every handler under a recovery routine. If a handler abends, the
 routine writes MVSMF901E, closes the resources that the handler left open
 and releases the locks that it held (MVSMF904I, MVSMF908I, MVSMF911I,
-MVSMF915I), and answers the client with status 500 if it still can. A message
+MVSMF915I, MVSMF917I), and answers the client with status 500 if it still can. A message
 of this range that ends with #cmd("W") means that a step of the recovery did not
 work.
 
-#tab(caption: [Messages MVSMF901E to MVSMF916W])[
+#tab(caption: [Messages MVSMF901E to MVSMF918W])[
   #table(columns: (0.9in, 1.6in, 1fr),
     [Id], [Text], [Meaning and action],
     [#cmd("MVSMF901E")], [#cmd("HANDLER ABEND S%03X U%04d FOR %s %s")],
@@ -347,6 +375,14 @@ work.
        the life of the address space. From now on every request that lists data
        sets (@ref-ds-list) waits for it, and mvsMF sets no limit to the wait.
        The other routes are not affected. Restart HTTPD.],
+    [#cmd("MVSMF917I")], [#cmd("RECOVERY RELEASING THE WRITE LOCK OF %s")],
+      [The abended handler held the write lock of a data set (@ref-ds-lock), and
+       the recovery releases it after it has closed the files. It goes with
+       MVSMF901E. No action.],
+    [#cmd("MVSMF918W")], [#cmd("RECOVERY DEQ ABENDED, WRITES TO %s WILL BE REFUSED")],
+      [The release of the lock in the recovery abended. The lock stays held.
+       Writes of that data set, and member deletes and renames in it, answer
+       503. Reads and other data sets are not affected. Restart HTTPD.],
   )
 ]
 

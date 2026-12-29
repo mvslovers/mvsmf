@@ -14,6 +14,7 @@
 #include <mvs/dd.h>
 #include <mvs/dynalloc.h>
 #include <mvs/enq.h>
+#include <mvs/idcams.h>
 #include <mvs/lock.h>
 #include <mvs/thread.h>
 #include <mvs/wto.h>
@@ -27,6 +28,10 @@
 
 /* .01s units, for cthread_timed_wait() */
 #define DSLOCK_PAUSE_TIME   10
+
+/* ds_real_name() */
+#define DSNAME_ALLOC_FAILED	(-1)
+#define DSNAME_NO_DD		(-2)
 
 /* TOD clock units: bit 51 is one microsecond */
 #define TOD_PER_SECOND      (1000000ULL << 12)
@@ -46,9 +51,11 @@ typedef struct dsenq_wait {
  * is what knows: the JFCB of a DD allocated by an alias carries the name of
  * the data set behind it. Nothing is opened.
  *
- * Returns 0, or -1 when the name cannot be resolved -- the caller must then
- * not write, since a lock taken on the name as typed protects nothing. *rc is
- * the allocation's return code.
+ * Returns 0, DSNAME_ALLOC_FAILED with the allocation's return code in *rc --
+ * another job may hold the data set, and the catalog can still be asked -- or
+ * DSNAME_NO_DD when the allocation left nothing to read the name from. Without
+ * a name the caller must not write, since a lock taken on the name as typed
+ * protects nothing.
  */
 __asm__("\n&FUNC    SETC 'ds_real_name'");
 static int
@@ -60,12 +67,12 @@ ds_real_name(const char *dsname, char real[DSLOCK_RNAME_SIZE], int *rc)
 	const JFCB	*jfcb;
 	const unsigned char *addr;
 	unsigned	swa;
-	int		result = -1;
+	int		result = DSNAME_NO_DD;
 	int		freerc;
 
 	*rc = __dsalcf(ddname, "DSN=%s;DISP=SHR", dsname);
 	if (*rc != 0) {
-		return -1;
+		return DSNAME_ALLOC_FAILED;
 	}
 
 	dsab = get_dsab(0, ddname);
@@ -78,8 +85,10 @@ ds_real_name(const char *dsname, char real[DSLOCK_RNAME_SIZE], int *rc)
 		swa = (unsigned) addr[0] << 16 | (unsigned) addr[1] << 8 | addr[2];
 		if (swa) {
 			jfcb = (const JFCB *) (swa + 16);
-			result = dslock_rname(real, jfcb->jfcbdsnm,
-				sizeof(jfcb->jfcbdsnm));
+			if (dslock_rname(real, jfcb->jfcbdsnm,
+					sizeof(jfcb->jfcbdsnm)) == 0) {
+				result = 0;
+			}
 		}
 	}
 
@@ -91,6 +100,43 @@ ds_real_name(const char *dsname, char real[DSLOCK_RNAME_SIZE], int *rc)
 	}
 
 	return result;
+}
+
+/* Runs in IDCAMS's output exit, on a small stack. */
+__asm__("\n&FUNC    SETC 'ds_listcat'");
+static void
+ds_listcat_line(void *arg, int msgno, const char *text, int len)
+{
+	dslock_listcat_line((DSLOCK_LISTCAT *) arg, msgno, text, len);
+}
+
+/*
+ * The name of the data set behind a cataloged name, from the catalog alone:
+ * for a data set another job holds, where there is no DD to ask. LISTCAT
+ * allocates nothing of the data set.
+ *
+ * Returns 0, or -1 when the catalog does not say.
+ */
+__asm__("\n&FUNC    SETC 'ds_catalog_name'");
+static int
+ds_catalog_name(const char *dsname, char real[DSLOCK_RNAME_SIZE])
+{
+	DSLOCK_LISTCAT listcat;
+
+	memset(&listcat, 0, sizeof(listcat));
+	(void) idcams_sysprint(ds_listcat_line, &listcat,
+		" LISTCAT ENTRIES(%s) ALL", dsname);
+
+	return dslock_listcat_name(real, &listcat, dsname);
+}
+
+__asm__("\n&FUNC    SETC 'ds_lock_failed'");
+static void
+ds_lock_failed(Session *session)
+{
+	sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,
+		CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_LOCK_FAILED,
+		ERR_MSG_DATASET_LOCK_FAILED, NULL, 0);
 }
 
 __asm__("\n&FUNC    SETC 'dsenq_request'");
@@ -169,17 +215,26 @@ int
 ds_write_lock(Session *session, const char *dsname)
 {
 	char	real[DSLOCK_RNAME_SIZE];
+	char	again[DSLOCK_RNAME_SIZE];
 	char	message[DSLOCK_BUSY_MSG_SIZE];
 	int	rc = 0;
+	int	named;
 	unsigned long long now = 0;
 	DSLOCK_RESULT result;
 	DSENQ_WAIT wait;
 
-	if (ds_real_name(dsname, real, &rc) != 0) {
+	/* Another job that holds the data set exclusively fails the allocation.
+	   It may hold the lock as well, as a writer of another server does: then
+	   this request waits for it, under the name the catalog gives. */
+	named = ds_real_name(dsname, real, &rc);
+	if (named == DSNAME_NO_DD) {
+		wtof(MSG_DS_NO_DD, dsname);
+		ds_lock_failed(session);
+		return -1;
+	}
+	if (named != 0 && ds_catalog_name(dsname, real) != 0) {
 		wtof(MSG_DS_RESOLVE_FAILED, dsname, rc);
-		sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,
-			CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_LOCK_FAILED,
-			ERR_MSG_DATASET_LOCK_FAILED, NULL, 0);
+		ds_lock_failed(session);
 		return -1;
 	}
 
@@ -207,8 +262,20 @@ ds_write_lock(Session *session, const char *dsname)
 	}
 
 	switch (result) {
-	case DSLOCK_HELD:
-		return 0;	/* recorded by dsenq_request() */
+	case DSLOCK_HELD:	/* recorded by dsenq_request() */
+		/* The lock is free and the data set was not to be had: whoever
+		   holds it takes no lock, or has just given both up. Only an
+		   allocation that works now, to the same data set, lets the
+		   request write. */
+		if (named != 0
+		    && (ds_real_name(dsname, again, &rc) != 0
+			|| strcmp(again, real) != 0)) {
+			ds_write_unlock(session);
+			wtof(MSG_DS_RESOLVE_FAILED, dsname, rc);
+			ds_lock_failed(session);
+			return -1;
+		}
+		return 0;
 
 	case DSLOCK_BUSY:
 	case DSLOCK_STOPPING:
@@ -221,9 +288,7 @@ ds_write_lock(Session *session, const char *dsname)
 
 	default:
 		wtof(MSG_DS_LOCK_FAILED, dsname, rc);
-		sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,
-			CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_LOCK_FAILED,
-			ERR_MSG_DATASET_LOCK_FAILED, NULL, 0);
+		ds_lock_failed(session);
 		return -1;
 	}
 }

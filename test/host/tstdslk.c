@@ -250,12 +250,70 @@ static void test_queue(void)
 	CHECK(dslock_turn(&q, second, a, 200) == 0, "wrap: later one waits");
 }
 
+/* One SYSPRINT record: the carriage control byte, then the text. */
+static void listcat(DSLOCK_LISTCAT *lc, int msgno, const char *text)
+{
+	dslock_listcat_line(lc, msgno, text, (int) strlen(text));
+}
+
+static void test_listcat(void)
+{
+	DSLOCK_LISTCAT lc;
+	char rname[DSLOCK_RNAME_SIZE];
+	char want[DSLOCK_RNAME_SIZE];
+
+	dslock_rname(want, "IBMUSER.REAL.SEQ", 16);
+
+	memset(&lc, 0, sizeof(lc));
+	listcat(&lc, 0, " NONVSAM ------- IBMUSER.REAL.SEQ");
+	listcat(&lc, 0, "      IN-CAT --- SYS1.UCAT.TSO");
+	listcat(&lc, 0, "        ALIAS----IBMUSER.OTHER.NAME");
+	CHECK(dslock_listcat_name(rname, &lc, "IBMUSER.REAL.SEQ") == 0
+		&& strcmp(rname, want) == 0,
+		"listcat: a data set keeps its own name, aliases of it or not");
+
+	memset(&lc, 0, sizeof(lc));
+	listcat(&lc, 0, "1IDCAMS  SYSTEM SERVICES");
+	listcat(&lc, 0, " ALIAS --------- IBMUSER.AN.ALIAS");
+	listcat(&lc, 0, "      IN-CAT --- SYS1.UCAT.TSO");
+	listcat(&lc, 0, "      ASSOCIATIONS");
+	listcat(&lc, 0, "        NONVSAM--IBMUSER.REAL.SEQ      ");
+	CHECK(dslock_listcat_name(rname, &lc, "IBMUSER.AN.ALIAS") == 0
+		&& strcmp(rname, want) == 0,
+		"listcat: an alias gives the name behind it");
+
+	memset(&lc, 0, sizeof(lc));
+	listcat(&lc, 0, " ALIAS --------- IBMUSER.AN.ALIAS");
+	CHECK(dslock_listcat_name(rname, &lc, "IBMUSER.AN.ALIAS") == -1
+		&& rname[0] == '\0',
+		"listcat: an alias without its association is no name");
+
+	memset(&lc, 0, sizeof(lc));
+	listcat(&lc, 0, " ALIAS --------- IBMUSER.AN.ALIAS");
+	listcat(&lc, 0, "        NONVSAM--ABCDEFGH.ABCDEFGH.ABCDEFGH."
+		"ABCDEFGH.ABCDEFGHX");
+	CHECK(dslock_listcat_name(rname, &lc, "IBMUSER.AN.ALIAS") == -1,
+		"listcat: a name of more than 44 characters is not cut");
+
+	memset(&lc, 0, sizeof(lc));
+	listcat(&lc, 3012, " IDC3012I ENTRY IBMUSER.GONE NOT FOUND");
+	listcat(&lc, 1, " IDC0001I FUNCTION COMPLETED, HIGHEST CONDITION CODE WAS 8");
+	CHECK(dslock_listcat_name(rname, &lc, "IBMUSER.GONE") == -1,
+		"listcat: no entry, no name");
+
+	memset(&lc, 0, sizeof(lc));
+	listcat(&lc, 0, " GDG BASE ------ IBMUSER.GROUP");
+	CHECK(dslock_listcat_name(rname, &lc, "IBMUSER.GROUP") == -1,
+		"listcat: a generation data group is no data set");
+}
+
 int main(void)
 {
 	test_rname();
 	test_busy_message();
 	test_wait();
 	test_queue();
+	test_listcat();
 
 	return mbt_test_summary("TSTDSLK");
 }

@@ -1960,7 +1960,11 @@ int datasetGetHandler(Session *session)
     return rc;
 }
 
-int datasetPutHandler(Session *session)
+/* PUT of a sequential data set, data set rename included. Runs under the write
+ * lock of the data set once the checks are through (#693); datasetPutHandler()
+ * releases it for every way out of here. */
+__asm__("\n&FUNC    SETC 'dataset_put'");
+static int dataset_put(Session *session)
 {
     int rc = 0;
     char *dsname = NULL;
@@ -2063,6 +2067,23 @@ int datasetPutHandler(Session *session)
         snprintf(mode_str, sizeof(mode_str), "%s", "wb");
     } else if (data_type == DATA_TYPE_RECORD) {
         snprintf(mode_str, sizeof(mode_str), "%s", "wb");
+    }
+
+    /* A name that is not cataloged is a 404, and there is nothing to lock. */
+    if (!dataset_cataloged(dsname)) {
+        return sendErrorResponse(session, HTTP_STATUS_NOT_FOUND,
+            CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_NOT_FOUND,
+            ERR_MSG_DATASET_NOT_FOUND, NULL, 0);
+    }
+
+    /* One writer per data set (#693): two DCBs open for output on one data set
+       overwrite each other's blocks. After the authorization checks, so that
+       nobody without UPDATE can hold up a data set; before the first OPEN,
+       which fails while another writer holds the data set exclusively, and
+       before the If-Match check, so that what it sees cannot change under this
+       request. */
+    if (ds_write_lock(session, dsname) != 0) {
+        return 0;
     }
 
     /* Verify dataset exists - do not auto-create with wrong DCB (issue #65).
@@ -2365,6 +2386,10 @@ int datasetPutHandler(Session *session)
         }
     }
 
+    /* Closed and stamped: the next writer may start before the client has
+       taken its answer. */
+    ds_write_unlock(session);
+
     /* Send response */
     session->headers_sent = 1;
     if ((rc = http_resp(session->httpc, 204)) < 0) {
@@ -2385,6 +2410,14 @@ error:
     if (fp) {
         session_fclose(session, fp);
     }
+    return rc;
+}
+
+int datasetPutHandler(Session *session)
+{
+    int rc = dataset_put(session);
+
+    ds_write_unlock(session);
     return rc;
 }
 

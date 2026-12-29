@@ -45,6 +45,81 @@ dslock_rname(char rname[DSLOCK_RNAME_SIZE], const char *dsn, size_t dsnlen)
 	return 0;
 }
 
+/* An entry starts in the column after the carriage control, as
+   "NONVSAM ------- name", and what belongs to it follows indented, an
+   association as "NONVSAM--name". */
+#define LISTCAT_HEADING		16
+#define LISTCAT_ASSOC		"NONVSAM--"
+#define LISTCAT_ASSOC_LEN	9
+
+#ifdef __MVS__
+__asm__("\n&FUNC    SETC 'dslock_listcat_line'");
+#endif
+void
+dslock_listcat_line(DSLOCK_LISTCAT *lc, int msgno, const char *text, int len)
+{
+	int i = 1;
+	int end = len;
+
+	if (msgno || len <= 1 + LISTCAT_HEADING) {
+		return;
+	}
+
+	if (memcmp(text + 1, "ALIAS --------- ", LISTCAT_HEADING) == 0) {
+		lc->kind = DSLOCK_CAT_ALIAS;
+		return;
+	}
+	if (memcmp(text + 1, "NONVSAM ------- ", LISTCAT_HEADING) == 0
+	    || memcmp(text + 1, "CLUSTER ------- ", LISTCAT_HEADING) == 0) {
+		if (lc->kind == DSLOCK_CAT_UNKNOWN) {
+			lc->kind = DSLOCK_CAT_DATASET;
+		}
+		return;
+	}
+
+	if (lc->kind != DSLOCK_CAT_ALIAS) {
+		return;
+	}
+	while (i < len && text[i] == ' ') {
+		i++;
+	}
+	if (i + LISTCAT_ASSOC_LEN >= len
+	    || memcmp(text + i, LISTCAT_ASSOC, LISTCAT_ASSOC_LEN) != 0) {
+		return;
+	}
+	i += LISTCAT_ASSOC_LEN;
+
+	/* the whole rest of the line: a name cut off somewhere could be the name
+	   of another data set, so one that is too long is no name */
+	while (end > i && (text[end - 1] == ' ' || text[end - 1] == '\0')) {
+		end--;
+	}
+	if (end - i > DSLOCK_RNAME_LEN) {
+		return;
+	}
+	(void) dslock_rname(lc->real, text + i, (size_t) (end - i));
+}
+
+#ifdef __MVS__
+__asm__("\n&FUNC    SETC 'dslock_listcat_name'");
+#endif
+int
+dslock_listcat_name(char rname[DSLOCK_RNAME_SIZE], const DSLOCK_LISTCAT *lc,
+	const char *dsn)
+{
+	rname[0] = '\0';
+
+	if (lc->kind == DSLOCK_CAT_DATASET) {
+		return dslock_rname(rname, dsn, strlen(dsn));
+	}
+	if (lc->kind == DSLOCK_CAT_ALIAS && lc->real[0] != '\0') {
+		memcpy(rname, lc->real, DSLOCK_RNAME_SIZE);
+		return 0;
+	}
+
+	return -1;
+}
+
 #ifdef __MVS__
 __asm__("\n&FUNC    SETC 'dslock_name_len'");
 #endif

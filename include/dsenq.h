@@ -18,7 +18,9 @@
  *
  * Call it after the authorization, volume and catalog checks, and before
  * anything of the data set is opened. A catalog alias is resolved to the data
- * set behind it, so both names mean one lock.
+ * set behind it, so both names mean one lock. A data set another job holds
+ * exclusively is named from the catalog; the lock is then waited for as usual,
+ * and kept only if the data set can be allocated once it is granted.
  *
  * Waits up to 10 seconds for another writer.
  *

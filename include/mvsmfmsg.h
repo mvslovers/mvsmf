@@ -109,8 +109,10 @@
 #define MSG_DS_WRITE_NOSPACE	"MVSMF107E OUT OF SPACE WRITING %s - RECORDS LOST"
 
 /** MVSMF108E a write was refused because the data set behind the name could
- * not be determined (#674): the name is cataloged, and allocating it failed --
- * typically another job holds it exclusively. Nothing was changed. */
+ * not be allocated (#674, #693): the name is cataloged, the allocation failed
+ * -- typically another job holds it exclusively without the write lock -- and,
+ * if the lock was granted by the catalog's name, failed again. Nothing was
+ * changed. */
 #define MSG_DS_RESOLVE_FAILED	"MVSMF108E ALLOCATION OF %s FOR LOCKING FAILED RC=%d"
 
 /** MVSMF109E ENQ refused the data set write lock with a return code other than
@@ -124,6 +126,11 @@
 /** MVSMF111W the allocation made to resolve the data set name could not be
  * freed (#674); the data set stays allocated to the server. */
 #define MSG_DS_FREE_FAILED	"MVSMF111W FREE OF DD %s FOR %s FAILED RC=%d"
+
+/** MVSMF112E a write was refused because the allocation made to resolve the
+ * data set name succeeded but left no DD or no data set name to read (#693).
+ * Nothing was changed. */
+#define MSG_DS_NO_DD		"MVSMF112E NO DATA SET NAME IN THE ALLOCATION OF %s FOR LOCKING"
 
 /*
  * MVSMF2xx -- jobs (restjobs)

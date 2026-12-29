@@ -188,6 +188,10 @@ libc370 2.25.1") and `docs/books/ref/ref-httpd.typ` (JES2 section, "libc370
 2.25.1 in mvsMF 1.4.0"). Each is rewritten with the 2.29.1 level of the
 release, after a check that the sentence around it still holds for it.
 
+**Docs, libc370 level for 1.5.0 (not ranked, #650).** The pin is libc370
+2.30.4. `docs/books/guide/ug-install.typ` and `docs/books/ref/ref-httpd.typ`
+(both in the JES2 section) still name 2.29.1.
+
 ---
 
 ## Tier 3 — correctness, needs care

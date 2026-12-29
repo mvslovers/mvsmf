@@ -4,12 +4,14 @@
 #
 # GET /zosmf/restfiles/ds?dslevel=... lists through libc370's __listds(),
 # which has IDCAMS write LISTC output into a temporary data set and reads it
-# back. The data set is named by tmpnam(), whose counter starts again at 1 in
-# every request, so its system name is SYSyyddd.Thhmmss.RA000.<job>.TMP00001:
-# the same for two requests that start in the same second. One request's
-# close scratched the data set the other was about to open, and the other
-# abended S213-04 -- HTTP 500 and MVSMF901E, between 1 request in 30 and 1 in
-# 55 at 4 in parallel (11 of 600, 14 of 400).
+# back. The data set is named by tmpnam(). Up to libc370 2.30.1 its counter
+# started again at 1 in every request, so the system name was
+# SYSyyddd.Thhmmss.RA000.<job>.TMP00001: the same for two requests that started
+# in the same second. One request's close scratched the data set the other was
+# about to open, and the other abended S213-04 -- HTTP 500 and MVSMF901E,
+# between 1 request in 30 and 1 in 55 at 4 in parallel (11 of 600, 14 of 400).
+# Since 2.30.2 the names are unique in the address space; mvsMF still lists one
+# request at a time (#436), and this suite checks the answers under load.
 #
 # This suite fires N requests, P at a time, and requires every one of them to
 # be answered 200 with the one entry the level names. A wrong answer counts as

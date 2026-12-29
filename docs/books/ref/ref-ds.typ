@@ -846,9 +846,9 @@ reason 0, #cmd("Storage for the request body could not be obtained")).
 ]
 
 A body without the field that the form needs, or with a name that is too long or
-breaks the name rules, answers #cmd("400") with reason 6. A data set rename needs ALTER access to both
-names, checked before the catalog. A member rename needs UPDATE access to the
-library.
+breaks the name rules, answers #cmd("400") with reason 6. A data set rename
+needs ALTER access to both names, checked before the catalog. A member rename
+needs UPDATE access to the library.
 
 #note[*A defect* (mvsmf\#661): the new name of a data set rename needs a profile
 that covers it and gives ALTER, unless its first qualifier is the ID of the
@@ -881,8 +881,16 @@ catalog of the new name:
 
 A new name may belong to another catalog than the old one. From mvsMF 1.5.0 on,
 the data set is then cataloged in the catalog of the new name. This does not hold
-for the cases of @ref-ds-idcams. Before 1.5.0 the entry stayed in the old
-catalog, where the new name is not found, or the rename failed.
+for the cases of @ref-ds-idcams. There the rename runs IDCAMS #cmd("ALTER"),
+which leaves the entry in the catalog of the old name. Before 1.5.0 this was so
+for every data set, or the rename failed.
+
+#note[*A defect* (mvsmf\#667): if the caller may not update the catalog of the
+new name, a rename to a name of another catalog can answer #cmd("204"), and the
+new name is then not found. A read of it answers #cmd("404"),
+#cmd("Dataset not found"). The data set is on the volume under the new name, and
+its catalog entry is in the catalog of the old name. The same can happen in the
+other cases of @ref-ds-idcams.]
 
 === Data Sets That Still Go Through IDCAMS <ref-ds-idcams>
 
@@ -916,11 +924,13 @@ system.]
 ]
 
 #idx("master catalog", "rename")
-The last case is a common one. As delivered, TK5 Update 6 and MVS/CE give an
-ordinary user no update access to the master catalog. A rename by such a user to
-a name that belongs to the master catalog therefore runs IDCAMS #cmd("ALTER").
-It also writes the security messages #cmd("RAKF000A") and
-#cmd("IEC331I 056-006") to the console.
+As delivered, TK5 Update 6 and MVS/CE give an ordinary user no update access to
+the master catalog. So on these systems the last case applies to a new name
+whose first qualifier has no catalog alias, because such a name belongs to the
+master catalog. A rename by an ordinary user to such a name runs IDCAMS
+#cmd("ALTER"). It also writes the security messages #cmd("RAKF000A") and
+#cmd("IEC331I 056-006") to the console. A name under a catalog alias belongs to
+a user catalog. For such a name, the access to that catalog decides.
 
 Delete or rename a data set of these cases when the server has no other work,
 or do it with a batch job.
@@ -930,9 +940,9 @@ or do it with a batch job.
 #idx("catalog", "repair")#idx("NOSCRATCH")#idx("DEFINE NONVSAM")
 For an ordinary data set, mvsMF changes the volume first and the catalog
 second. When the second step fails and cannot be undone, or the server ends
-between the two steps, the catalog and the volume no longer agree. Check both names with IDCAMS
-#cmd("LISTCAT") and look at the volume. Then repair the catalog with IDCAMS in a
-batch job:
+between the two steps, the catalog and the volume no longer agree. Check both
+names with IDCAMS #cmd("LISTCAT") and look at the volume. Then repair the catalog
+with IDCAMS in a batch job:
 
 #tab(caption: [Repair of the catalog])[
   #table(columns: (1fr, 1.6fr),

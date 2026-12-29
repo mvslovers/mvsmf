@@ -502,6 +502,13 @@ catalog still has the old name. The _mvsMF Reference_ (chapter "Data Set
 Services", section "Repair After a Failed Delete or Rename") shows how to repair
 this.]
 
+#note[*A defect* (mvsmf\#667): if you may not update the catalog of the new name,
+a rename of a data set to a name of another catalog can answer #cmd("204"), and
+the new name is then not found. As delivered, TK5 Update 6 and MVS/CE give an
+ordinary user no update access to the master catalog. So, as an ordinary user, do
+not rename a data set from a user catalog to a name whose first qualifier has no
+catalog alias.]
+
 == Deleting a Member and a Data Set <ug-data-delete>
 
 #idx("delete", "member")#idx("delete", "data set")#idx("scratch")
@@ -520,8 +527,9 @@ A #cmd("DELETE") with the name of a data set removes the data set:
 #screen(raw(read("../ex/ug-data/d-del-ds.txt"), block: true))
 
 mvsMF asks for no confirmation, and the data set is scratched and uncataloged.
-An expiration date does not protect a sequential or partitioned data set. A read now says that the data set is not
-cataloged. The status is #cmd("404"), and the message is #cmd("Dataset not found"):
+An expiration date does not protect a sequential or partitioned data set. A read
+now says that the data set is not cataloged. The status is #cmd("404"), and the
+message is #cmd("Dataset not found"):
 
 #screen(raw(read("../ex/ug-data/d-del-ds-gone.txt"), block: true))
 

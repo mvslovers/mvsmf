@@ -20,10 +20,11 @@
  * @brief __listds() for one request at a time
  *
  * libc370's __listds() has IDCAMS write LISTC output into a temporary data
- * set named by tmpnam(), whose counter starts again at 1 in every request. Two
- * requests that start in the same second get the same system name,
- * SYSyyddd.Thhmmss.RA000.<job>.TMP00001: one scratches it while the other
- * opens it, S213-04. The ENQ keeps a second request out until the first one
+ * set named by tmpnam(). Up to libc370 2.30.1 that function's counter started
+ * again at 1 in every request: two requests that started in the same second got
+ * the same system name, SYSyyddd.Thhmmss.RA000.<job>.TMP00001, one scratched
+ * it while the other opened it, S213-04. Since 2.30.2 the names are unique in
+ * the address space. The ENQ keeps a second request out until the first one
  * has closed its temporary data set. IDCAMS was already one at a time inside
  * __listc(), so this costs no concurrency worth having.
  *

@@ -74,6 +74,47 @@ On successful completion, this request returns HTTP status code 204 (No Content)
       carries its code the same way, e.g. `(abend S0C4)`. The dataset is left
       as the abend left it — the upload is not retried.
 
+## Renaming a data set
+
+A `PUT` with `Content-Type: application/json` renames a data set. The path names
+the new data set, the body the existing one:
+
+```json
+{"request": "rename", "from-dataset": {"dsn": "MIKE.OLD.DATA"}}
+```
+
+```bash
+curl -X PUT -H "Content-Type: application/json" \
+  -d '{"request":"rename","from-dataset":{"dsn":"MIKE.OLD.DATA"}}' \
+  http://mvs:1080/zosmf/restfiles/ds/MIKE.NEW.DATA
+```
+
+The answer is 204. A source name that is not cataloged is 404. A rename that
+fails after that, for example because a job holds the data set or the new name
+exists, is 500
+(`{"rc":8,"category":6,"reason":8,"message":"Rename operation failed"}`) and
+writes `MVSMF104E` to the console. A new name that belongs to another catalog is
+cataloged there.
+
+The rename is done by `rename()` of libc370, inside the server. Built with
+libc370 2.30.5 or later, a cataloged non-VSAM data set on one volume is renamed
+with `RENAME`, `CATALOG` and `UNCATALOG` instead of IDCAMS `ALTER`, which did not
+work next to other requests (issue #672). Every other case is still renamed with
+IDCAMS `ALTER`, which **can stop the whole server** (no request is answered any more
+and `CANCEL` has no effect) while other requests allocate or open data sets:
+
+- a VSAM or ISAM data set;
+- a data set on more than one volume;
+- a password-protected data set;
+- a catalog entry whose volume is not online, or whose data set is not on that
+  volume;
+- a generation name (`GnnnnVnn`) as old or new name;
+- a data set that has aliases;
+- a user who may not update the catalog of the new name (this also writes a
+  security message to the job log of the server).
+
+Rename such a data set when the server is otherwise idle, or with a batch job.
+
 ## Text mode framing
 - A record ends at LF, CR or CRLF. The terminator is not part of the record.
 - On RECFM=F a line of exactly LRECL characters is accepted. A longer line is

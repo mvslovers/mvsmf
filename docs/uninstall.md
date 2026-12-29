@@ -27,8 +27,9 @@ Before the accept job the function is applied and not accepted, and what a
   [straight over 1.3.0](installation.md#do-not-install-150-straight-over-130)**
   is restored with RC 00.
 
-The comments in the generated jobs say that a `RESTORE` can still take the
-function out. That is true only for a first install. The section
+The comments in the generated jobs say that after a first install a `RESTORE`
+works until the accept job, and that SMP refuses it after an upgrade. They do
+not name the case of 1.5.0 straight over 1.3.0. The section
 [Applied, not accepted](#applied-not-accepted) tells what the inventory holds
 and what to change in the `UCLIN` job.
 

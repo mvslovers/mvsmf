@@ -272,10 +272,11 @@ of both commands and name the volume, #cmd("PUB000") on a stock MVS/CE.
     [#cmd("RECV")], [Receives the SYSMOD #cmd("TZMF150") into the SMP inventory.
       Runs only when #cmd("RECV2") ended with 0.],
     [#cmd("APPLYCHK")], [#cmd("APPLY") with #cmd("CHECK"): reports what would
-      happen and changes nothing. Runs only when #cmd("RECV") ended with 0. The
-      next step runs only when this one ends with 0.],
+      happen and changes nothing. Runs only when #cmd("RECV2") and #cmd("RECV")
+      ended with 0. The next step runs only when this one ends with 0.],
     [#cmd("APPLY")], [Copies the module #cmd("MVSMF") into #cmd("MVSMF.LINKLIB").
-      Runs only when #cmd("RECV") and #cmd("APPLYCHK") ended with 0.],
+      Runs only when #cmd("RECV2"), #cmd("RECV") and #cmd("APPLYCHK") ended with
+      0.],
   )
 ]
 
@@ -524,11 +525,11 @@ Submit #cmd("mvsmf-1.5.0-accept.jcl") when you have tried the product: start
 HTTPD (@ug-install-verify) and check that it works as you expect.
 
 #idx("RESTORE")#idx("HMA2452")#idx("HMA3703")
-*Before the ACCEPT, a #cmd("RESTORE") works only in some cases.* The headers of
-the install job and of the accept job say that until the ACCEPT a
-#cmd("RESTORE") can still take the function out again. After an upgrade that is
-not so. This is what a #cmd("RESTORE S(TZMF150)") does on a system where
-#cmd("TZMF150") is applied and not accepted:
+*Before the ACCEPT, a #cmd("RESTORE") works only in some cases.* The comments in
+the generated jobs say that it works after a first install, and that SMP4 refuses
+it after an upgrade. They do not name the third case of the table below. This is
+what a #cmd("RESTORE S(TZMF150)") does on a system where #cmd("TZMF150") is
+applied and not accepted:
 
 #tab(caption: [RESTORE of 1.5.0 before the accept])[
   #table(columns: (1.7in, 1fr),
@@ -624,7 +625,9 @@ has no entry in SMP and follows @ug-install-tk5.
 
 #note[*After an upgrade there is no way back through #cmd("RESTORE").* SMP4
 refuses it also before the accept job (@ug-install-accept). Keep the package of
-the release you have. @ug-install-upgrade-return is the way back.]
+the release you have. @ug-install-upgrade-return is the way back. The header of
+the install job also asks for a copy of the libraries of the product and of the
+SMP data sets before you submit it (@ug-install-upgrade-14x).]
 
 Ask SMP which level owns the module before you start:
 
@@ -684,6 +687,9 @@ so the STEPLIB of HTTPD needs no change. Do these steps in this order.
   request reaches the library while SMP replaces the module.
 + *Do not run the allocation job* and do not scratch any data set. The libraries
   exist.
++ *Take a copy* of the libraries of the product and of the SMP data sets, all at
+  the same point in time, so that the inventory and the libraries match
+  (@ug-install-upgrade-copy). The header of the install job asks for it.
 + *Edit and submit* #cmd("mvsmf-1.5.0-inst.jcl") as in @ug-install-job. SMP
   deletes the load module of the old level and copies in the new one. If the
   release you have was accepted, an #cmd("APPLY") that deletes it ends with the
@@ -712,6 +718,29 @@ This is what the #cmd("APPLY") step of an accepted 1.4.2 system reports:
 
 The first line is the delete of the old module, the second the copy of the new
 one.
+
+=== The Copy Before an Upgrade <ug-install-upgrade-copy>
+
+#idx("backup")#idx("SMP data sets", "copy before an upgrade")#idx("SMPCDS")#idx("SMPACDS")#idx("SMPPTS")
+The header of the install job asks you to take this copy before you submit it.
+It covers these data sets:
+
+#tab(caption: [The data sets to copy before an upgrade])[
+  #table(columns: (1.5in, 1fr),
+    [What], [Data sets],
+    [The libraries of the product], [#cmd("MVSMF.LINKLIB"),
+      #cmd("MVSMF.AMVSMFLD")],
+    [The SMP data sets], [#cmd("SYS1.SMPACDS"), #cmd("SYS1.SMPACRQ"),
+      #cmd("SYS1.SMPCDS"), #cmd("SYS1.SMPCRQ"), #cmd("SYS1.SMPMTS"),
+      #cmd("SYS1.SMPPTS"), #cmd("SYS1.SMPSCDS"), #cmd("SYS1.SMPSTS")],
+  )
+]
+
+The SMP data sets are those that the procedure #cmd("SMPAPP") names. The names
+are the same on TK5 and on MVS/CE. Use the backup method of your system. The SMP
+data sets serve the whole system: a copy that you put back also takes back the
+SMP work done after you took it. A restore from such a copy was not run for this
+guide. The way back that was run is @ug-install-upgrade-return.
 
 === Returning to the Earlier Release <ug-install-upgrade-return>
 

@@ -117,10 +117,10 @@ install job does not make that decision for you. Try the product first, then
 submit `MVSMFACC`.
 
 **Before the accept, a `RESTORE` works after a first install, not after an
-upgrade.** The comments in the generated jobs, at the end of `MVSMFINS` and in
-the header of `MVSMFACC`, say that a `RESTORE` can still take the function out
-again. That is true only for a first install. This is what
-`RESTORE S(TZMF150)` does while `TZMF150` is applied and not accepted:
+upgrade.** The comments in the generated jobs say the same, in the header and at
+the end of `MVSMFINS` and in the header of `MVSMFACC`. They do not name the last
+case of this table. This is what `RESTORE S(TZMF150)` does while `TZMF150` is
+applied and not accepted:
 
 | The install job was | The `RESTORE` |
 |---|---|
@@ -158,9 +158,10 @@ staging library. `GUARD` ends RC 00 and no step after it runs, so the second
 run changes nothing (measured with 1.5.0).
 
 The accept job of 1.5.0 ran on the test system while HTTPD was up, and ended RC
-00. **Not measured:** the accept job on a system where `TZMF150` is not applied
-(the header says the job ends RC 8 in the step `NOTAPPL` and nothing is
-accepted), and the accept job after an APPLY that printed `NOT SEL`.
+00. **Without an applied `TZMF150`** the accept job accepts nothing: `GUARD` ends
+RC 04, the step `NOTAPPL` ends the job with RC 08, and `ACCEPT` and `CLEANUP` do
+not run (measured on TK5). **Not measured:** the accept job after an APPLY that
+printed `NOT SEL`.
 
 **Verify the install by listing the members of `MVSMF.LINKLIB` (and, after the
 accept job, of `MVSMF.AMVSMFLD`), never by the condition codes.** SMP keys element ownership on `MOD(name)`, and a SYSMOD that
@@ -577,6 +578,20 @@ make sure that you have the package of the release you run now: installing it
 again is the way back, see
 [Returning to the earlier release](#returning-to-the-earlier-release).
 
+**Copy the libraries and the SMP data sets before you submit the install job.**
+The header of the job asks for it. Take all copies at the same point in time, so
+that the inventory and the libraries match:
+
+- the product libraries `MVSMF.LINKLIB` and `MVSMF.AMVSMFLD`
+- the SMP data sets that the procedure `SMPAPP` names: `SYS1.SMPACDS`,
+  `SYS1.SMPACRQ`, `SYS1.SMPCDS`, `SYS1.SMPCRQ`, `SYS1.SMPMTS`, `SYS1.SMPPTS`,
+  `SYS1.SMPSCDS` and `SYS1.SMPSTS` (the same on TK5 and on MVS/CE)
+
+Use the backup method of your system. The SMP data sets serve the whole system:
+a copy that you put back also takes back the SMP work done after you took it. A
+restore from such a copy was not run for this guide. The way back that was run
+is [Returning to the earlier release](#returning-to-the-earlier-release).
+
 **Expected return codes of an upgrade to 1.5.0.** RECEIVE and APPLY CHECK end
 RC 00. The APPLY ends **RC 04**, on `HMA2461 ... NOT FOUND ON SMPSCDS LIBRARY`
 for the deleted id: a deleted SYSMOD has no backup entry. That is expected, the
@@ -589,6 +604,7 @@ ends RC 00 and prints no `HMA2461` (measured from 1.4.1).
 
 ```
 P HTTPD
+(copy the libraries and the SMP data sets)
 (run the install job)
 S HTTPD
 ```
@@ -656,7 +672,9 @@ and the way back to 1.4.0.
    its install job ends RC 08 with
    `HMA3862 ** SYSMOD TZMF141 ALREADY RECEIVED`.
 5. Submit the install job of the earlier release, start HTTPD, check the version
-   (step 5) and submit its accept job.
+   (see [Restart httpd and verify](#5-restart-httpd-and-verify)) and submit its
+   accept job. The package of 1.4.0 has no accept job: its install job runs the
+   `ACCEPT` itself.
 
 ### Do not install 1.5.0 straight over 1.3.0
 

@@ -536,13 +536,20 @@ rename take turns per data set through the ENQ `MVSLDSW` + real data set name;
 data set written by two requests at once can end up with mixed records, and no
 lock covers it.
 
-**`RESTORE` after an upgrade in the two guides (#670), in its PR**:
+**`RESTORE` after an upgrade in the two guides (#670), PR #700 merged**:
 `docs/installation.md` and `docs/uninstall.md` say that a `RESTORE` before the
 accept works after a first install and not after an upgrade (RC 12, `HMA2452`,
 `HMA3703`), and the installation guide describes the way back to the earlier
 release. No new runs: the text follows the measurements of the acceptance of
-#659 and of #665. The pin `mbt = "3.0"` keeps the old sentence in the generated
-jobs; mbt 3.2.1 carries the corrected comments (mbt#397).
+#659 and of #665.
+
+**The job comments in the guides and books (#701), in its PR**: with the pin on
+mbt 3.2.1 the generated jobs limit the `RESTORE` to a first install themselves.
+The guides and the user's guide say so, list the two new conditions on
+`APPLYCHK` and `APPLY`, and ask for the copy of the product libraries and the
+SMP data sets that the header of the install job asks for. Read from a package
+built from `main` with the version set to 1.5.0; the job was not run, and a
+restore from such a copy was not tried.
 
 **Installation and uninstall guide at 1.5.0 (#659), PR #666 merged**: identifiers,
 sample output and the upgrade passages follow `TZMF150`, measured on a TK5
@@ -562,7 +569,7 @@ predecessor that was only applied upgrades with return code 0.
 removal chapter say when a `REJECT` is needed before the same release installs
 again (received and not accepted), measured with 1.5.0 on an MVS/CE container.
 
-**Pin `mbt = "3.2.1"` (#683), in its PR**: the generated install and accept
+**Pin `mbt = "3.2.1"` (#683), PR #702 merged**: the generated install and accept
 jobs promise a `RESTORE` only after a first install (mbt#397), and `APPLYCHK`
 and `APPLY` name `RECV2` in their `COND` (mbt#380, from 3.2.0). Compared as
 packages of one source state built with 3.0.1, 3.1.0, 3.2.0 and 3.2.1; the

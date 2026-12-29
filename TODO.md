@@ -376,7 +376,7 @@ GET and PUT together; a reject changes the round-trip property.
 
 Done with #621: create asks for ALTER with the caller's ACEE before it allocates
 (`internals/authorization.md`, which also names what is still left to the
-allocation).
+allocation). #656 closed the rc 4 case the same way: only SAF rc 0 allocates.
 
 ### 10 · #345 — restjobs has no authorization model
 
@@ -540,15 +540,17 @@ so no ACEE decides anything on that path; #345 is a policy vacuum.
 
 **SMP DD name of its own (#654), in its PR**: `[smp]` sets
 `target_dd = "ZMFLINK"` and `[smp.predecessor]`; fresh install, upgrade from
-1.4.2 and removal measured on MVS/CE and TK5 containers. Open: the books
-(`ug-install`, `ug-remove`). #654 closes with the books.
+1.4.2 and removal measured on MVS/CE and TK5 containers. The books
+(`ug-install`, `ug-remove`) name the new DD name and the removal job carries
+`TZMF150` (#663).
 
 **Installation and uninstall guide at 1.5.0 (#659), in its PR**: identifiers,
 sample output and the upgrade passages follow `TZMF150`, measured on a TK5
 container (fresh install; upgrades from 1.4.2, 1.4.1 and 1.4.0; removal; 1.5.0
 straight over 1.3.0 and the way back). Found on the way: after an install that
 was never accepted, the removal also needs `REJECT S(TZMF150)`, or the next
-install job ends CC 0008 (`HMA3862`). Open: the books say neither.
+install job ends CC 0008 (`HMA3862`). Open in the books (#665): 1.5.0 as the
+current release, that `REJECT`, and the way over 1.3.0.
 
 **1.4.1 release mechanics (#570), PR #581 merged 2026-11-07** (`d0ef4b8`):
 1.4.1 is cut from `main` with #570, #578 and #573, no release branch (Board

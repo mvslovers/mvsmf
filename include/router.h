@@ -116,6 +116,10 @@ struct session {
        holds, empty when none. Here and not in a static, so that recovery can
        release it for the same reason as the two above. */
     char dslock_rname[45];                /**< Held write lock RNAME, or "" */
+    /* DD of an output open that has not returned yet (dsenq.h). Once the data
+       set is open, CLOSE frees the DD; an abend inside OPEN leaves it to
+       recovery. */
+    char write_dd[9];                     /**< DD allocated for output, or "" */
 } __attribute__((aligned(FULL_WORD_ALIGNMENT)));
 
 /**

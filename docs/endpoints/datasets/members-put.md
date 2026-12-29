@@ -61,9 +61,15 @@ On successful completion, this request returns HTTP status code 204 (No Content)
       request. See **One writer per library** below.
 - HTTP 500 (Internal Server Error)
     - The library could not be locked for writing (`reason` 15): it is cataloged
-      but cannot be allocated, typically because a job holds it exclusively or
-      its volume is not available. Nothing was written; the console shows
-      `MVSMF108E` or `MVSMF109E`. See [messages](../../messages.md).
+      but cannot be allocated, typically because a job holds it exclusively
+      without taking the lock, or a catalog alias was redefined while the
+      request waited. Nothing was written; the console shows `MVSMF108E`,
+      `MVSMF109E`, `MVSMF112E` or `MVSMF113E`. See
+      [messages](../../messages.md).
+    - The library was taken exclusively, without the lock, while the request
+      waited for another writer. Nothing was written. A member rename answers
+      `reason` 15 (`MVSMF108E`); a member write answers "Cannot open dataset
+      member for writing" (`MVSMF114E`)
     - `fileEncoding` names a code page other than IBM-037 or IBM-1047
       (`category` 16, `rc` 121, see [encoding.md](encoding.md)); nothing was
       written
@@ -88,6 +94,8 @@ library take turns: **member PUT, member DELETE and member rename**.
 - The lock is per data set, not per member. Writes into different members of
   one library wait for each other; writes into different libraries do not.
 - A catalog alias and the data set behind it are one lock.
+- A program that holds the library exclusively (`DISP=OLD`) **and** takes the
+  lock is waited for like any other writer.
 - Reading never waits: member GET, member list and data set list are not held
   up by a writer.
 - A request waits up to 10 seconds. Requests waiting for one library are served
@@ -111,8 +119,9 @@ library take turns: **member PUT, member DELETE and member rename**.
 
 The lock is an ENQ with QNAME `MVSLDSW` and the 44 character data set name as
 RNAME, exclusive, scope SYSTEM. It protects only against programs that take the
-same ENQ. **TSO editors and batch jobs do not**, and a `PUT` to a sequential
-data set and the deletion of a whole library are not covered.
+same ENQ. **TSO editors and batch jobs do not**, and the deletion of a whole
+library is not covered. A `PUT` to a sequential data set takes the same lock,
+see [One writer per data set](put.md#one-writer-per-data-set).
 
 ## Conditional writes (optimistic locking)
 

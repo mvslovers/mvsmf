@@ -72,6 +72,18 @@ typedef struct dslock_queue {
 	DSLOCK_WAITER		slot[DSLOCK_QUEUE_SLOTS];
 } DSLOCK_QUEUE;
 
+/** @brief What LISTCAT ENTRIES(name) ALL said about one name. */
+typedef enum {
+	DSLOCK_CAT_UNKNOWN = 0,	/**< no entry was listed */
+	DSLOCK_CAT_DATASET,	/**< a data set: the name is its own */
+	DSLOCK_CAT_ALIAS	/**< an alias: the name behind it is in 'real' */
+} DSLOCK_CAT_KIND;
+
+typedef struct dslock_listcat {
+	DSLOCK_CAT_KIND		kind;
+	char			real[DSLOCK_RNAME_SIZE]; /**< blank padded */
+} DSLOCK_LISTCAT;
+
 typedef enum {
 	DSLOCK_HELD = 0,	/**< the lock is this request's */
 	DSLOCK_BUSY,		/**< another writer kept it for the whole budget */
@@ -106,6 +118,33 @@ typedef struct dslock_ops {
  */
 int dslock_rname(char rname[DSLOCK_RNAME_SIZE], const char *dsn,
 	size_t dsnlen) asm("DSL0001");
+
+/**
+ * @brief Read one line of LISTCAT ENTRIES(name) ALL.
+ *
+ * Only copies, so it can run in IDCAMS's output exit.
+ *
+ * @param lc     All zero before the first line.
+ * @param msgno  Message number of the line, 0 for listing text.
+ * @param text   The record: a carriage control byte, then the text. Not
+ *               NUL-terminated.
+ * @param len    Its length.
+ */
+void dslock_listcat_line(DSLOCK_LISTCAT *lc, int msgno, const char *text,
+	int len) asm("DSL0008");
+
+/**
+ * @brief The RNAME for a name, from what LISTCAT listed about it.
+ *
+ * @param rname  As dslock_rname(); empty when there is none.
+ * @param lc     Filled by dslock_listcat_line().
+ * @param dsn    The name that was listed.
+ * @return 0, or -1 when the listing does not say which data set the name
+ *         stands for. The name as typed must then not be used: it might lock
+ *         nothing.
+ */
+int dslock_listcat_name(char rname[DSLOCK_RNAME_SIZE],
+	const DSLOCK_LISTCAT *lc, const char *dsn) asm("DSL0009");
 
 /** @brief Length of the data set name in an RNAME, without the padding. */
 int dslock_name_len(const char *rname) asm("DSL0006");

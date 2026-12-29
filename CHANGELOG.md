@@ -60,10 +60,23 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   given up after about 10 seconds. Reading, and writing into another data set,
   does not wait (#674).
 - A member write into a library that cannot be allocated, typically because a
-  job holds it exclusively or its volume is not available, answers 500 "The
-  data set could not be locked for writing; nothing was changed", and the
-  console shows `MVSMF108E`. Deleting a member of such a library answered 404
-  "Member not found" before (#674).
+  job holds it exclusively, answers 500 "The data set could not be locked for
+  writing; nothing was changed", and the console shows `MVSMF108E`. Deleting a
+  member of such a library answered 404 "Member not found" before (#674).
+  Deleting or renaming a member answers the same when the job takes the library
+  while the request waits for another writer (#693).
+- Writing a sequential data set can now wait for another request that writes the
+  same data set, and answer 503 "Data set ... is in use by another write
+  request; try again later" after 10 seconds. The data set is unchanged then.
+  Writes of other data sets and reads do not wait (#693).
+- Writing a sequential data set that a job holds exclusively answered 404
+  "Dataset not found". It now answers 500 "The data set could not be locked for
+  writing; nothing was changed", with `MVSMF108E` on the console. A program that
+  holds a data set exclusively and takes the same write lock is waited for, for
+  sequential and partitioned data sets alike (#693).
+- A write of a data set that another program is using now tries for about a
+  second before it answers 500, and the console shows `MVSMF114E` instead of
+  `MVSMF101E`. A write never allocates a new data set (#693).
 
 ### Fixed
 
@@ -79,6 +92,10 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   that has aliases, and a user who may not update the catalog of the new name.
   A failed rename or delete of a data set is answered as before; the console
   message now carries return code 8 (#672).
+- Two requests that wrote the same sequential data set at the same time could
+  both be answered 204 while the data set held a mix of both contents. They now
+  take turns, whether they name the data set or a catalog alias of it. TSO
+  editors and batch jobs do not take part (#693).
 - Requests that wrote members into the same partitioned data set at the same
   time overwrote each other's blocks: members ended up with the content of
   another member, with mixed content, empty or missing, and the upload was

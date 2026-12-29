@@ -45,6 +45,8 @@ pre-save value — see
 On successful completion, this request returns HTTP status code 204 (No Content).
 
 ## Error Responses
+- HTTP 404 (Not Found)
+    - Dataset not cataloged (`reason` 4)
 - HTTP 400 (Bad Request)
     - Dataset is a PDS (use the member endpoint instead)
     - Dataset name holds a character outside the MVS name alphabet (see [Authorization](authorization.md))
@@ -53,10 +55,12 @@ On successful completion, this request returns HTTP status code 204 (No Content)
     - `If-Match` was supplied and the dataset no longer matches it (`reason` 10).
       Nothing was written.
 - HTTP 503 (Service Unavailable)
+    - Another request kept writing the data set for the whole 10 second wait, or
+      the server is stopping (`reason` 14). Nothing was written; repeat the
+      request. See [One writer per data set](#one-writer-per-data-set) below.
     - A **member** rename waited 10 seconds for another request that was
       writing the library. Nothing was renamed, see
-      [One writer per library](members-put.md#one-writer-per-library). Writing
-      a sequential data set takes no such lock.
+      [One writer per library](members-put.md#one-writer-per-library).
 - HTTP 413 (Request Entity Too Large)
     - A rename request (`Content-Type: application/json`) longer than 65536
       bytes (see [Request body size](../README.md#request-body-size))
@@ -64,7 +68,15 @@ On successful completion, this request returns HTTP status code 204 (No Content)
     - `fileEncoding` names a code page other than IBM-037 or IBM-1047
       (`category` 16, `rc` 121, see [encoding.md](encoding.md)); nothing was
       written
-    - Dataset not found or cannot be opened for writing
+    - The data set could not be locked for writing (`reason` 15): it is
+      cataloged but cannot be allocated, typically because a job holds it
+      exclusively without taking the lock, or a catalog alias was redefined
+      while the request waited. Nothing was written; the console shows
+      `MVSMF108E`, `MVSMF109E`, `MVSMF112E` or `MVSMF113E`. See
+      [messages](../../messages.md).
+    - The data set cannot be opened for writing. Another program that has it
+      (`DISP=SHR` is enough) and takes no write lock is asked again for about a
+      second, then the request fails with nothing written (`MVSMF114E`)
     - I/O error during write
     - The dataset ran out of space mid-upload. The write abends, the router's
       recovery closes and frees the DD, and the message names the abend:
@@ -73,6 +85,36 @@ On successful completion, this request returns HTTP status code 204 (No Content)
       `SE37: extent limit reached` (issue #256). Any other handler abend
       carries its code the same way, e.g. `(abend S0C4)`. The dataset is left
       as the abend left it — the upload is not retried.
+
+## One writer per data set
+
+Two requests that write one sequential data set at the same time would
+overwrite each other's blocks. They take turns instead, through the same lock
+that serializes the writers of a partitioned data set, see
+[One writer per library](members-put.md#one-writer-per-library):
+
+- A catalog alias and the data set behind it are one lock.
+- Writes into different data sets do not wait for each other. Reading never
+  waits; a read of a data set that is being written returns what is there at
+  that moment.
+- A request waits up to 10 seconds, then it is answered **503** and the data set
+  is unchanged:
+
+  ```json
+  {"rc":8,"category":6,"reason":14,"message":"Data set MIKE.TEST.DATA is in use by another write request; try again later"}
+  ```
+
+- A program that holds the data set exclusively (`DISP=OLD`) **and** takes the
+  lock is waited for in the same way. One that holds it without the lock is
+  not: the request is answered 500. That is `reason` 15 also when it takes the
+  data set while the request waits for another writer; a data set that exists
+  is not reported as 404.
+- A write never creates a data set: the data set is allocated as it is in the
+  catalog, or the request fails.
+- With `If-Match`, the comparison is made under the lock: of two conditional
+  writes based on the same `ETag`, one answers 204 and the other 412.
+- Deleting or renaming a whole data set does not take the lock, and neither do
+  TSO editors and batch jobs.
 
 ## Renaming a data set
 

@@ -1024,6 +1024,9 @@ ds_codepage(Session *session, int encoding)
  * written -- a PUT with an empty body has to empty the target, not leave it
  * alone.
  *
+ * The open itself is ds_open_output(): under the write lock, on an allocation
+ * of its own, so that nothing is ever allocated new (#693).
+ *
  * Returns 0 when *fp is usable, -1 when the open failed (WTO already issued).
  */
 static int open_write_target(Session *session, FILE **fp, const char *target,
@@ -1033,9 +1036,8 @@ static int open_write_target(Session *session, FILE **fp, const char *target,
         return 0;
     }
 
-    *fp = fopen(target, mode);
+    *fp = ds_open_output(session, target, mode);
     if (!*fp) {
-        wtof(MSG_DS_OPEN_WRITE, target, errno);
         return -1;
     }
 
@@ -1960,7 +1962,11 @@ int datasetGetHandler(Session *session)
     return rc;
 }
 
-int datasetPutHandler(Session *session)
+/* PUT of a data set: a rename, which takes no lock, or a write of a sequential
+ * data set, which runs under its write lock once the checks are through (#693).
+ * datasetPutHandler() releases the lock for every way out of here. */
+__asm__("\n&FUNC    SETC 'dataset_put'");
+static int dataset_put(Session *session)
 {
     int rc = 0;
     char *dsname = NULL;
@@ -2065,6 +2071,23 @@ int datasetPutHandler(Session *session)
         snprintf(mode_str, sizeof(mode_str), "%s", "wb");
     }
 
+    /* A name that is not cataloged is a 404, and there is nothing to lock. */
+    if (!dataset_cataloged(dsname)) {
+        return sendErrorResponse(session, HTTP_STATUS_NOT_FOUND,
+            CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_NOT_FOUND,
+            ERR_MSG_DATASET_NOT_FOUND, NULL, 0);
+    }
+
+    /* One writer per data set (#693): two DCBs open for output on one data set
+       overwrite each other's blocks. After the authorization checks, so that
+       nobody without UPDATE can hold up a data set; before the first OPEN,
+       which fails while another writer holds the data set exclusively, and
+       before the If-Match check, so that what it sees cannot change under this
+       request. */
+    if (ds_write_lock(session, dsname) != 0) {
+        return 0;
+    }
+
     /* Verify dataset exists - do not auto-create with wrong DCB (issue #65).
        The same handle also supplies the DCB the record framing needs, so that
        the target does not have to be opened for output to learn its own record
@@ -2072,9 +2095,17 @@ int datasetPutHandler(Session *session)
     {
         FILE *chk = fopen(dsname, "r");
         if (!chk) {
-            return sendErrorResponse(session, HTTP_STATUS_NOT_FOUND,
-                CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_NOT_FOUND,
-                ERR_MSG_DATASET_NOT_FOUND, NULL, 0);
+            if (!dataset_cataloged(dsname)) {
+                return sendErrorResponse(session, HTTP_STATUS_NOT_FOUND,
+                    CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_NOT_FOUND,
+                    ERR_MSG_DATASET_NOT_FOUND, NULL, 0);
+            }
+            /* Cataloged, so not "not found": typically a job without the
+               write lock has taken it while this request waited. */
+            if (!ds_write_refused(session, dsname)) {
+                ds_write_failed(session);
+            }
+            return 0;
         }
         recfm = chk->recfm;
         lrecl = chk->lrecl;
@@ -2365,6 +2396,10 @@ int datasetPutHandler(Session *session)
         }
     }
 
+    /* Closed and stamped: the next writer may start before the client has
+       taken its answer. */
+    ds_write_unlock(session);
+
     /* Send response */
     session->headers_sent = 1;
     if ((rc = http_resp(session->httpc, 204)) < 0) {
@@ -2385,6 +2420,14 @@ error:
     if (fp) {
         session_fclose(session, fp);
     }
+    return rc;
+}
+
+int datasetPutHandler(Session *session)
+{
+    int rc = dataset_put(session);
+
+    ds_write_unlock(session);
     return rc;
 }
 
@@ -3534,6 +3577,14 @@ process_rename(Session *session, const char *target_dsn,
 		if (rc == 0) {
 			return sendDefaultHeaders(session, 204, "application/json", 0);
 		}
+		/* -2: not allocated. A cataloged library that a job without the
+		   lock has taken meanwhile is not "not found" (#693). */
+		if (rc == -2 && dataset_cataloged(target_dsn)) {
+			if (!ds_write_refused(session, target_dsn)) {
+				ds_write_failed(session);
+			}
+			return 0;
+		}
 		if (rc == 8 || rc == -2) {	// old member / data set not found
 			return sendErrorResponse(session, HTTP_STATUS_NOT_FOUND,
 				CATEGORY_SERVICE, RC_ERROR, REASON_MEMBER_NOT_FOUND,
@@ -4034,6 +4085,10 @@ static int member_delete(Session *session)
 	/* Verify member exists by attempting to open it */
 	fp = fopen(dataset, "r");
 	if (!fp) {
+		/* or the library is not to be had any more (#693) */
+		if (ds_write_refused(session, dsname)) {
+			return 0;
+		}
 		return sendErrorResponse(session, HTTP_STATUS_NOT_FOUND,
 			CATEGORY_SERVICE, RC_ERROR, REASON_MEMBER_NOT_FOUND,
 			ERR_MSG_MEMBER_NOT_FOUND, NULL, 0);

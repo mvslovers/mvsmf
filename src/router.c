@@ -477,6 +477,13 @@ void session_cleanup(Session *session)
         }
     }
 
+    // An output open that abended inside OPEN leaves its DD, and the data set
+    // held with it (#693). Before the lock below, as a writer of another server
+    // allocates once it has the lock.
+    if (session->write_dd[0] != '\0') {
+        ds_free_output(session, session->dslock_rname);
+    }
+
     // The data set write lock (#674). After the files above: the member that
     // was open for output is closed before the next writer is let in. Left
     // held, every later write to this data set is refused with 503.

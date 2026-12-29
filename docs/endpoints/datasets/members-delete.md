@@ -35,8 +35,10 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 - HTTP 500 (Internal Server Error)
     - `{"rc":8,"category":6,"reason":15,"message":"The data set could not be locked for writing; nothing was changed"}`
       — the library is cataloged but cannot be allocated, typically because a
-      job holds it exclusively or its volume is not available (`MVSMF108E` or
-      `MVSMF109E` on the console).
+      job holds it exclusively without taking the lock, also one that takes it
+      while the request waits for another writer; or a catalog alias was
+      redefined while it waited (`MVSMF108E`, `MVSMF109E`, `MVSMF112E` or
+      `MVSMF113E` on the console).
     - `{"rc":8,"category":6,"reason":11,"message":"Dataset delete failed"}` —
       the STOW delete failed after the member was found. The caller was authorized and the target existed, so what is left
       is an enqueue held elsewhere or an I/O error; `MVSMF103E` carries the

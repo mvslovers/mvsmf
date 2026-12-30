@@ -212,11 +212,12 @@ them.
 
 ## 2. Authorization — usually nothing to do
 
-mvsMF does authorized work: every authenticated request switches the task's
-identity (ACEE handling in key 0), and the console API issues operator commands
-(SVC 34). It does not authorize anything itself: who may use a data set is
-decided by RACF under the caller's identity, and who may see, read and purge
-which job by the RAKF class `JESSPOOL` (see
+mvsMF does authorized work: around each call that is authorized against the user
+of the address space it sets that user to the caller (ACEE handling in key 0),
+and the console API issues operator commands (SVC 34). It does not authorize
+anything itself: who may use a data set is decided by RACF under the caller's
+identity, and who may see, read and purge which job by the RAKF class
+`JESSPOOL` (see
 [Job spool authorization](jesspool.md)). It is never a job step
 program; HTTPD LINKs it per request, so it runs with **HTTPD's** authorization,
 and what it needs is an authorized task, not an authorized library.
@@ -476,9 +477,9 @@ the release package.
 ### A security system that accepts any user ID
 
 mvsMF has no login of its own. The user ID, the password and the token are
-resolved by HTTPD, and every request runs under the identity that HTTPD hands
-over. So the answer to every login depends on a security system that says *no*
-to a user it does not know.
+resolved by HTTPD, and every request is authorized for the user ID that HTTPD
+hands over. So the answer to every login depends on a security system that says
+*no* to a user it does not know.
 
 **RAKF before 2.0.0 does not always say no.** The RAKF of TK5 before Update 6
 (RAKF 1.2.x) loads its user table from `SYS1.SECURE.CNTL(USERS)` at the IPL.

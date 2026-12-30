@@ -11,6 +11,39 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 
 ## [1.5.0] - 2026-12-30
 
+A release about requests that run at the same time. Up to 1.4.2, parallel
+writes into one data set could mix or lose content although every upload was
+reported as successful, and a rename or delete next to other requests could
+stop the server. Writers of one data set now take turns, and the common case of
+rename and delete no longer stops the server. FMID `TZMF150`, and its SYSMOD
+deletes `TZMF142`, `TZMF141` and `TZMF140`, so 1.4.x upgrades directly. Built
+with CC/370 (cc370) 1.6.6 against LIBC/370 (libc370) 2.30.6, HTTPD (httpd)
+4.4.0, UFSD (ufsd) 1.5.1 and crypto370 1.0.1; these are build levels, not the
+levels to run.
+
+### Read this first
+
+- **The USS endpoints need UFSD 1.5.x, not 2.0.** mvsMF 1.5.0 does not find a
+  UFSD 2.0 server, and HTTPD 4.7.0 works with UFSD 2.0 only: if you use these
+  endpoints, do not upgrade to either yet. Run HTTPD 4.6.0 and the UFSD 1.5.4
+  server or a later 1.5 level. Details are in [What you need
+  first](docs/installation.md#what-you-need-first).
+- **After an upgrade there is no way back through SMP `RESTORE`.** Before you
+  install, copy the libraries of the product and the SMP data sets, and keep the
+  package of the release you run now: [Upgrading](docs/installation.md#upgrading).
+- **Do not remove the `//HMASMP.LINKLIB` statement from the jobs.** Without it
+  the delete of the old module goes to `SYS1.LINKLIB`: [From 1.5.0 the library
+  has a DD name of its
+  own](docs/installation.md#from-150-the-library-has-a-dd-name-of-its-own).
+- **From 1.3.0 or older, install 1.4.0 first.** Do not install 1.5.0 straight
+  over 1.3.0: every step of the install job ends RC 00, SMP prints the module as
+  `NOT SEL` and the old module keeps running. The way out is in [Do not install
+  1.5.0 straight over
+  1.3.0](docs/installation.md#do-not-install-150-straight-over-130).
+- **TK5 carries mvsMF without an entry in SMP.** Stop HTTPD and rename or
+  scratch its `MVSMF.LINKLIB` before you install: [TK5: mvsMF is already
+  there](docs/installation.md#tk5-mvsmf-is-already-there).
+
 ### Changed
 
 - SMP installs `MVSMF.LINKLIB` through the DD name `ZMFLINK` instead of
@@ -167,6 +200,12 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   can then not be opened, by an administrator either: reading it answers 500
   with an S913 abend. It is readable again once a profile covers the new name.
   TK5 answers 500 and changes nothing. (#661)
+- Renaming a data set to a name in a catalog that the caller may not update can
+  answer 204, and the new name is then not found. The data is still on the
+  volume. As they are shipped, TK5 Update 6 and MVS/CE give an ordinary user no
+  update access to the master catalog, so do not rename a data set from a user
+  catalog to a name whose first qualifier has no catalog alias. After a rename,
+  check that the data set opens under its new name. (#667)
 - Parallel uploads of USS files can stall: with two or more uploads at the same
   time, single uploads can stand still, usually for 30 to 80 seconds and in one
   measured case for more than 300. Every upload that was reported as

@@ -9,7 +9,7 @@ statically linked C runtime, so the libc370 version named in an entry below is
 the one *this* module was built against. Relinking the server does not change
 it, and `HTTPD005I` reports the server's, not mvsMF's.
 
-## [Unreleased]
+## [1.5.0] - 2026-12-30
 
 ### Changed
 
@@ -167,6 +167,20 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   can then not be opened, by an administrator either: reading it answers 500
   with an S913 abend. It is readable again once a profile covers the new name.
   TK5 answers 500 and changes nothing. (#661)
+- Parallel uploads of USS files can stall: with two or more uploads at the same
+  time, single uploads can stand still, usually for 30 to 80 seconds and in one
+  measured case for more than 300. Every upload that was reported as
+  successful had the correct content. Upload one file at a time, or set a
+  generous time limit in the client. (#594)
+- An upload that stops leaves half a data set: if the client sends nothing for
+  more than 10 seconds in the middle of an upload, mvsMF gives up and answers
+  500. The previous content is gone, and what had arrived until then is in its
+  place. This was measured with a text upload to a sequential data set; members
+  were not measured. Repeat the upload. (#719)
+- Writers can be refused under load: a write waits up to 10 seconds for other
+  writers of the same data set and is then answered 503. A refused request
+  changes nothing; repeat it. This was seen with several clients that uploaded
+  large members into one library. (#720)
 
 ## [1.4.2] - 2026-12-27
 

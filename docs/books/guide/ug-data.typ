@@ -61,8 +61,9 @@ are listed in the _mvsMF Reference_, and @ug-errors explains how to read one.]
 #idx("two CPUs")#idx("CPUs, two")#idx("server", "stops answering")
 #note[*A defect* (mvsmf\#709): Known limitation: on a system with two CPUs the
 server can stop answering while several data set requests run in parallel. The
-cause is not yet known; 1.4.1 behaves the same way. In the tests run so far it
-did not happen on one CPU.]
+cause is a defect in MVS 3.8j, not in mvsMF: with two CPUs, MVS can lose track
+of a task that is ready to run. 1.4.1 behaves the same way. To avoid it, run
+the system with one CPU; in the tests run so far it did not happen there.]
 
 == Creating a Data Set and a PDS <ug-data-create>
 

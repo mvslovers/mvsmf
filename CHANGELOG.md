@@ -154,9 +154,10 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 ### Known issues
 
 - Known limitation: on a system with two CPUs the server can stop answering
-  while several data set requests run in parallel. The cause is not yet known;
-  1.4.1 behaves the same way. In the tests run so far it did not happen on one
-  CPU. (#709)
+  while several data set requests run in parallel. The cause is a defect in
+  MVS 3.8j, not in mvsMF: with two CPUs, MVS can lose track of a task that is
+  ready to run. 1.4.1 behaves the same way. To avoid it, run the system with
+  one CPU; in the tests run so far it did not happen there. (#709)
 
 ## [1.4.2] - 2026-12-27
 

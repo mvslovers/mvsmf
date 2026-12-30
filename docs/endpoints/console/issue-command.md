@@ -215,7 +215,7 @@ Console services use a `return-code`/`reason-code`/`reason` body (not `category`
 > the handler; the command did not run.
 
 ## Implementation (MVS 3.8j)
-mvsMF has no EMCS consoles or TSO address spaces. The command is issued with **SVC 34 (MGCR)** with the authenticated user's ACEE set on the task; mvsMF checks READ on `FACILITY MVSMF.CONSOLE` before it reads the request (see the notice at the top), and the httpd route is an additional first layer, but there is no per-command check; the response is read from the **Master Trace Table (MTT)** via `clibmtt`, correlating the command echo and its responses by jobid + command text + MLWTO number. EMCS OPERPARM fields (`auth`, `routcode`, `mscope`, `storage`, `auto`) are accepted but ignored.
+mvsMF has no EMCS consoles or TSO address spaces. The command is issued with **SVC 34 (MGCR)**. Only around that call, mvsMF sets the authenticated user's ACEE in the address space (`ASXBSENV`), then puts the server's own user back; mvsMF checks READ on `FACILITY MVSMF.CONSOLE` before it reads the request (see the notice at the top), and the httpd route is an additional first layer, but there is no per-command check; the response is read from the **Master Trace Table (MTT)** via `clibmtt`, correlating the command echo and its responses by jobid + command text + MLWTO number. EMCS OPERPARM fields (`auth`, `routcode`, `mscope`, `storage`, `auto`) are accepted but ignored.
 
 ### One command at a time (#214)
 

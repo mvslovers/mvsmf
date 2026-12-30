@@ -2,7 +2,8 @@
 
 Moved verbatim from `CLAUDE.md` on 2026-10-19; `CLAUDE.md` keeps the rules every session needs and points here.
 
-Read before changing who may do what: `require_access()`, `racf_set_acee()`, job ownership, the data set listing.
+Read before changing who may do what: `require_access()`, `racf_set_acee()` and the
+window around it (`identity.c`), job ownership, the data set listing.
 
 ### Authorization — explicit for data sets and jobs, none on the listing
 
@@ -48,9 +49,8 @@ What is left to the allocation:
   READ only: `__dsalcf()` fails without an abend, no DSCB stays on any volume,
   and the console shows `RAKF000A` for the master catalog and `IEC331I 056-006
   ... IGG0CLBM`.
-- **RACDEF runs under whatever ACEE sits in `ASXBSENV`**, the last ambient
-  dependency in the data set API. A less privileged identity left there by
-  another worker can still refuse a permitted caller.
+- **RACDEF runs under the ACEE in `ASXBSENV`**, which holds the request's user
+  for the length of the allocation: `user_dsalc()`, see below.
 
 **The refusal of the pre-check is not logged.** `racf_auth()` asks with
 `LOG=NONE`, so no `RAKF000A` line appears, as for every other data set refusal.
@@ -103,12 +103,6 @@ profiles and examples: `docs/jesspool.md`. What a maintainer must keep:
   answers 500, category 4, "You may not cancel this job." Hold and release
   (#424) will take the same rule.
 
-The `racf_set_acee()` pair in `mvsmf.c` stays as the **second** net, on purpose
-(`httpd/docs/identity-redesign.md` §3.1 item 5). It is address-space-wide and
-cannot be made correct while workers run concurrently — that is httpd#176 — so
-it is redundancy behind the explicit checks, never the thing to rely on. For
-create it is currently the *only* net.
-
 **`GET /zosmf/restfiles/ds?dslevel=` is not gated at all, and that is a
 decision, not an oversight (#229, closed).** The listing path (`__listds` +
 `__locate`/`__dscbdv`) reads the catalog and the VTOC and opens nothing, so no
@@ -126,6 +120,52 @@ directory read open the PDS with BPAM, so they do go through OPEN.
 If that ever gets revisited, the constraint from #229 holds: a refusal must not
 be distinguishable from "does not exist", or the gate becomes the enumeration
 oracle it was meant to close.
+
+### The user a service runs under — the window (`identity.c`)
+
+The explicit checks above name the caller's ACEE. OPEN, allocation, catalog
+updates, STOW and the CLOSE of a data set open for output do not take one: the
+security product authorizes them against the ACEE in `ASXBSENV`, one field for
+the whole address space. mvsMF therefore sets it around each such call:
+
+1. `identity_enter()` takes an ENQ on a field of the per-CGI context, so one
+   request at a time is in a window. The first time, it saves the value found in
+   `ASXBSENV` in that context (`MVSMF_CTX.server_acee`); then it sets the
+   request's user (`session->acee`).
+2. The service is called.
+3. `identity_leave()` puts the saved value back and releases the ENQ, in this
+   order.
+
+Without the context or a user no window opens, and the call is not made.
+`identity_middleware` answers `500` when there is no context.
+
+The rules:
+
+- **A service that checks authority is called through a `user_*()` function of
+  `identity.h`**, never directly. A call without one goes between
+  `identity_enter()` and `identity_leave()` (the console command, SVC 34). A new
+  call site needs the same.
+- **Order:** the data set write lock, the data set list lock or the console lock
+  first, then the window.
+- **Windows do not nest, and nothing is waited for inside one:** no data
+  transfer, no response, no other lock of mvsMF. Uploads and downloads run side
+  by side; only the calls take turns.
+- **A stream open for output is closed with `user_fclose()`**, in the normal
+  path (`session_fclose()`) and in the recovery. A stream open for input is
+  closed without a window.
+- **An abend inside a window** is handled by `session_cleanup()`, which calls
+  `identity_recover()` before it closes files. It acts only when the task holds
+  the ENQ.
+
+In a window: `fopen`, `remove`, `rename`, `__renmem`, `__dsalcf`, `__listpd`,
+`__listds`, IDCAMS, `jesopen`, `jesiropn`, SVC 34 and the CLOSE of output.
+Outside: catalog and VTOC reads (`__locate`, `__dscbdv`, `__dscbv`), record I/O,
+the other JES2 calls on an open handle, `__dsfree`, the calls that are given an
+ACEE (`racf_auth`, `http_check_auth`) and UFS, which gets the user from
+`ufs_setuser()`.
+
+`tests/load-674.sh` looks in the hardcopy log for `RAKF000A` naming the server's
+user; a call missing its window shows up there.
 
 ### Console services and `/zosmf/test` — a fail-closed check in the handler (#347, #460)
 

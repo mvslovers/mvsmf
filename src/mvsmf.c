@@ -8,6 +8,7 @@
 #include "common.h"
 #include "logmw.h"
 #include "mvsmfmsg.h"
+#include "mvsmfctx.h"
 #include "dsapi.h"
 #include "httpcgi.h"
 #include "infoapi.h"
@@ -72,7 +73,19 @@ int identity_middleware(Session *session)
 		return -1;
 	}
 
-	session->old_acee = racf_set_acee(acee);
+	/* The user is not set for the request as a whole: each service that
+	 * checks authority is called in a window of its own (identity.h). The
+	 * window keeps the server's user in the context, so no context, no
+	 * request. */
+	session->ctx = mvsmf_ctx_get(session->httpd);
+	if (!session->ctx) {
+		wtof(MSG_STORAGE_FAILED, ALLOC_CONTEXT);
+		sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,
+			CATEGORY_UNEXPECTED, RC_SEVERE, REASON_SERVER_ERROR,
+			ERR_MSG_SERVER_ERROR, NULL, 0);
+		return -1;
+	}
+
 	session->acee = acee;
 
 	return 0;
@@ -198,14 +211,6 @@ int main(int argc, char **argv)
 
 	/* dispatch the request */
 	irc = handle_request(&router, &session);
-
-	/* The ACEE belongs to httpd's credential store now (reused across
-	 * requests by token) — restore the prior task ACEE, don't log it out. */
-	if (session.acee) {
-		racf_set_acee(session.old_acee);
-		session.acee = NULL;
-		session.old_acee = NULL;
-	}
 
 	/* restore crt values */
 	if (crt) {

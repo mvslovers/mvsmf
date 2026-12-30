@@ -23,6 +23,7 @@
 #include "httpcgi.h"
 #include "testapi.h"
 #include "dsapi.h"            /* dslist_locked -- fn=listds (#436) */
+#include "identity.h"
 #include "dsnchk.h"           /* dslevel_chars_ok -- fn=listds */
 #include "blkptrk.h"          /* blocks_per_track -- fn=dscb (#439) */
 #include "listfail.h"         /* list_outcome -- fn=listds (#360) */
@@ -130,7 +131,7 @@ static int testDenyOpen(Session *session) {
   /* No authorization check on purpose -- that is what is being bypassed. If
    * the caller may read this, nothing abends and the handle is closed again;
    * the probe is only meaningful with an id that may not. */
-  fp = fopen(dsn, "r");
+  fp = user_fopen(session, dsn, "r");
   if (fp) {
     fclose(fp);
     return sendErrorResponse(
@@ -212,7 +213,7 @@ __asm__("\n&FUNC	SETC 'testJesAbend'");
 static int testJesAbend(Session *session) {
   JES *jes = NULL;
 
-  jes = jesopen();
+  jes = user_jesopen(session);
   if (!jes) {
     return sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,
                              CATEGORY_SERVICE, RC_SEVERE, REASON_SERVER_ERROR,
@@ -684,7 +685,7 @@ int testHandler(Session *session) {
     http_printf(session->httpc, "syslog probe step=%d: START\r\n", step);
 
     if (step >= 1) {
-      jes = jesopen();
+      jes = user_jesopen(session);
       session_register_jes(session, jes);
       http_printf(session->httpc, "step1 jesopen -> %s\r\n",
                   jes ? "OK" : "NULL");
@@ -864,6 +865,12 @@ int testHandler(Session *session) {
     memset(&cmdbuf[4], ' ', 124);
     memcpy(&cmdbuf[4], cmdtext, cmdlen);
 
+    if (identity_enter(session) != 0) {
+      console_lock_release(session);
+      rc = http_printf(session->httpc, "cmd probe: not issued\r\n");
+      goto quit;
+    }
+
     /* issue: supervisor/key0 -> SVC 34 -> back to problem/key8 */
     __asm__("MODESET MODE=SUP,KEY=ZERO");
     __asm__ volatile("  L   1,%0\n"
@@ -873,6 +880,7 @@ int testHandler(Session *session) {
                      : "m"(cmdp)
                      : "0", "1", "14", "15");
     __asm__("MODESET MODE=PROB,KEY=NZERO");
+    identity_leave(session);
 
     /* poll the MTT until our command echo appears (each cmtt_new()
      * re-snapshots and gives the responses time to land) */
@@ -1165,7 +1173,7 @@ int testHandler(Session *session) {
       goto quit;
     }
 
-    jes = jesopen();
+    jes = user_jesopen(session);
     if (!jes) {
       rc = http_printf(session->httpc,
                        "{ \"fn\": \"job\", \"error\": \"jesopen failed\" }\n");
@@ -1300,7 +1308,7 @@ int testHandler(Session *session) {
     if (maxblk > 16)
       maxblk = 16;
 
-    jes = jesopen();
+    jes = user_jesopen(session);
     if (!jes) {
       rc = http_printf(session->httpc, "{ \"fn\": \"spool\","
                                        " \"error\": \"jesopen failed\" }\n");
@@ -1472,7 +1480,7 @@ int testHandler(Session *session) {
       VSFILE *ir = NULL;
       int crc;
 
-      open_rc = jesiropn(&ir);
+      open_rc = user_jesiropn(session, &ir);
       if (open_rc || !ir) {
         if (!open_rc)
           open_rc = -1; /* NULL handle with rc 0: report it as a failure */

@@ -23,6 +23,7 @@
 #include "common.h"
 #include "dsapi_err.h"
 #include "dsenq.h"
+#include "identity.h"
 #include "dslock.h"
 #include "mvsmfctx.h"
 #include "mvsmfmsg.h"
@@ -66,9 +67,11 @@ typedef struct dsenq_wait {
  */
 __asm__("\n&FUNC    SETC 'ds_real_name'");
 static int
-ds_real_name(const char *dsname, char real[DSLOCK_RNAME_SIZE], int *rc)
+ds_real_name(Session *session, const char *dsname,
+	char real[DSLOCK_RNAME_SIZE], int *rc)
 {
 	char		ddname[12] = {0};
+	char		opts[DSLOCK_RNAME_SIZE + 24];
 	DSAB		*dsab;
 	TIOTDD		*tiotdd = NULL;
 	const JFCB	*jfcb;
@@ -77,7 +80,8 @@ ds_real_name(const char *dsname, char real[DSLOCK_RNAME_SIZE], int *rc)
 	int		result = DSNAME_NO_DD;
 	int		freerc;
 
-	*rc = __dsalcf(ddname, "DSN=%s;DISP=SHR", dsname);
+	snprintf(opts, sizeof(opts), "DSN=%s;DISP=SHR", dsname);
+	*rc = user_dsalc(session, ddname, opts);
 	if (*rc != 0) {
 		return DSNAME_ALLOC_FAILED;
 	}
@@ -126,13 +130,15 @@ ds_listcat_line(void *arg, int msgno, const char *text, int len)
  */
 __asm__("\n&FUNC    SETC 'ds_catalog_name'");
 static int
-ds_catalog_name(const char *dsname, char real[DSLOCK_RNAME_SIZE])
+ds_catalog_name(Session *session, const char *dsname,
+	char real[DSLOCK_RNAME_SIZE])
 {
 	DSLOCK_LISTCAT listcat;
+	char command[DSLOCK_RNAME_SIZE + 32];
 
 	memset(&listcat, 0, sizeof(listcat));
-	(void) idcams_sysprint(ds_listcat_line, &listcat,
-		" LISTCAT ENTRIES(%s) ALL", dsname);
+	snprintf(command, sizeof(command), " LISTCAT ENTRIES(%s) ALL", dsname);
+	(void) user_idcams(session, ds_listcat_line, &listcat, command);
 
 	return dslock_listcat_name(real, &listcat, dsname);
 }
@@ -221,7 +227,7 @@ ds_write_refused(Session *session, const char *dsname)
 	char	real[DSLOCK_RNAME_SIZE];
 	int	rc = 0;
 
-	if (ds_real_name(dsname, real, &rc) != DSNAME_ALLOC_FAILED) {
+	if (ds_real_name(session, dsname, real, &rc) != DSNAME_ALLOC_FAILED) {
 		return 0;
 	}
 	wtof(MSG_DS_RESOLVE_FAILED, dsname, rc);
@@ -258,13 +264,17 @@ ds_open_output(Session *session, const char *target, const char *mode)
 				     : (int) strlen(target);
 	char		ddname[12] = {0};
 	char		name[24];
+	char		opts[80];
 	FILE		*fp;
 	int		tries;
 	int		rc;
 
+	(void) snprintf(opts, sizeof(opts), "DSN=%.*s;DISP=%s;FREE=CLOSE",
+		len, target, member ? "SHR" : "OLD");
+
+	/* each attempt has a window of its own, the pause is outside */
 	for (tries = 1; ; tries++) {
-		rc = __dsalcf(ddname, "DSN=%.*s;DISP=%s;FREE=CLOSE",
-			len, target, member ? "SHR" : "OLD");
+		rc = user_dsalc(session, ddname, opts);
 		if (rc == 0) {
 			break;
 		}
@@ -281,7 +291,7 @@ ds_open_output(Session *session, const char *target, const char *mode)
 
 	(void) snprintf(name, sizeof(name), "DD:%s%s", ddname,
 		member ? member : "");
-	fp = fopen(name, mode);
+	fp = user_fopen(session, name, mode);
 	if (!fp) {
 		wtof(MSG_DS_OPEN_WRITE, target, errno);
 		ds_free_output(session, target);
@@ -316,13 +326,13 @@ ds_write_lock(Session *session, const char *dsname)
 	/* Another job that holds the data set exclusively fails the allocation.
 	   It may hold the lock as well, as a writer of another server does: then
 	   this request waits for it, under the name the catalog gives. */
-	named = ds_real_name(dsname, real, &rc);
+	named = ds_real_name(session, dsname, real, &rc);
 	if (named == DSNAME_NO_DD) {
 		wtof(MSG_DS_NO_DD, dsname);
 		ds_write_failed(session);
 		return -1;
 	}
-	if (named != 0 && ds_catalog_name(dsname, real) != 0) {
+	if (named != 0 && ds_catalog_name(session, dsname, real) != 0) {
 		wtof(MSG_DS_RESOLVE_FAILED, dsname, rc);
 		ds_write_failed(session);
 		return -1;
@@ -360,7 +370,7 @@ ds_write_lock(Session *session, const char *dsname)
 		if (named == 0) {
 			return 0;
 		}
-		named = ds_real_name(dsname, again, &rc);
+		named = ds_real_name(session, dsname, again, &rc);
 		if (named == 0 && strcmp(again, real) == 0) {
 			return 0;
 		}

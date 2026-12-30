@@ -38,10 +38,6 @@
 # Knobs (environment), defaults in brackets:
 #   RUNS [20]   LINES [500]
 #
-# A write refused with an S913 abend is counted apart and does not fail the
-# overlap part: it is not the subject of this test. Its write lock is released
-# by the recovery, and the data set must still hold the other write.
-#
 # The parts from held on need a target user who may submit jobs that run the
 # procedure ASMFCLG, and may read the hardcopy log. The alias needs the
 # authority to DEFINE ALIAS; without it those checks are skipped and the run
@@ -285,7 +281,7 @@ content BBBB "$WORK/b"
 # ------------------------------------------------------------------- overlap
 for mode in length chunked; do
 	echo "=== ${RUNS} overlapping writes, A ${mode} ==="
-	clean=0; both=0; s913=0; codes=""
+	clean=0; both=0; codes=""
 	for i in $(seq "$RUNS"); do
 		dsn="$SEQ"
 		[ "$have_alias" = 1 ] && [ $((i % 2)) = 0 ] && dsn="$ALIAS"
@@ -297,9 +293,6 @@ for mode in length chunked; do
 		a=$(cat "$WORK/A.code")
 		if [ "$a $b" = "204 204" ]; then
 			both=$((both + 1))
-		elif { [ "$a" = 500 ] && grep -q '913' "$WORK/A.reply"; } ||
-		     { [ "$b" = 500 ] && grep -q '913' "$WORK/B.reply"; }; then
-			s913=$((s913 + 1))
 		else
 			codes="$codes $a/$b"
 		fi
@@ -309,8 +302,7 @@ for mode in length chunked; do
 		fi
 	done
 	check "${mode}: the data set holds the content of one acknowledged write" "$RUNS" "$clean"
-	echo "  both 204 in $both runs, one refused with S913 in $s913"
-	check "${mode}: no other answer${codes:+ (A/B:$codes)}" "$RUNS" $((both + s913))
+	check "${mode}: both writes are answered 204${codes:+ (A/B:$codes)}" "$RUNS" "$both"
 done
 
 # ---------------------------------------------------------------------- busy

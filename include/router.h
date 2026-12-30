@@ -86,7 +86,7 @@ struct session {
     HTTPD *httpd;          /**< HTTPD server instance */
     HTTPC *httpc;          /**< HTTP client connection */
     ACEE *acee;            /**< RACF ACEE for authenticated user */
-    ACEE *old_acee;        /**< Previous ACEE for restoration */
+    struct mvsmf_ctx *ctx; /**< Per-CGI context; the identity window uses it */
     void *user_data;       /**< Custom user data */
     char *session_id;      /**< Unique session identifier */
     time_t created_at;     /**< Session creation timestamp */

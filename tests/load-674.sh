@@ -7,6 +7,9 @@
 # content, mixed, empty or missing, and the upload was answered 204. Writers of
 # one data set now take turns. This run checks, against a PDS of its own:
 #
+#   overlap   ROUNDS times an upload that opens its data set only after an
+#             earlier, overlapping upload into another library has ended: both
+#             204
 #   parallel  CLIENTS writers at once, MEMBERS members each, new and existing
 #             ones, half of the writers through a catalog alias of the library;
 #             then every member is read back and compared, and the members
@@ -16,6 +19,9 @@
 #             another library do not wait
 #   ifmatch   two conditional writes based on one ETag: 204 and 412
 #   dirops    member delete and rename while an upload is running
+#   log       RAKF names the user it refuses: no refusal for the server's own
+#             user in the hardcopy log, so every call that checks authority ran
+#             under the user of its request
 #
 # Run by name only, in a throwaway container:
 #
@@ -24,12 +30,10 @@
 #   mvsce-target down "$MVSCE_TARGET_NAME"; mvsce-target list
 #
 # Knobs (environment), defaults in brackets:
-#   CLIENTS [5]   MEMBERS [25]   LINES [150]
+#   CLIENTS [5]   MEMBERS [25]   LINES [150]   ROUNDS [10]
+#   SERVER_USER [HTTPD]  the user the server runs under
 #
-# A write refused with an S913 abend is counted apart and does not fail the
-# run: it is the known loss of a request's identity when another request ends,
-# not the subject here. The member it was writing is left as it was, which the
-# run does check. Any other error reply fails the run.
+# Any error reply fails the run, an S913 abend included.
 #
 # Run through mbt: the connection and the session token come from the target
 # (tests/lib/conn.sh). The alias needs the authority to DEFINE ALIAS for the
@@ -44,8 +48,10 @@ cd "$(dirname "$0")/.." || exit 1
 CLIENTS="${CLIENTS:-5}"
 MEMBERS="${MEMBERS:-25}"
 LINES="${LINES:-150}"
-case "$CLIENTS$MEMBERS$LINES" in
-	*[!0-9]*) echo "ERROR: CLIENTS, MEMBERS and LINES must be numbers" >&2; exit 1 ;;
+ROUNDS="${ROUNDS:-10}"
+SERVER_USER="${SERVER_USER:-HTTPD}"
+case "$CLIENTS$MEMBERS$LINES$ROUNDS" in
+	*[!0-9]*) echo "ERROR: CLIENTS, MEMBERS, LINES and ROUNDS must be numbers" >&2; exit 1 ;;
 esac
 
 WORK="${MVSMF_CONN_DIR}/load674"
@@ -63,6 +69,7 @@ ALIAS="${MVSMF_USER}.LOAD674.ALIAS"
 DS_URL="${BASE_URL}/zosmf/restfiles/ds"
 BYSTANDERS=10
 
+STARTED=$SECONDS
 PASSED=0
 FAILED=0
 pass() { PASSED=$((PASSED + 1)); echo "  PASS: $1"; }
@@ -144,6 +151,43 @@ check "allocate ${PDS}" 201 "$(allocate "$PDS")"
 check "allocate ${OTHER}" 201 "$(allocate "$OTHER")"
 mvsmf_on_exit cleanup
 
+# ------------------------------------------------------------------- overlap
+echo "=== an upload opens after an earlier, overlapping one has ended ==="
+
+content ID NEW "$WORK/new.ID"
+content ID OLD "$WORK/old.ID"
+check "write ${PDS}(ID)" 204 "$(put "$PDS" ID "$WORK/old.ID" "$WORK/reply")"
+check "write ${OTHER}(ID)" 204 "$(put "$OTHER" ID "$WORK/old.ID" "$WORK/reply")"
+
+# piped_put DSN OUT -- uploads standard input into DSN(ID), as it arrives
+piped_put() {
+	req -o "$2" -w '%{http_code}' -X PUT -H 'Content-Type: text/plain' \
+		-H 'Expect:' -T - "${DS_URL}/$1(ID)"
+}
+
+# B arrives while A is running and ends after it. It sends a few bytes at once
+# -- no complete record, but curl does not send the request before the first of
+# them -- and the rest after A has ended, so the data set of B is opened for
+# output only then. Two libraries, so no write lock orders the two.
+good=0
+for i in $(seq "$ROUNDS"); do
+	{ head -n 50 "$WORK/new.ID"; sleep 2; tail -n +51 "$WORK/new.ID"; } |
+		piped_put "$PDS" "$WORK/reply.A" > "$WORK/code.A" &
+	a=$!
+	sleep 1
+	b=$({ head -c 8 "$WORK/new.ID"; sleep 3; tail -c +9 "$WORK/new.ID"; } |
+		piped_put "$OTHER" "$WORK/reply.B")
+	wait "$a"
+	if [ "$(cat "$WORK/code.A") $b" = "204 204" ]; then
+		good=$((good + 1))
+	else
+		echo "    round $i: A $(cat "$WORK/code.A"), B $b $(head -c 200 "$WORK/reply.B")"
+	fi
+done
+check "both uploads succeed in every round" "$ROUNDS" "$good"
+if same "$OTHER" ID "$WORK/new.ID"; then pass "the later upload holds what was sent"
+else fail "the later upload holds what was sent"; fi
+
 # ------------------------------------------------------------------ parallel
 echo "=== ${CLIENTS} writers, ${MEMBERS} members each, one PDS ==="
 
@@ -190,7 +234,7 @@ writer() {	# CLIENT
 for c in $(seq "$CLIENTS"); do writer "$c" & done
 wait
 
-total=0; acked=0; right=0; s913=0; errors=0; kept=0; lost=""
+total=0; acked=0; right=0; errors=0; kept=0; lost=""
 while read -r m code; do
 	total=$((total + 1))
 	if [ "$code" = 204 ]; then
@@ -198,12 +242,8 @@ while read -r m code; do
 		if same "$PDS" "$m" "$WORK/new.$m"; then right=$((right + 1)); else lost="$lost $m"; fi
 		continue
 	fi
-	if grep -q '913' "$WORK/reply.$m"; then
-		s913=$((s913 + 1))
-	else
-		errors=$((errors + 1))
-		echo "    $m: $code $(head -c 200 "$WORK/reply.$m")"
-	fi
+	errors=$((errors + 1))
+	echo "    $m: $code $(head -c 200 "$WORK/reply.$m")"
 	# refused: the old content, or no member at all
 	if [ -f "$WORK/old.$m" ]; then
 		same "$PDS" "$m" "$WORK/old.$m" && kept=$((kept + 1))
@@ -212,9 +252,9 @@ while read -r m code; do
 	fi
 done < <(cat "$WORK"/codes.*)
 
-echo "  writes $total, answered 204 $acked, S913 $s913, other errors $errors"
+echo "  writes $total, answered 204 $acked, errors $errors"
 check "every write was answered" $((CLIENTS * MEMBERS)) "$total"
-check "no error reply apart from S913" 0 "$errors"
+check "no error reply" 0 "$errors"
 check "every member answered 204 holds what was sent${lost:+ (wrong:$lost)}" "$acked" "$right"
 check "every refused member is as it was before" $((total - acked)) "$kept"
 intact=0
@@ -327,6 +367,20 @@ case "$list" in
 	*" GONE "*|*" MOVE "*) fail "the deleted and the old name are gone" "$list" ;;
 	*) pass "the deleted and the old name are gone" ;;
 esac
+
+# ----------------------------------------------------------------------- log
+echo "=== no refusal for the server's own user ==="
+
+# only what was written since this run started; 999s is the most the service takes
+since=$((SECONDS - STARTED + 1))
+[ "$since" -le 999 ] || since=999
+log=$(req "${BASE_URL}/zosmf/restconsoles/v1/log?timeRange=${since}s")
+if printf '%s' "$log" | grep -q 'IEF\|HTTPD\|MVSMF\|JOB'; then
+	check "no RAKF000A for ${SERVER_USER}" 0 \
+		"$(printf '%s' "$log" | grep -o "RAKF000A *${SERVER_USER} " | wc -l | tr -d ' ')"
+else
+	echo "  SKIP: the hardcopy log could not be read"
+fi
 
 echo
 echo "=== load-674: $PASSED passed, $FAILED failed ==="

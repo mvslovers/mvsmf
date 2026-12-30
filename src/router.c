@@ -16,6 +16,7 @@
 #include "reqpath.h"
 #include "httpcgi.h"
 #include "abendmsg.h"
+#include "identity.h"
 #include "mvsmfmsg.h"
 
 
@@ -36,7 +37,7 @@ struct handler_ctx {
 static int handler_thunk(struct handler_ctx *ctx);
 static void report_abend_where(void);
 static int peek_code_thunk(const unsigned char *from, unsigned char *to);
-static int safe_fclose_thunk(FILE *fp);
+static int safe_fclose_thunk(Session *session, FILE *fp);
 
 static int route_matching_middleware(Session *session);
 static int path_vars_extracting_middleware(Session *session);
@@ -341,7 +342,7 @@ int session_fclose(Session *session, FILE *fp)
 {
     if (!session || !fp) return 0;
     session_unregister_file(session, fp);
-    return fclose(fp);
+    return user_fclose(session, fp);
 }
 
 __asm__("\n&FUNC    SETC 'ses_reg_jes'");
@@ -382,12 +383,12 @@ static int safe_jesclose_thunk(JES *jes)
 // Thunk for ESTAE-protected fclose during recovery.
 // Returns 0 on success; a secondary abend is caught by try().
 __asm__("\n&FUNC    SETC 'safe_fclose'");
-static int safe_fclose_thunk(FILE *fp)
+static int safe_fclose_thunk(Session *session, FILE *fp)
 {
     if (fp->buf) {
         fp->upto = fp->buf;  // discard buffer — no flush
     }
-    fclose(fp);
+    user_fclose(session, fp);
     return 0;
 }
 
@@ -423,6 +424,10 @@ void session_cleanup(Session *session)
     int i;
     if (!session) return;
 
+    // First of all: an abend inside the identity window leaves it open, and
+    // every other request then waits for it.
+    identity_recover(session);
+
     // Close tracked FILE handles under individual ESTAE protection.
     // A corrupted pointer from the original abend must not prevent
     // cleanup of the remaining resources.
@@ -430,9 +435,11 @@ void session_cleanup(Session *session)
         FILE *fp = session->open_files[i];
         if (fp) {
             wtof(MSG_RECOVERY_CLOSE, fp->dataset, fp->ddname);
-            if (try(safe_fclose_thunk, fp) != 0) {
+            if (try(safe_fclose_thunk, session, fp) != 0) {
                 wtof(MSG_RECOVERY_ABEND, i);
             }
+            // a CLOSE that abended left its window open
+            identity_recover(session);
             session->open_files[i] = NULL;
         }
     }

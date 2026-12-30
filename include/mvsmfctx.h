@@ -22,7 +22,8 @@ typedef struct mvsmf_ctx {
     void           *kvstore;     /* 0C NT_STORE *, lazily created               */
     void           *rsvd[1];     /* 10 console latch address (consapi.c)        */
     void           *dsqueue;     /* 14 DSLOCK_QUEUE *, lazily created           */
-    void           *rsvd2[2];    /* 18 room for future request-spanning globals */
+    void           *server_acee; /* 18 the server's own user (identity.h)       */
+    unsigned        server_acee_read; /* 1C non-zero once server_acee is set */
 } MVSMF_CTX;
 
 /** The per-CGI persistent context from httpd's cgictx. NULL if the cgictx

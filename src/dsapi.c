@@ -31,6 +31,7 @@
 #include "ispfstat.h"
 #include "dsnchk.h"
 #include "dsenq.h"
+#include "identity.h"
 #include "allocval.h"
 #include "authdec.h"
 
@@ -653,7 +654,7 @@ dataset_etag(Session *session, const char *dataset, long max_records,
 	long	 count = 0;
 	int	 is_undefined;
 
-	fp = fopen(dataset, "rb");
+	fp = user_fopen(session, dataset, "rb");
 	if (!fp) {
 		return -1;
 	}
@@ -890,7 +891,7 @@ volume_gate(Session *session, const char *dsname)
 
 __asm__("\n&FUNC    SETC 'diagnose_open_failure'");
 static int
-diagnose_open_failure(const char *dsname, const char *member)
+diagnose_open_failure(Session *session, const char *dsname, const char *member)
 {
     PDSLIST  **pdslist;
     int      outcome;
@@ -918,7 +919,7 @@ diagnose_open_failure(const char *dsname, const char *member)
        unreadable directory, still answers like a missing member: splitting it
        off into a 500 needs a run on MVS showing that a successful empty walk
        leaves errno 0, which is not measured (#360). */
-    pdslist = __listpd(dsname, member);
+    pdslist = user_listpd(session, dsname, member);
     outcome = list_outcome(pdslist, errno);
     if (outcome == LIST_NOSTOR) {
         wtof(MSG_STORAGE_FAILED, ALLOC_MEMBER_LIST);
@@ -939,7 +940,7 @@ static int
 send_open_failure(Session *session, const char *dsname, const char *member,
                   const char *io_message)
 {
-    switch (diagnose_open_failure(dsname, member)) {
+    switch (diagnose_open_failure(session, dsname, member)) {
     case OPEN_FAIL_NODSN:
         return sendErrorResponse(session, HTTP_STATUS_NOT_FOUND,
             CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_NOT_FOUND,
@@ -1534,7 +1535,7 @@ DSLIST **dslist_locked(Session *session, const char *level, const char *filter)
 
 	session->dslist_lock = (lock_res(DSLIST_LOCK_RNAME, LOCK_EXC) == 0);
 
-	dslist = __listds(level, "NONVSAM VOLUME", filter);
+	dslist = user_listds(session, level, "NONVSAM VOLUME", filter);
 	saved_errno = errno;
 
 	if (session->dslist_lock) {
@@ -1946,10 +1947,10 @@ int datasetGetHandler(Session *session)
     }
 
     if (data_type == DATA_TYPE_TEXT) {
-        fp = fopen(dsname, "r");
+        fp = user_fopen(session, dsname, "r");
     } else {
         max_records = get_fb_record_count(dsname);
-        fp = fopen(dsname, "rb");
+        fp = user_fopen(session, dsname, "rb");
     }
     if (!fp) {
         return send_open_failure(session, dsname, NULL, "Cannot open dataset");
@@ -2093,7 +2094,7 @@ static int dataset_put(Session *session)
        the target does not have to be opened for output to learn its own record
        length -- see open_write_target() (issue #246). */
     {
-        FILE *chk = fopen(dsname, "r");
+        FILE *chk = user_fopen(session, dsname, "r");
         if (!chk) {
             if (!dataset_cataloged(dsname)) {
                 return sendErrorResponse(session, HTTP_STATUS_NOT_FOUND,
@@ -2803,7 +2804,7 @@ int memberListHandler(Session *session)
 	   the storage lost, after which httpd can no longer LINK MVSMF at all and
 	   every endpoint answers S80A until the server is restarted (#212).
 	   Streaming keeps the footprint at one 256-byte block. */
-	fp = fopen(dsname, "r,record");
+	fp = user_fopen(session, dsname, "r,record");
 	if (!fp) {
 		rc = sendErrorResponse(session, HTTP_STATUS_NOT_FOUND,
 				CATEGORY_UNEXPECTED, RC_ERROR, REASON_DATASET_NOT_FOUND,
@@ -2934,9 +2935,9 @@ int memberGetHandler(Session *session)
     }
 
     if (data_type == DATA_TYPE_TEXT) {
-        fp = fopen(dataset, "r");
+        fp = user_fopen(session, dataset, "r");
     } else {
-        fp = fopen(dataset, "rb");
+        fp = user_fopen(session, dataset, "rb");
     }
     if (!fp) {
         return send_open_failure(session, dsname, member, "Cannot open dataset member");
@@ -3096,7 +3097,7 @@ static int member_put(Session *session)
        still leave an empty member behind; that is a stray name, not lost data,
        and it belongs with the staging work in #243. */
     {
-        FILE *chk = fopen(dataset, "r");
+        FILE *chk = user_fopen(session, dataset, "r");
         if (chk) {
             recfm = chk->recfm;
             lrecl = chk->lrecl;
@@ -3486,7 +3487,7 @@ extract_json_int(const char *json, const char *key, int *out)
 //                   -> target_member = NULL, target_dsn = newdsn (URL), olddsn from body
 //
 // PDS members are renamed with __renmem() (STOW change); cataloged data sets
-// with rename() (IDCAMS ALTER). Returns 204 on success.
+// with rename() of libc370. Returns 204 on success.
 __asm__("\n&FUNC    SETC 'ds_rename'");
 static int
 process_rename(Session *session, const char *target_dsn,
@@ -3571,7 +3572,7 @@ process_rename(Session *session, const char *target_dsn,
 		if (ds_write_lock(session, target_dsn) != 0) {
 			return 0;
 		}
-		rc = __renmem(target_dsn, from_member, target_member);
+		rc = user_renmem(session, target_dsn, from_member, target_member);
 		ds_write_unlock(session);
 
 		if (rc == 0) {
@@ -3650,7 +3651,7 @@ process_rename(Session *session, const char *target_dsn,
 				ERR_MSG_DATASET_NOT_FOUND, NULL, 0);
 		}
 
-		rc = rename(from_dsn, target_dsn);	// IDCAMS ALTER NEWNAME
+		rc = user_rename(session, from_dsn, target_dsn);	// libc370
 		if (rc == 0) {
 			return sendDefaultHeaders(session, 204, "application/json", 0);
 		}
@@ -3956,7 +3957,7 @@ create_from_body(Session *session, const char *dsname, const char *body)
 	}
 
 	/* Allocate the dataset */
-	rc = __dsalcf(ddname, "%s", opts);
+	rc = user_dsalc(session, ddname, opts);
 	if (rc != 0) {
 		/* No WTO, here or above. Both reachable failures are the client's -- a
 		   name they may not use, or parameters that do not fit -- and a
@@ -4024,7 +4025,7 @@ int datasetDeleteHandler(Session *session)
 	}
 
 	/* remove() uncatalogs and scratches the dataset */
-	rc = remove(dsname);
+	rc = user_remove(session, dsname);
 	if (rc != 0) {
 		wtof(MSG_DS_DELETE_FAILED, dsname, rc, errno);
 		return sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,
@@ -4083,7 +4084,7 @@ static int member_delete(Session *session)
 	}
 
 	/* Verify member exists by attempting to open it */
-	fp = fopen(dataset, "r");
+	fp = user_fopen(session, dataset, "r");
 	if (!fp) {
 		/* or the library is not to be had any more (#693) */
 		if (ds_write_refused(session, dsname)) {
@@ -4096,7 +4097,7 @@ static int member_delete(Session *session)
 	fclose(fp);
 
 	/* remove() deletes the PDS directory entry */
-	rc = remove(dataset);
+	rc = user_remove(session, dataset);
 	if (rc != 0) {
 		wtof(MSG_DS_DELETE_FAILED, dataset, rc, errno);
 		return sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,

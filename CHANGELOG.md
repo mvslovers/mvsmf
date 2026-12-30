@@ -80,6 +80,8 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 
 ### Fixed
 
+- Overlapping requests no longer fail with an S913 abend on a data set the user
+  has access to.
 - Renaming a data set while the server worked on other requests could stop the
   whole server: no request was answered any more and `CANCEL` had no effect.
   Deleting one could fail although it was not in use. With libc370 2.30.5 this

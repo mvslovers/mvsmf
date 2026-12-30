@@ -53,9 +53,16 @@ On a route with #cmd("AUTH=TOKEN") HTTPD answers a request without a credential
 itself, with the plain 401 of @ref-conv-401 (a text body, no challenge). On a route with #cmd("AUTH=NONE")
 HTTPD passes the request on with or without a credential.
 
-mvsMF then runs its authentication middleware for every request. It takes the credential that
-HTTPD resolved and makes it the identity of the task, so that the data set,
-file and job operations run under the user. The middleware lets
+mvsMF then runs its authentication middleware for every request. It takes the
+user that HTTPD resolved from the credential, so that the data set, file and job
+operations are authorized for that user. mvsMF does not set that user for the
+request as a whole. It sets it only around each single call to the system that
+is authorized against the user of the address space, for example to open,
+create, delete or rename a data set, and puts the user of the server back after
+the call. One request at a time does so. The transfer of data and the response
+are not part of such a call.
+
+The middleware lets
 #cmd("/zosmf/services/authenticate") through without a credential. For any other
 route a request without a credential gets the 401 of mvsMF:
 

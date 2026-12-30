@@ -33,7 +33,7 @@ The installation needs these parts on the system:
       job and console services do not depend on it. mvsMF is built against the
       client library of UFSD 1.5.1. The server to run is UFSD 1.5.2 (see the
       note below). mvsMF 1.5.0 needs UFSD 1.5.x, not UFSD 2.0.],
-    [RAKF], [Every request runs under the identity of the caller, which HTTPD
+    [RAKF], [What a request does is authorized for the caller, whose identity HTTPD
       resolves from the user ID and the password or the token. The job access
       described in @ug-install-upgrade needs RAKF 2.0.0 or later. So do the
       commands #cmd("RDEFINE") and #cmd("PERMIT") that define the console

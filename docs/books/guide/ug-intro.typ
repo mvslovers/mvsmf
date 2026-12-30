@@ -71,9 +71,9 @@ A request passes these stations on its way to a data set, a job or a file:
   configuration: some paths need a credential, some do not, and a path can be
   tied to a security profile (@ug-security).
 + HTTPD starts the module mvsMF.
-+ A small piece of code, the middleware, makes the user of the request the user
-  of the task. From now on, the access to data sets, files and jobs is checked
-  for that user. If HTTPD found no good credential, the middleware answers 401.
++ A small piece of code, the middleware, takes over the user of the request.
+  The access to data sets, files and jobs is checked for that user. If HTTPD
+  found no good credential, the middleware answers 401.
   Only the login (@ug-first-token) goes past it without a credential.
 + mvsMF finds the handler for the method and the path. A request that no
   handler matches gets the status 404, with a JSON error report. A path that

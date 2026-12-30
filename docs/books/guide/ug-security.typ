@@ -4,10 +4,10 @@
 
 #idx("security")#idx("RAKF")
 mvsMF has no user database and no access rules of its own. HTTPD (httpd)
-checks the user ID and the password with RAKF. From then on mvsMF works under
-the identity of the caller, and RAKF decides what that identity may do. This
-chapter says what mvsMF asks RAKF, what a client sees when RAKF says no, and
-what the administrator defines so that the answers are the ones wanted.
+checks the user ID and the password with RAKF. From then on RAKF decides, for
+the user ID of the caller, what a request may do. This chapter says what mvsMF
+asks RAKF, what a client sees when RAKF says no, and what the administrator
+defines so that the answers are the ones wanted.
 
 Four decisions are involved:
 
@@ -326,10 +326,10 @@ documentation of RAKF says how to add them.
 === Which Identity Does Work Run Under <ug-security-identity>
 
 #idx("identity")
-Every request runs under the user ID of the caller. A job that a client
-submits runs as that user too: mvsMF replaces any #cmd("USER=") on the JOB
-statement with the user ID of the caller and adds the password of the caller.
-The owner of the new job is the caller.
+What a request does is authorized for the user ID of the caller. A job that a
+client submits runs as that user too: mvsMF replaces any #cmd("USER=") on the
+JOB statement with the user ID of the caller and adds the password of the
+caller. The owner of the new job is the caller.
 
 === A Security Product That Accepts Any User ID <ug-security-open>
 

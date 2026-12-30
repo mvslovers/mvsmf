@@ -198,8 +198,9 @@ record that is too long, produces no console message.
        written.],
     [#cmd("MVSMF110E")], [#cmd("RELEASE OF WRITE LOCK OF %.*s FAILED RC=%d")],
       [The lock may stay held. Writes of that data set, and member deletes and
-       renames in it, then answer 503. Reads and other data sets are not
-       affected. Restart HTTPD.],
+       renames in it, are then refused: 503, or 500 with MVSMF109E when the
+       request runs in the worker task that still holds the lock. Reads and
+       other data sets are not affected. Restart HTTPD.],
     [#cmd("MVSMF111W")], [#cmd("FREE OF DD %s FOR %s FAILED RC=%d")],
       [An allocation of the server could not be freed. The data set stays
        allocated to HTTPD, so a job that asks for it with #cmd("DISP=OLD")
@@ -381,8 +382,10 @@ work.
        MVSMF901E. No action.],
     [#cmd("MVSMF918W")], [#cmd("RECOVERY DEQ ABENDED, WRITES TO %s WILL BE REFUSED")],
       [The release of the lock in the recovery abended. The lock stays held.
-       Writes of that data set, and member deletes and renames in it, answer
-       503. Reads and other data sets are not affected. Restart HTTPD.],
+       Writes of that data set, and member deletes and renames in it, are
+       refused: 503, or 500 with MVSMF109E when the request runs in the worker
+       task that still holds the lock. Reads and other data sets are not
+       affected. Restart HTTPD.],
   )
 ]
 

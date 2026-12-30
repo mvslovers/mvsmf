@@ -451,6 +451,10 @@ An open that fails is explained by looking at the catalog:
   )
 ]
 
+#note[*A defect* (mvsmf\#715): while another job holds a library exclusively
+(#cmd("DISP=OLD")), a read of a member answers #cmd("404"), reason 5, also when
+the member is there.]
+
 *Change from mvsMF 1.3.0:* a storage shortage in this check answered
 #cmd("404"), #cmd("PDS member not found"). It answers #cmd("500") now.
 
@@ -669,12 +673,12 @@ of a member.
   lock.
 - A request takes the lock after the checks of access, volume and existence,
   and before #cmd("If-Match") and the first open for output. It holds it while
-  it receives the body and writes, and releases it after the data set is closed,
-  before the response is sent.
+  it receives the body and writes, and releases it after the data set is closed.
+  A successful request releases it before the #cmd("204") is sent.
 - A request that finds the data set taken asks again every 100 ms for up to 10
   seconds. Requests that wait in mvsMF for one data set get it in the order in
-  which they arrived\; mvsMF keeps this order for up to 32 waiting writers. There
-  is no order between mvsMF and another program.
+  which they arrived\; mvsMF keeps this order for up to 32 waiting writers over
+  all data sets. There is no order between mvsMF and another program.
 - A waiting request occupies a worker of HTTPD.
 - A client that stops sending is given up after 10 seconds (#cmd("MVSMF007W")).
   A client that keeps sending, however slowly, holds the lock until its upload

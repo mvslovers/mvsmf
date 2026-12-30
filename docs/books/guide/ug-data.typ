@@ -219,10 +219,13 @@ nothing. Check data that was uploaded in parallel with an earlier mvsMF.
 
 #idx("batch job", "holding a data set")#idx("TSO", "editing a data set")
 #idx("DISP=OLD")#idx("DISP=SHR")
-Batch jobs and TSO editors do not take these turns. mvsMF does not keep them
-away from a data set, and they do not wait for mvsMF. Do not write into a
-library through mvsMF while a job or a TSO user writes into it: the two can
-overwrite each other's members.
+Batch jobs and TSO editors do not take these turns. Only the allocation of MVS
+keeps them apart: while mvsMF writes a sequential data set, it holds it
+exclusively\; while it writes a member, it holds the library shared. A job that
+needs more than that waits until the write has ended, and the console shows
+#cmd("IEF099I"). A job or a user that shares a library can write into it at the
+same time as mvsMF. Do not write into a library through mvsMF while a job or a
+TSO user writes into it: the two can overwrite each other's members.
 
 What a write gets when another program has the data set depends on how that
 program holds it. In the next session, a batch job holds a sequential data set
@@ -264,6 +267,11 @@ write is. A name that is not cataloged answers #cmd("404") with the message
 #cmd("Dataset not found"), and a member that is not in the library answers
 #cmd("404") with #cmd("PDS member not found"). The sections on deleting show
 both.
+
+#note[*A defect* (mvsmf\#715): while another job holds a library exclusively
+(#cmd("DISP=OLD")), a read of a member answers #cmd("404") with #cmd("PDS member
+not found"), also when the member is there. Do not take such an answer as proof
+that the member is gone.]
 
 === A Read That Fails Part-Way <ug-data-readfail>
 
@@ -544,8 +552,9 @@ binary reads of a data set give the same value.
 client chooses to make.]
 
 From mvsMF 1.5.0, the comparison and the write happen in one turn
-(@ug-data-busy). Of two writes that send the same ETag, only one can succeed:
-the other gets #cmd("412"), or #cmd("503") if it does not get its turn in time.
+(@ug-data-busy). Of two writes that send the same ETag, when the first one
+changes the content, the second gets #cmd("412"), or #cmd("503") if it does not
+get its turn in time.
 
 == Renaming a Member <ug-data-rename>
 

@@ -585,13 +585,11 @@ covers it and gives the caller ALTER access, unless its first qualifier is the
 user ID of the caller. mvsMF 1.5.0 does not itself refuse a new name that no
 profile covers, and the rename does not work. On TK5 the answer is #cmd("500")
 with the message #cmd("Rename operation failed"), and nothing is changed. On
-MVS/CE a user who may update the catalog of the new name gets #cmd("204"): the
-data set has the new name, but an ordinary data set can then no longer be
-opened, not even by its owner. A user who may not update that catalog gets
-#cmd("500"), but the data set already has the new name on the volume, and the
-catalog still has the old name. The _mvsMF Reference_ (chapter "Data Set
-Services", section "Repair After a Failed Delete or Rename") shows how to repair
-this.]
+MVS/CE the answer is #cmd("204") and the data set has the new name, but an
+ordinary data set can then no longer be opened, by an administrator either,
+until a profile covers the new name. As delivered, TK5 Update 6 and MVS/CE have
+the profile #cmd("*"), which covers every name (@ug-data-denied), so this does
+not happen there.]
 
 #note[*A defect* (mvsmf\#667): if you may not update the catalog of the new name,
 a rename of a data set to a name of another catalog can answer #cmd("204"), and
@@ -639,6 +637,8 @@ effect. This applies to
 - data sets on more than one volume,
 - password-protected data sets,
 - alias names, and for a rename also data sets that have aliases,
+- for a delete, data sets that the HTTPD address space has allocated, for
+  example through a DD statement of its procedure,
 - catalog entries whose volume is not online, or whose data set is not there,
 - for a rename, generation names (#cmd("GnnnnVnn")),
 - for a rename, a user who may not update the catalog of the new name. As

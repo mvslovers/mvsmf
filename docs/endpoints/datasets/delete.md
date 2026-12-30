@@ -30,7 +30,8 @@ On successful completion, this request returns HTTP status code 204 (No Content)
     - `{"rc":8,"category":6,"reason":11,"message":"Dataset delete failed"}` —
       the scratch or uncatalog failed after the data set was found. The caller
       was authorized and the target existed, so what is left is a data set in
-      use or an I/O error;
+      use, an I/O error, or a scratch that the security product refuses (a data
+      set that no profile covers, on a system without `DATASET *`);
       `MVSMF103E` carries the detail to the operator. (Reason 11 since #319; it
       reported the allocation failure's reason 2 before, which was never right
       for a delete.)
@@ -38,7 +39,7 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 ## Next to other requests
 
 The delete is done by `remove()` of libc370, inside the server. Built with
-libc370 2.30.5 or later, a cataloged non-VSAM data set on one volume is deleted
+libc370 2.30.6 or later, a cataloged non-VSAM data set on one volume is deleted
 with `SCRATCH` and `UNCATALOG` instead of IDCAMS `DELETE`, which could fail
 next to other requests (issue #672).
 
@@ -51,7 +52,10 @@ effect), while other requests allocate or open data sets:
 - a password-protected data set;
 - a catalog entry whose volume is not online, or whose data set is not on that
   volume;
-- an alias name.
+- an alias name;
+- a data set that the HTTPD address space has allocated, for example through a
+  DD statement of the HTTPD procedure. `SCRATCH` would leave that allocation
+  behind, and the name could not be created again.
 
 Delete such a data set when the server is otherwise idle, or with a batch job.
 

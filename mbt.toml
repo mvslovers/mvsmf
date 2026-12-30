@@ -50,12 +50,17 @@ kind = "application"
 # other tasks allocating or opening data sets, a data set rename could hang the
 # whole server and a delete could fail (mvslovers/libc370#975, #672). Other
 # cases still go through IDCAMS. A failed call now returns 8 and sets errno.
-# cc370: libc370 2.8.0 and later need cc370 >= 1.6.0, which finds the IBM
+# 2.30.6: two faults of 2.30.5. remove() of a data set that the address space
+# has allocated kept the allocation, and the name could not be created again;
+# such a data set is deleted with IDCAMS again (mvslovers/libc370#990).
+# rename() to a name without a RAKF profile could leave volume and catalog on
+# different names (mvslovers/libc370#986).
+# cc370:libc370 2.8.0 and later need cc370 >= 1.6.0, which finds the IBM
 # macros in maclib370, and 2.30.0 and later need cc370 >= 1.6.5.
 # 1.6.6: up to 1.6.5 ld370 could leave a section out of a load module
 # without a message and with return code 0 (mvslovers/cc370#1052).
 cc370 = "1.6.6"
-libc370 = "2.30.5"
+libc370 = "2.30.6"
 mbt = "3.2.1"
 
 [dependencies]

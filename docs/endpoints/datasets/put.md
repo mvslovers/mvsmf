@@ -143,8 +143,8 @@ the volume under the new name, and its catalog entry is in the catalog of the ol
 name.
 
 The rename is done by `rename()` of libc370, inside the server. Built with
-libc370 2.30.5 or later, a cataloged non-VSAM data set on one volume is renamed
-with `RENAME`, `CATALOG` and `UNCATALOG` instead of IDCAMS `ALTER`, which could
+libc370 2.30.6 or later, a cataloged non-VSAM data set on one volume is renamed
+with `CATALOG`, `RENAME` and `UNCATALOG` instead of IDCAMS `ALTER`, which could
 stop the server next to other requests (issue #672). Every other case is still
 renamed with IDCAMS `ALTER`, which **can stop the whole server** (no request is
 answered any more and `CANCEL` has no effect) while other requests allocate or

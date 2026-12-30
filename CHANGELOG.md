@@ -28,7 +28,7 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 - Built with cc370 1.6.6, up from 1.6.3. The linker (`ld370`) up to 1.6.5
   could leave a section out of a load module without any message and with
   return code 0 (mvslovers/cc370#1052).
-- Built with libc370 2.30.5, up from 2.29.1. Temporary data set names are now
+- Built with libc370 2.30.6, up from 2.29.1. Temporary data set names are now
   unique in the server's address space: up to libc370 2.30.1 two programs in
   one server could name the same one, and one of them ended with abend S213.
   The data set list uses such a data set (mvslovers/libc370#942). The patterns
@@ -84,15 +84,17 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   has access to.
 - Renaming a data set while the server worked on other requests could stop the
   whole server: no request was answered any more and `CANCEL` had no effect.
-  Deleting one could fail although it was not in use. With libc370 2.30.5 this
+  Deleting one could fail although it was not in use. With libc370 2.30.6 this
   is fixed for a cataloged non-VSAM data set on one volume
   (mvslovers/libc370#975). The other cases still go through IDCAMS and can still
   fail or stop the server next to other requests: VSAM and ISAM data sets, data
   sets on more than one volume, password-protected data sets, a catalog entry
   whose volume is not online or whose data set is not on that volume, and for a
   rename also a generation name (`GnnnnVnn`) as old or new name, a data set
-  that has aliases, and a user who may not update the catalog of the new name.
-  A failed rename or delete of a data set is answered as before; the console
+  that has aliases, and a user who may not update the catalog of the new name;
+  for a delete also a data set that the HTTPD address space has allocated, for
+  example through a DD statement of its procedure. A failed rename or delete of
+  a data set is answered as before. Where it is done without IDCAMS, the console
   message now carries return code 8 (#672).
 - Two requests that wrote the same sequential data set at the same time could
   both be answered 204 while the data set held a mix of both contents. They now
@@ -158,6 +160,13 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
   MVS 3.8j, not in mvsMF: with two CPUs, MVS can lose track of a task that is
   ready to run. 1.4.1 behaves the same way. To avoid it, run the system with
   one CPU; in the tests run so far it did not happen there. (#709)
+- Known limitation, only on systems whose RAKF profiles have no `DATASET *`
+  entry (the profiles TK5 and MVS/CE ship have one): a data set rename to a name
+  that no profile covers, outside the caller's own userid, is not refused up
+  front. On MVS/CE the answer is 204 and the data set has the new name, but it
+  can then not be opened, by an administrator either: reading it answers 500
+  with an S913 abend. It is readable again once a profile covers the new name.
+  TK5 answers 500 and changes nothing. (#661)
 
 ## [1.4.2] - 2026-12-27
 

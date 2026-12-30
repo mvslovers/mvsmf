@@ -1,0 +1,6 @@
+$ for i in $(seq 1 25); do echo "LINE $i"; sleep 1; done |
+  curl -s -u "$MVSMF_USER:$MVSMF_PASS" -X PUT \
+  -H 'Content-Type: text/plain' -H 'Expect:' -T - \
+  -w 'HTTP %{http_code} after %{time_total} seconds\n' \
+  "$MVSMF_URL/zosmf/restfiles/ds/$MVSMF_USER.DEMO.PDS(BIG)"
+HTTP 204 after 25.111334 seconds

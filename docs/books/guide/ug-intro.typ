@@ -217,6 +217,10 @@ mvsMF 1.5.0 changes these behaviours against 1.4.2:
       when mvsMF looks it up for the answer. #cmd("status"), #cmd("retcode") and
       #cmd("class") are then null. Before, the answer was 404.],
       [@ug-jobs-submit],
+    [One request at a time writes a data set, and deletes or renames a member
+      in it. A request that waits 10 seconds for its turn answers 503. Before,
+      parallel uploads into one data set could overwrite each other and still
+      answer 204.], [@ug-data-busy],
   )
 ]
 

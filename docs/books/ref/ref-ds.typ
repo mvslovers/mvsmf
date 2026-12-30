@@ -451,6 +451,10 @@ An open that fails is explained by looking at the catalog:
   )
 ]
 
+#note[*A defect* (mvsmf\#715): while another job holds a library exclusively
+(#cmd("DISP=OLD")), a read of a member answers #cmd("404"), reason 5, also when
+the member is there.]
+
 *Change from mvsMF 1.3.0:* a storage shortage in this check answered
 #cmd("404"), #cmd("PDS member not found"). It answers #cmd("500") now.
 
@@ -560,11 +564,12 @@ mvsMF checks a sequential write in this order: the length of the name
 (#cmd("400")), the JSON type (rename), UPDATE access (#cmd("500")), whether the
 data set is a PDS (#cmd("400"), reason 1), the data type header (#cmd("500")),
 the length header (#cmd("400")), whether the data set exists (#cmd("404"),
-reason 4), #cmd("If-Match") (#cmd("412")), and then the body.
+reason 4), the write lock (#cmd("503") or #cmd("500"), @ref-ds-lock),
+#cmd("If-Match") (#cmd("412")), and then the body.
 
 A member write checks the length of the names, the JSON type, UPDATE access,
 the length header, the data type header, whether the library is cataloged
-(#cmd("404"), reason 4), #cmd("If-Match"), and then the body.
+(#cmd("404"), reason 4), the write lock, #cmd("If-Match"), and then the body.
 
 === The Body <ref-ds-write-body>
 
@@ -636,7 +641,11 @@ of space, the answer is #cmd("500") (reason 3) and the operator message is
 explained like a failed read (@ref-ds-read), with the messages
 #cmd("Cannot open dataset for writing") and
 #cmd("Cannot open dataset member for writing") in the last row, and writes
-#cmd("MVSMF101E"). Other failures while the body is read or written answer
+#cmd("MVSMF101E"). These two texts are the answer for an empty body and, for the
+second, for a member that does not exist yet. When the open fails after the body
+has begun to arrive, the text is #cmd("Error writing record") or
+#cmd("Error writing final record"). A data set that cannot be allocated for
+writing gives the same answers, with #cmd("MVSMF114E") (@ref-ds-lock). Other failures while the body is read or written answer
 #cmd("500") (reason 3) with a text such as #cmd("Error reading data"),
 #cmd("Error writing record"), #cmd("Error writing final record") or
 #cmd("Error writing the last block"). A failure to get storage answers
@@ -649,6 +658,87 @@ body. With #cmd("X-IBM-Return-Etag: true") the response carries #cmd("ETag"),
 the value of the data set after the write, read from the data set again
 (@ref-ds-etag). If a member does not exist, the request creates it. A create
 that fails can leave an empty member.
+
+== One Writer for a Data Set <ref-ds-lock>
+
+#idx("lock", "data set")#idx("ENQ")#idx("MVSLDSW")#idx("503", "data set in use")
+#idx("upload", "concurrent")#idx("alias", "write lock")
+From mvsMF 1.5.0, these requests run one at a time for each data set: a write of
+a sequential data set, a write of a member, a delete of a member, and a rename
+of a member.
+
+- The unit is the data set. All members of a library share one lock. A catalog
+  alias and the real name are the same data set.
+- Reads, lists, a create, and a delete or rename of a whole data set take no
+  lock.
+- A request takes the lock after the checks of access, volume and existence,
+  and before #cmd("If-Match") and the first open for output. It holds it while
+  it receives the body and writes, and releases it after the data set is closed.
+  A successful request releases it before the #cmd("204") is sent.
+- A request that finds the data set taken asks again every 100 ms for up to 10
+  seconds. Requests that wait in mvsMF for one data set get it in the order in
+  which they arrived\; mvsMF keeps this order for up to 32 waiting writers over
+  all data sets. There is no order between mvsMF and another program.
+- A waiting request occupies a worker of HTTPD.
+- A client that stops sending is given up after 10 seconds (#cmd("MVSMF007W")).
+  A client that keeps sending, however slowly, holds the lock until its upload
+  is complete.
+- A lost connection or an abend of the request releases the lock
+  (#cmd("MVSMF917I") after an abend).
+
+#tab(caption: [Answers of a request that does not get the data set])[
+  #table(columns: (1.6in, 1fr),
+    [Answer], [When],
+    [#cmd("503"), reason 14, #cmd("Data set NAME is in use by another write request; try again later")],
+    [The data set was still taken after 10 seconds, or HTTPD is stopping.
+      #cmd("NAME") is the name of the request. Nothing was changed. There is no
+      console message.],
+    [#cmd("500"), reason 15, #cmd("The data set could not be locked for writing; nothing was changed")],
+    [A program that takes no lock holds the data set exclusively
+      (#cmd("MVSMF108E"))\; a catalog alias was redefined while the request
+      waited (#cmd("MVSMF113E"))\; or the lock cannot be requested
+      (#cmd("MVSMF109E"), #cmd("MVSMF112E")). Nothing was changed.],
+    [#cmd("500"), reason 3, #cmd("Error writing record") or a related text],
+    [The request has the lock, but the data set cannot be allocated for output
+      within about a second (#cmd("MVSMF114E")). A sequential data set is
+      allocated exclusively, so a program that holds it shared is enough. A
+      member is written with the library shared. Nothing was written.],
+  )
+]
+
+A program that takes the data set exclusively while a member write waits for its
+turn makes that write answer with #cmd("500"), reason 3,
+#cmd("Cannot open dataset member for writing") instead of reason 15.
+
+*Other programs.* The lock keeps away only programs that request it. Batch jobs
+and TSO editors do not. A member write needs the library only shared, so it can
+run while such a program writes into the same library, and the two can overwrite
+each other's members. A program that is to take turns with mvsMF uses the same
+ENQ:
+
+#tab(caption: [The ENQ of a data set that mvsMF writes])[
+  #table(columns: (1.2in, 1fr),
+    [Item], [Value],
+    [QNAME], [#cmd("MVSLDSW ") (8 characters, the last one a blank)],
+    [RNAME], [44 characters: the real data set name, upper case, padded with
+      blanks, without a member],
+    [Kind], [Exclusive, scope SYSTEM],
+    [Wait], [#cmd("RET=USE") only, every 100 ms, for at most 10 seconds. A
+      program does not queue for the ENQ.],
+  )
+]
+
+The scope is one system. A second system that shares the disk is not kept away.
+
+#idx("FTPD", "write lock")
+FTPD (ftpd) takes this lock from FTPD 1.4.0 for #cmd("STOR"), #cmd("APPE"), and
+for #cmd("DELE") and #cmd("RNTO") of a member (_FTPD Reference_, "One Writer for
+a Data Set"). An earlier FTPD takes no lock: do not write one data set through
+it and through mvsMF at the same time.
+
+*Change from mvsMF 1.4.2:* there was no lock. Writes into one data set that ran
+at the same time could overwrite each other and were still answered with
+#cmd("204").
 
 == ETag and Conditional Requests <ref-ds-etag>
 
@@ -667,7 +757,7 @@ records.
     [Header], [Request], [Effect],
     [#cmd("X-IBM-Return-Etag: true")], [GET, PUT], [Return #cmd("ETag"). The value #cmd("true") is not case sensitive and blanks around it are allowed. On a PUT the ETag is the one of the data set after the write, not of the body.],
     [#cmd("If-None-Match")], [GET], [mvsMF computes the ETag. If the header matches, the answer is #cmd("304") with the headers of every response and #cmd("ETag"), and no body. If not, the read goes on and the response carries #cmd("ETag") as well.],
-    [#cmd("If-Match")], [PUT], [mvsMF computes the ETag before it opens the data set for output. If the header does not match, the answer is #cmd("412") (category 6, rc 8, reason 10, #cmd("The resource was modified since the supplied ETag was created")), and nothing is written. A member that does not exist, or that cannot be read, gives #cmd("412") as well. A data set that does not exist gives #cmd("404").],
+    [#cmd("If-Match")], [PUT], [mvsMF computes the ETag before it opens the data set for output. If the header does not match, the answer is #cmd("412") (category 6, rc 8, reason 10, #cmd("The resource was modified since the supplied ETag was created")), and nothing is written. From mvsMF 1.5.0, the comparison and the write happen under the write lock (@ref-ds-lock). A member that does not exist, or that cannot be read, gives #cmd("412") as well. A data set that does not exist gives #cmd("404").],
   )
 ]
 
@@ -804,7 +894,8 @@ User's Guide_.
 #cmd("DELETE /zosmf/restfiles/ds/{dataset-name}({member-name})")
 
 A data set delete needs ALTER access to the data set. A member delete needs
-UPDATE access to the library. The check comes first. For a data set, mvsMF then
+UPDATE access to the library, and it takes the write lock of the library
+(@ref-ds-lock). The check comes first. For a data set, mvsMF then
 looks the name up in the catalog (#cmd("404"), reason 4) and removes it. For a
 member, mvsMF opens the member (#cmd("404"), reason 5,
 #cmd("PDS member not found")) and removes the entry from the directory. The open
@@ -814,6 +905,10 @@ in an abend S913, and the answer is a refusal (@ref-ds-denied). The
 success is #cmd("204") with the content type #cmd("application/json") and no
 body. A removal that fails answers #cmd("500") (category 6, rc 8, reason 11,
 #cmd("Dataset delete failed")) and writes #cmd("MVSMF103E").
+
+#note[*A defect* (mvsmf\#713): a member delete can answer #cmd("404") (reason
+5) for a member that exists, when a program that takes no lock holds the library
+exclusively for just a moment. Nothing is deleted.]
 
 #idx("expiration date")#idx("EXPDT")#idx("RETPD")
 An expiration date does not protect a sequential or partitioned data set from
@@ -848,7 +943,8 @@ reason 0, #cmd("Storage for the request body could not be obtained")).
 A body without the field that the form needs, or with a name that is too long or
 breaks the name rules, answers #cmd("400") with reason 6. A data set rename
 needs ALTER access to both names, checked before the catalog. A member rename
-needs UPDATE access to the library.
+needs UPDATE access to the library, and it takes the write lock of the library
+(@ref-ds-lock). A data set rename takes no lock.
 
 #note[*A defect* (mvsmf\#661): the new name of a data set rename needs a profile
 that covers it and gives ALTER, unless its first qualifier is the ID of the
@@ -1040,6 +1136,8 @@ column "Cat/rc" gives category and rc.
     [412], [6/8], [10], [#cmd("The resource was modified since the supplied ETag was created")], [@ref-ds-etag.],
     [413], [6/8], [0], [#cmd("The request body is too large")], [A create or rename body of more than 65,536 bytes.],
     [500], [4/8], [0], [#cmd("LMOPEN error")], [A refusal (@ref-ds-denied).],
+    [500], [6/8], [15], [#cmd("The data set could not be locked for writing; nothing was changed")], [@ref-ds-lock.],
+    [503], [6/8], [14], [#cmd("Data set NAME is in use by another write request; try again later")], [@ref-ds-lock.],
     [500], [6/8], [2], [#cmd("Memory allocation failed")], [A read or write could not get storage.],
     [500], [6/8], [3], [various (@ref-ds-write)], [An I/O error, a cut record, a data set with record length 0.],
     [500], [6/8], [8], [#cmd("Rename operation failed")], [@ref-ds-rename.],
@@ -1056,6 +1154,8 @@ column "Cat/rc" gives category and rc.
 
 #idx("messages", "data set services")#idx("MVSMF006E")#idx("MVSMF101E")
 #idx("MVSMF103E")#idx("MVSMF104E")#idx("MVSMF105E")#idx("MVSMF106E")#idx("MVSMF107E")
+#idx("MVSMF108E")#idx("MVSMF109E")#idx("MVSMF110E")#idx("MVSMF111W")
+#idx("MVSMF112E")#idx("MVSMF113E")#idx("MVSMF114E")
 The data set services write these messages to the console. The text of each
 message is in @apx-messages.
 
@@ -1069,6 +1169,13 @@ message is in @apx-messages.
     [#cmd("MVSMF105E")], [A member rename failed.],
     [#cmd("MVSMF106E")], [An I/O error while a data set was read.],
     [#cmd("MVSMF107E")], [A data set filled up during a write\; records were lost.],
+    [#cmd("MVSMF108E")], [A data set could not be allocated to take its write lock.],
+    [#cmd("MVSMF109E")], [The request for a write lock failed.],
+    [#cmd("MVSMF110E")], [A write lock could not be released.],
+    [#cmd("MVSMF111W")], [An allocation of the server could not be freed.],
+    [#cmd("MVSMF112E")], [The allocation for a write lock left no data set name.],
+    [#cmd("MVSMF113E")], [A name stood for another data set after the wait.],
+    [#cmd("MVSMF114E")], [A data set could not be allocated for output.],
   )
 ]
 

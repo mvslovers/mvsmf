@@ -1,0 +1,19 @@
+$ printf 'NEW TEXT\n' | curl -si -u "$MVSMF_USER:$MVSMF_PASS" -X PUT \
+  -H 'Content-Type: text/plain' --data-binary @- \
+  -w '\n%{time_total} seconds\n' \
+  "$MVSMF_URL/zosmf/restfiles/ds/$MVSMF_USER.DEMO.PDS(HELLO)"
+HTTP/1.1 503 Service Unavailable
+Date: Tue, 29 Dec 2026 22:59:14 GMT
+Server: HTTPD Server
+X-Powered-By: MVSLOVERS
+Connection: close
+Content-Type: application/json
+Content-Length: 123
+Cache-Control: no-store
+Pragma: no-cache
+X-Content-Type-Options: nosniff
+Content-Language: en
+Set-Cookie: LtpaToken2=<token>; Path=/; HttpOnly; SameSite=Strict
+
+{"rc":8,"category":6,"reason":14,"message":"Data set IBMUSER.DEMO.PDS is in use by another write request; try again later"}
+10.220221 seconds

@@ -293,6 +293,11 @@ limitation in @ug-data-twocpu.
       The lock stays held, and each later list waits for it with no limit. Each
       waiting list occupies a worker of HTTPD. The other routes are not
       affected. Restart HTTPD.],
+    [Every write of one data set answers 503, or 500 with #cmd("MVSMF109E") on
+      the console, although nobody else writes it;
+      #cmd("MVSMF110E") or #cmd("MVSMF918W") on the console], [The lock of the
+      data set could not be released and is still held (@ug-data-busy). Reads
+      and other data sets are not affected. Restart HTTPD.],
     [A user sees only the jobs of their own], [The class #cmd("JESSPOOL") has no
       profile that gives them READ access to the others (@ug-security).],
     [A request for a UFS file fails with 503], [UFSD is not running, or HTTPD

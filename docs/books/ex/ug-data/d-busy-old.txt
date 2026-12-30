@@ -1,0 +1,6 @@
+$ printf 'NEW TEXT\n' | curl -s -u "$MVSMF_USER:$MVSMF_PASS" -X PUT \
+  -H 'Content-Type: text/plain' --data-binary @- \
+  -w '\nHTTP %{http_code}\n' \
+  "$MVSMF_URL/zosmf/restfiles/ds/$MVSMF_USER.DEMO.SEQ"
+{"rc":8,"category":6,"reason":15,"message":"The data set could not be locked for writing; nothing was changed"}
+HTTP 500

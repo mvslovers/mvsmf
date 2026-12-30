@@ -29,9 +29,11 @@ was installed fresh never saw the id we would have named. A floor belongs in
 prose, where it can be written as a floor.
 
 **Known limitation:** on a system with two CPUs the server can stop answering
-while several data set requests run in parallel. The cause is not yet known;
-1.4.1 behaves the same way. In the tests run so far it did not happen on one
-CPU. ([mvsmf#709](https://github.com/mvslovers/mvsmf/issues/709))
+while several data set requests run in parallel. The cause is a defect in MVS
+3.8j, not in mvsMF: with two CPUs, MVS can lose track of a task that is ready
+to run. 1.4.1 behaves the same way. To avoid it, run the system with one CPU;
+in the tests run so far it did not happen there.
+([mvsmf#709](https://github.com/mvslovers/mvsmf/issues/709))
 
 ## TK5: mvsMF is already there
 

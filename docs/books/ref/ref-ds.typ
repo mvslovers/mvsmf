@@ -1020,7 +1020,10 @@ system.]
 ]
 
 A delete of a data set that the address space has allocated runs IDCAMS because
-IDCAMS also gives up the allocation. The name can then be created again.
+IDCAMS also gives up the allocation. The name can then be created again. This
+does not hold for the second or a later data set of a concatenated DD: it is
+deleted, but it stays allocated, and its name cannot be created again while the
+concatenation exists.
 
 #idx("master catalog", "rename")
 As delivered, TK5 Update 6 and MVS/CE give an ordinary user no update access to

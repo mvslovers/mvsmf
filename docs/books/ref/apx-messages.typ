@@ -161,7 +161,7 @@ record that is too long, produces no console message.
        return code is 8, or the condition code of IDCAMS in the cases of
        @ref-ds-idcams. #cmd("ERRNO=16") means that the data set is in use,
        #cmd("ERRNO=13") that the change was refused. In the cases of
-       @ref-ds-idcams, a data set that is open gives #cmd("ERRNO=5") instead,
+       @ref-ds-idcams, a data set that is in use gives #cmd("ERRNO=5") instead,
        and it is not deleted. With #cmd("ERRNO=5") or
        #cmd("ERRNO=2"), look at the catalog and the volume: the entry and the
        data set may no longer agree (@ref-ds-repair). #cmd("ERRNO=5") can also

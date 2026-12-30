@@ -21,7 +21,8 @@ default, and the HTTPD parameter #cmd("UFS=0") turns it off. When mvsMF cannot g
 chapter answers 503 with the message #cmd("UFSD subsystem not available").
 The data sets of @ug-data do not depend on UFSD.
 
-mvsMF 1.5.0 needs UFSD 1.5.x, not UFSD 2.0 (@ug-install-prereq).
+mvsMF 1.5.0 needs UFSD 1.5.x, not UFSD 2.0. HTTPD 4.7.0 works with UFSD 2.0
+only, so do not upgrade to it while you use these services (@ug-install-prereq).
 
 == The URLs and the Demo Directory <ug-uss-urls>
 

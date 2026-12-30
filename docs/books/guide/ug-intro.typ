@@ -96,14 +96,15 @@ names these products as dependencies:
   #table(columns: (1.2in, 1.1in, 1fr),
     [Product], [Version], [Used for],
     [HTTPD (httpd)], [4.2.0 or later], [The web server that runs mvsMF. The
-      login service needs a function that HTTPD has from 4.2.0. HTTPD 4.5.1 or
-      later is advised (@ug-install-httpd-login).],
+      login service needs a function that HTTPD has from 4.2.0. HTTPD 4.6.0 is
+      advised (@ug-install-httpd-login). With the UNIX file services, not
+      HTTPD 4.7.0 (@ug-install-prereq).],
     [crypto370], [1.0.0 or later], [A library of cryptographic functions. mvsMF
       uses its base64 coding for the token of the login.],
     [UFSD (ufsd)], [built against 1.5.1 (client library)], [The file systems
       behind the UNIX file services. mvsMF 1.5.0 needs UFSD 1.5.x, not
-      UFSD 2.0. Run the UFSD 1.5.2 server with it
-      (@ug-install-prereq).],
+      UFSD 2.0. Run the UFSD 1.5.4 server or a later
+      1.5 level with it (@ug-install-prereq).],
   )
 ]
 

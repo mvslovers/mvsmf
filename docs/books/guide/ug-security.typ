@@ -326,10 +326,10 @@ documentation of RAKF says how to add them.
 === Which Identity Does Work Run Under <ug-security-identity>
 
 #idx("identity")
-Every request runs under the user ID of the caller. A job that a client
-submits runs as that user too: mvsMF replaces any #cmd("USER=") on the JOB
-statement with the user ID of the caller and adds the password of the caller.
-The owner of the new job is the caller.
+What a request does is authorized for the user ID of the caller. A job that a
+client submits runs as that user too: mvsMF replaces any #cmd("USER=") on the
+JOB statement with the user ID of the caller and adds the password of the
+caller. The owner of the new job is the caller.
 
 === A Security Product That Accepts Any User ID <ug-security-open>
 

@@ -82,7 +82,7 @@ this appendix. They are in the chapters of the routes (@ref-ds, @ref-uss,
        skips the route. This is a fault of the build. Report it.],
     [#cmd("MVSMF003E")], [#cmd("MIDDLEWARE TABLE FULL, LIMIT %d REACHED")],
       [mvsMF tried to register more middleware than the table holds (10).
-       Middleware after the limit does not run. The middleware that sets the
+       Middleware after the limit does not run. The middleware that takes over the
        identity of the user is one of them. This is a fault of the build.
        Report it.],
     [#cmd("MVSMF004E")], [#cmd("ROUTER OR SESSION POINTER IS NULL")],
@@ -98,9 +98,12 @@ this appendix. They are in the chapters of the routes (@ref-ds, @ref-uss,
     [#cmd("MVSMF006E")], [#cmd("STORAGE ALLOCATION FAILED FOR %s")],
       [A storage request failed. #cmd("%s") names what mvsMF wanted to
        allocate: #cmd("THE REQUEST BODY"), #cmd("THE JCL LINE TABLE"),
-       #cmd("A SPOOL BLOCK") (the diagnostic endpoint), #cmd("THE MEMBER LIST")
-       or #cmd("THE DATA SET LIST"). The request fails. For the list of data
-       sets the answer is status 500, not an empty list. The address space is
+       #cmd("A SPOOL BLOCK") (the diagnostic endpoint), #cmd("THE MEMBER LIST"),
+       #cmd("THE DATA SET LIST") or #cmd("THE SERVER CONTEXT"). The request
+       fails. For the list of data sets the answer is status 500, not an empty
+       list. #cmd("THE SERVER CONTEXT") is the storage in which mvsMF keeps data
+       across requests. Without it the answer is status 500, before the request
+       does anything. The address space is
        short of storage. Check the region of HTTPD and look for a leak. The
        function #cmd("storage") of the diagnostic endpoint shows the free
        storage of a development build (@ref-test-storage). For a request body,

@@ -24,15 +24,16 @@ The installation needs these parts on the system:
     [MVS 3.8j with SMP4], [The install job uses the SMP4 procedures #cmd("SMPREC")
       and #cmd("SMPAPP"), and the TSO command #cmd("RECEIVE") for the two
       XMIT files.],
-    [HTTPD 4.2.0 or later, 4.5.1 or later advised], [mvsMF is a CGI module of
+    [HTTPD 4.2.0 or later, 4.6.0 advised], [mvsMF is a CGI module of
       HTTPD. It calls the entry #cmd("http_new_session") that HTTPD 4.2.0
       introduced. There is no test for the entry at run time, so the floor is
       yours to check. The banner #cmd("HTTPD000I") shows the version of HTTPD
-      (@ug-ops-start). Run HTTPD 4.5.1 or later: see @ug-install-httpd-login.],
-    [UFSD 1.5.2], [Only the UFS file service needs it (@ug-uss). The data set,
+      (@ug-ops-start). Run HTTPD 4.6.0: see @ug-install-httpd-login. With the
+      UNIX file services, do not upgrade to HTTPD 4.7.0 (see the note below).],
+    [UFSD 1.5.4 or a later 1.5 level], [Only the UFS file service needs it (@ug-uss). The data set,
       job and console services do not depend on it. mvsMF is built against the
-      client library of UFSD 1.5.1. The server to run is UFSD 1.5.2 (see the
-      note below). mvsMF 1.5.0 needs UFSD 1.5.x, not UFSD 2.0.],
+      client library of UFSD 1.5.1. mvsMF 1.5.0 needs UFSD 1.5.x, not UFSD 2.0
+      (see the notes below).],
     [RAKF], [What a request does is authorized for the caller, whose identity HTTPD
       resolves from the user ID and the password or the token. The job access
       described in @ug-install-upgrade needs RAKF 2.0.0 or later. So do the
@@ -48,7 +49,15 @@ The installation needs these parts on the system:
 
 #note[*mvsMF 1.5.0 needs UFSD 1.5.x, not UFSD 2.0.* It is built against UFSD
 1.5.1 or later, and the build refuses UFSD 2.0 and later. Install a UFSD of the
-1.5 line if you want the UNIX file services with mvsMF 1.5.0.]
+1.5 line if you want the UNIX file services with mvsMF 1.5.0. The file services
+do not find a UFSD 2.0 server.]
+
+#idx("HTTPD", "level 4.7.0")
+#note[*With the UNIX file services, do not upgrade to HTTPD 4.7.0.* HTTPD 4.7.0
+works with UFSD 2.0 only, and mvsMF 1.5.0 does not work with UFSD 2.0. mvsMF
+1.5.0 was not tried with HTTPD 4.7.0. The release page of HTTPD 4.7.0 at
+`github.com/mvslovers/httpd/releases/tag/v4.7.0` names security points that
+stay open on 4.6.0.]
 
 #note[The floors of HTTPD and UFSD are prose. SMP4 cannot express a floor: a
 prerequisite (#cmd("REQ")) in a SYSMOD means one exact level. The SYSMOD
@@ -56,17 +65,22 @@ prerequisite (#cmd("REQ")) in a SYSMOD means one exact level. The SYSMOD
 either. crypto370 and the C library are linked into the load module of mvsMF.
 They need no installation of their own.]
 
-#note[*Run the UFSD 1.5.2 server for the file services.* UFSD servers before
+#note[*Run the UFSD 1.5.4 server or a later 1.5 level.* UFSD servers before
 1.5.2 could give one disk block to two files while a file was being written.
 The write reported success, and the file held another file's data in that
 block. This was measured on UFSD 1.4.0 and 1.5.1, and every release since 1.3.0
 is assumed to be affected. mvsMF writes UFS files through that server, so a
 #cmd("PUT") to a UFS file can be hit. UFSD 1.5.2 stops it. It does not undo
 it: compare files written earlier with a copy, or write them again. The
-operator command #cmd("F UFSD,REBUILD") is not a repair. The fix is in the
-server. mvsMF needs no rebuild, because UFSD 1.5.2 leaves the client library
-unchanged. The steps and details are on the UFSD 1.5.2 release page at
+operator command #cmd("F UFSD,REBUILD") is not a repair. The steps and details
+are on the UFSD 1.5.2 release page at
 `github.com/mvslovers/ufsd/releases/tag/v1.5.2`.
+
+UFSD 1.5.3 and 1.5.4 fix further faults that lose or overwrite file data
+without a report. Read their release pages before you upgrade UFSD. For the
+fixes in the server mvsMF needs no rebuild. One fix of UFSD 1.5.4
+is in the client library and therefore not in mvsMF 1.5.0: a UFS write that
+runs short of storage while it opens the file can leave the file empty.
 
 The client library of UFSD 1.5.1 reports failures that the 1.4.0 library hid. A
 file request that could answer success with mvsMF 1.3.0 can now
@@ -83,7 +97,7 @@ completion word of the job that a JES2 usermod writes. On a JES2 without that
 usermod the field #cmd("retcode") is null for jobs that ran (see @ug-jobs).
 
 #idx("HTTPD", "login check")
-=== Why HTTPD 4.5.1 <ug-install-httpd-login>
+=== Why not an HTTPD before 4.5.1 <ug-install-httpd-login>
 
 mvsMF does no login check of its own. It takes the identity of every caller
 from HTTPD. From HTTPD 4.5.1, HTTPD checks at login that the answer of the
@@ -791,7 +805,7 @@ names carry 1.4.0. It is a package of one install job: that job runs the
 #cmd("ACCEPT") in the same run as the #cmd("APPLY"), and it has no accept job.
 Do these steps in this order, then continue with 1.5.0 as above.
 
-+ *Check HTTPD.* HTTPD must be 4.2.0 or later, and 4.5.1 or later is advised
++ *Check HTTPD.* HTTPD must be 4.2.0 or later, and 4.6.0 is advised
   (@ug-install-prereq, @ug-install-httpd-login).
 + *Prepare the job profiles.* Version 1.4.0 decides which jobs a user may see,
   read and purge with the RACF class #cmd("JESSPOOL"). The commands that define

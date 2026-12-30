@@ -382,8 +382,8 @@ To cure it:
 
 Do not define a user #cmd("HTTPPRB"): the test uses it at every start. A login
 as #cmd("STC") is always refused, because that account belongs to the started
-tasks. A HTTPD before 4.5.1 has no test and no #cmd("HTTPD042W")\; run 4.5.1 or
-later where RAKF 1.2.x is in use (@ug-install-prereq).
+tasks. A HTTPD before 4.5.1 has no test and no #cmd("HTTPD042W")\; where RAKF
+1.2.x is in use, do not run one (@ug-install-prereq).
 
 == Controlling Access to Data Sets <ug-security-dsn>
 

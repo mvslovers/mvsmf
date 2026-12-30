@@ -12,8 +12,10 @@ conventions of requests and error reports are in @ref-auth and @ref-conv. The
 data set services have their own chapter, @ref-ds.
 
 The text describes mvsMF 1.5.0. The file services need UFSD (mvsMF is built
-against the client library of UFSD 1.5.1, and the server to run is UFSD 1.5.2)
-and HTTPD 4.2.0 or later. mvsMF 1.5.0 needs UFSD 1.5.x, not UFSD 2.0.
+against the client library of UFSD 1.5.1, and the server to run is UFSD 1.5.4 or
+a later 1.5 level) and HTTPD 4.2.0 or later. mvsMF 1.5.0 needs UFSD 1.5.x, not
+UFSD 2.0. HTTPD 4.7.0 works with UFSD 2.0 only: do not use it for these
+services.
 
 == Endpoints <ref-uss-summary>
 
@@ -416,7 +418,7 @@ The header #cmd("X-IBM-Return-Etag") accepts #cmd("true") in any case.
     [Size of a file], [(16 + B / 4) x B bytes for the block size B of the file system. For B = 4096: 4,259,840 bytes (4.0625 MiB). For B = 512: 73,728 bytes. For B = 8192: 16,908,288 bytes. A file has 16 direct blocks and one block of indirect addresses of 4 bytes each.],
     [Failure at the limit], [500, category 8, #cmd("No space left on device"). The same answer is given when the file system has no free block. The file keeps the bytes that fitted.],
     [Entries of a directory], [A directory uses 16 direct blocks, with 64 bytes for each entry, including #cmd(".") and #cmd(".."). For B = 4096: 1024 entries. Creating an entry in a full directory gives the same 500.],
-    [Name of a file or directory], [A UFSD 1.5.2 server holds a name of at most 59 characters in a directory entry, so it cannot create a longer one. UFSD 2.0 allows names of up to 255 characters. mvsMF itself sets no limit on the name of a file it reads or lists; the path is the limit.],
+    [Name of a file or directory], [A UFSD 1.5 server holds a name of at most 59 characters in a directory entry, so it cannot create a longer one. UFSD 2.0 allows names of up to 255 characters. mvsMF itself sets no limit on the name of a file it reads or lists; the path is the limit.],
     [Path in the URL], [254 characters after #cmd("/zosmf/restfiles/fs/"). A new file of 252 characters or more needs the client library of UFSD 2.0 (@ref-uss-create).],
     [Body of a request], [The content of a file: less than 16,777,216 bytes. A body in JSON (create, chtag): at most 65,536 bytes (@ref-uss-body).],
     [Items of a listing], [1000, unless #cmd("X-IBM-Max-Items") says otherwise.],

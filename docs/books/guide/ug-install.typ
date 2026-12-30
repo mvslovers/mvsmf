@@ -907,7 +907,7 @@ every console request with the 500 of @ug-errors.
 
 #idx("HASPCKPT")#idx("HASPACE1")#idx("JES2", "checkpoint")
 The jobs service reads the JES2 checkpoint and spool data sets. mvsMF 1.5.0 is
-linked with libc370 2.30.5. The library uses the data definitions
+linked with libc370 2.30.6. The library uses the data definitions
 #cmd("HASPCKPT") and #cmd("HASPACE1") of the HTTPD procedure when they exist.
 Without them it allocates #cmd("SYS1.HASPCKPT") and #cmd("SYS1.HASPACE") by name.
 So a standard JES2 with the data set prefix #cmd("SYS1") needs nothing. A JES2

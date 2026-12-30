@@ -950,20 +950,18 @@ needs UPDATE access to the library, and it takes the write lock of the library
 #note[*A defect* (mvsmf\#661): the new name of a data set rename needs a profile
 that covers it and gives ALTER, unless its first qualifier is the ID of the
 user. mvsMF 1.5.0 does not itself refuse a new name that no profile covers, and
-the rename does not work. On TK5 the answer is #cmd("500") (reason 8), nothing is
-changed, and mvsMF writes #cmd("MVSMF104E"). On MVS/CE the result depends on the
-catalog of the new name:
+the rename does not work:
 
-- A user who may update that catalog gets #cmd("204"). The data set has the new
-  name, but an ordinary data set can then no longer be opened, not even by its
-  owner: a read ends in #cmd("500") after an abend S913.
-- A user who may not update it, for example an ordinary user with a new name in
-  the master catalog, gets #cmd("500") (reason 8) and #cmd("MVSMF104E"). The
-  data set already has the new name on the volume, and the catalog still has the
-  old name. A read of the old name then ends in #cmd("500") after an abend S213,
-  and a delete of it fails. A second rename of the old name answers
-  #cmd("204"), but it renames only the catalog entry. Repair the catalog as in
-  @ref-ds-repair, and define a profile that covers the new name.]
+- On TK5 the answer is #cmd("500") (reason 8), nothing is changed, and mvsMF
+  writes #cmd("MVSMF104E").
+- On MVS/CE the answer is #cmd("204"), and the data set has the new name. But an
+  ordinary data set can then no longer be opened, by an administrator either: a
+  read ends in #cmd("500") after an abend S913. The data set can be read again
+  once a profile covers the new name. For a new name of another catalog, see
+  also the defect mvsmf\#667 below.
+
+As delivered, TK5 Update 6 and MVS/CE have the profile #cmd("*") in the class
+#cmd("DATASET"), which covers every name, so this does not happen there.]
 
 #tab(caption: [Statuses of the rename request])[
   #table(columns: (0.6in, 0.5in, 1fr),
@@ -1014,11 +1012,15 @@ system.]
     [A password-protected data set], [yes], [yes],
     [A catalog entry whose volume is not online, or whose data set is not on that volume], [yes], [yes],
     [An alias name], [yes], [yes],
+    [A data set that the HTTPD address space has allocated, for example through a DD statement of its procedure], [yes], [no],
     [A data set that has aliases], [no], [yes],
     [A generation name (#cmd("GnnnnVnn")) as the old or the new name], [no], [yes],
     [A user who may not update the catalog of the new name], [no], [yes],
   )
 ]
+
+A delete of a data set that the address space has allocated runs IDCAMS because
+IDCAMS also gives up the allocation. The name can then be created again.
 
 #idx("master catalog", "rename")
 As delivered, TK5 Update 6 and MVS/CE give an ordinary user no update access to
@@ -1034,19 +1036,21 @@ or do it with a batch job.
 
 === Repair After a Failed Delete or Rename <ref-ds-repair>
 
-#idx("catalog", "repair")#idx("NOSCRATCH")#idx("DEFINE NONVSAM")
-For an ordinary data set, mvsMF changes the volume first and the catalog
-second. When the second step fails and cannot be undone, or the server ends
-between the two steps, the catalog and the volume no longer agree. Check both
-names with IDCAMS #cmd("LISTCAT") and look at the volume. Then repair the catalog
-with IDCAMS in a batch job:
+#idx("catalog", "repair")#idx("NOSCRATCH")
+For an ordinary data set, a delete removes the data set from the volume first
+and its catalog entry second. A rename catalogs the new name first, then renames
+the data set on the volume, and removes the old entry last. When a step fails and
+the steps before it cannot be undone, or the server ends between two steps, the
+catalog and the volume no longer agree. Check the names with IDCAMS
+#cmd("LISTCAT") and look at the volume. Then repair the catalog with IDCAMS in a
+batch job:
 
 #tab(caption: [Repair of the catalog])[
-  #table(columns: (1fr, 1.6fr),
+  #table(columns: (1.6fr, 1fr),
     [State], [Repair],
     [A delete removed the data set, and its catalog entry is still there.], [#cmd("DELETE ")#var("name")#cmd(" NOSCRATCH")],
-    [The data set has the new name on the volume, and the catalog still has the old name.], [#cmd("DELETE ")#var("oldname")#cmd(" NOSCRATCH"). If the new name is not cataloged, #cmd("DEFINE NONVSAM(NAME(")#var("newname")#cmd(") DEVICETYPES(")#var("type")#cmd(") VOLUMES(")#var("volser")#cmd("))").],
     [A rename left the data set under the old name, and the new name is cataloged too.], [#cmd("DELETE ")#var("newname")#cmd(" NOSCRATCH")],
+    [The data set has the new name on the volume, and the old name is still cataloged too.], [#cmd("DELETE ")#var("oldname")#cmd(" NOSCRATCH")],
   )
 ]
 

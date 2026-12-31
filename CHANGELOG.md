@@ -9,7 +9,7 @@ statically linked C runtime, so the libc370 version named in an entry below is
 the one *this* module was built against. Relinking the server does not change
 it, and `HTTPD005I` reports the server's, not mvsMF's.
 
-## [1.5.0] - 2026-12-30
+## [1.5.0] - 2026-12-31
 
 A release about requests that run at the same time. Up to 1.4.2, parallel
 writes into one data set could mix or lose content although every upload was

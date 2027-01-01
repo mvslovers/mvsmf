@@ -1397,18 +1397,11 @@ quit:
 // UFSD return code the walk hands back -- ufs_last_rc() names it, and a failure
 // that left none behind is an I/O error rather than a success.
 //
-// Depth: the walk keeps one 256-byte path buffer and one open directory per
-// level, and a path of at most 255 characters holds at most 127 levels, so a
-// worst-case tree costs about 127 * (256 + frame) bytes of stack, 40 KB.
-// A child path of 256 characters or more ends the walk with
-// UFSD_RC_NAMETOOLONG ("Path name too long", 400), the answer an over-long
-// request path gets from uss_build_path()'s callers (#549).
+// They need libufs 2.1.0 and a UFSD of that level. An older UFSD answers the
+// first of them, the open of the target, with UFSD_RC_NOTIMPL: nothing is
+// removed, and there is no second way to do it.
 //
 
-typedef char uss_del_path_max_matches[
-	(USS_DEL_PATH_MAX == UFS_PATH_MAX) ? 1 : -1];
-typedef char uss_del_nametoolong_matches[
-	(USS_DEL_NAMETOOLONG == UFSD_RC_NAMETOOLONG) ? 1 : -1];
 typedef char uss_del_io_matches[(USS_DEL_IO == UFSD_RC_IO) ? 1 : -1];
 typedef char uss_del_eacces_matches[
 	(USS_DEL_EACCES == UFSD_RC_EACCES) ? 1 : -1];
@@ -1426,7 +1419,7 @@ __asm__("\n&FUNC    SETC 'uss_del_open'");
 static void *
 uss_del_open(void *ctx, const char *path, int *rc)
 {
-	UFSDDESC *dd = ufs_diropen((UFS *) ctx, path, NULL);
+	UFSDDESC *dd = ufs_ldiropen((UFS *) ctx, path);
 
 	if (!dd) {
 		*rc = uss_del_rc((UFS *) ctx);
@@ -1434,10 +1427,20 @@ uss_del_open(void *ctx, const char *path, int *rc)
 	return dd;
 }
 
-// ufs_dirread() answers NULL at the end of the directory and on a failed
-// read alike, and keeps no error state to tell them apart. A listing that
-// stopped short leaves the directory non-empty, so the ufs_rmdir() that
-// follows fails with NOTEMPTY and the walk reports that.
+__asm__("\n&FUNC    SETC 'uss_del_openat'");
+static void *
+uss_del_openat(void *ctx, const void *dir, const char *name, int *rc)
+{
+	UFSDDESC *dd = ufs_diropenat((UFS *) ctx, (const UFSDDESC *) dir, name);
+
+	if (!dd) {
+		*rc = uss_del_rc((UFS *) ctx);
+	}
+	return dd;
+}
+
+// ufs_dirread() has no failure of its own: libufs reads the whole directory
+// when it is opened, and a read that fails then fails the open.
 __asm__("\n&FUNC    SETC 'uss_del_next'");
 static const char *
 uss_del_next(void *dir, int *is_dir)
@@ -1458,11 +1461,20 @@ uss_del_close(void *dir)
 	ufs_dirclose(&dd);
 }
 
-__asm__("\n&FUNC    SETC 'uss_del_remove'");
+__asm__("\n&FUNC    SETC 'uss_del_removeat'");
 static int
-uss_del_remove(void *ctx, const char *path)
+uss_del_removeat(void *ctx, const void *dir, const char *name)
 {
-	return ufs_remove((UFS *) ctx, path) == 0 ? 0 : uss_del_rc((UFS *) ctx);
+	return ufs_removeat((UFS *) ctx, (const UFSDDESC *) dir, name) == 0
+		? 0 : uss_del_rc((UFS *) ctx);
+}
+
+__asm__("\n&FUNC    SETC 'uss_del_rmdirat'");
+static int
+uss_del_rmdirat(void *ctx, const void *dir, const char *name)
+{
+	return ufs_rmdirat((UFS *) ctx, (const UFSDDESC *) dir, name) == 0
+		? 0 : uss_del_rc((UFS *) ctx);
 }
 
 __asm__("\n&FUNC    SETC 'uss_del_rmdir'");
@@ -1473,15 +1485,42 @@ uss_del_rmdir(void *ctx, const char *path)
 }
 
 static const USS_DEL_OPS uss_del_ops = {
-	uss_del_open, uss_del_next, uss_del_close, uss_del_remove, uss_del_rmdir
+	uss_del_open, uss_del_openat, uss_del_next, uss_del_close,
+	uss_del_removeat, uss_del_rmdirat, uss_del_rmdir
 };
+
+// The answer to a walk that stopped. Three of its failures need words of
+// their own; the others are the ones of any USS request.
+__asm__("\n&FUNC    SETC 'uss_del_failed'");
+static int
+uss_del_failed(Session *session, int urc)
+{
+	switch (urc) {
+	case USS_DEL_TOODEEP:
+		return sendErrorResponse(session, 400, 2, 8, 1,
+			"Directory tree is too deep for a recursive delete",
+			NULL, 0);
+	case UFSD_RC_NOTIMPL:
+		return sendErrorResponse(session, 500, 10, 8, 1,
+			"Recursive delete needs UFSD 2.1.0 or later", NULL, 0);
+	case UFSD_RC_XDEV:
+		return sendErrorResponse(session,
+			ufsd_rc_to_http(urc), ufsd_rc_to_category(urc), 8, 1,
+			"A file system is mounted below the directory", NULL, 0);
+	default:
+		return sendErrorResponse(session,
+			ufsd_rc_to_http(urc), ufsd_rc_to_category(urc), 8, 1,
+			ufsd_rc_message(urc), NULL, 0);
+	}
+}
 
 //
 // ussDeleteHandler — DELETE /zosmf/restfiles/fs/{*filepath}
 //
-// Deletes a file or directory. Strategy:
+// Deletes a file or directory. A path that ends in "." or ".." is refused
+// before anything is done. Strategy:
 // 1. Try ufs_remove() first (works for regular files)
-// 2. If ISDIR (RC 40): use ufs_rmdir() or uss_recursive_delete()
+// 2. If ISDIR (RC 40): use ufs_rmdir() or uss_delete_tree()
 //    depending on X-IBM-Option: recursive header
 // 3. Any other non-zero rc is reported from ufs_last_rc() — NOFILE (28)
 //    for a path that is not there, so no existence probe is needed.
@@ -1510,6 +1549,11 @@ int ussDeleteHandler(Session *session)
 	if (!uss_build_path(abspath, sizeof(abspath), raw_path)) {
 		return sendErrorResponse(session, 400, 2, 8, 1,
 			"Path name too long", NULL, 0);
+	}
+
+	if (uss_del_dot_target(abspath)) {
+		return sendErrorResponse(session, 400, 2, 8, 1,
+			"Path must not end in '.' or '..'", NULL, 0);
 	}
 
 	// Check X-IBM-Option header for recursive delete
@@ -1541,6 +1585,9 @@ int ussDeleteHandler(Session *session)
 	// Path is a directory — use rmdir or recursive delete
 	if (is_recursive) {
 		urc = uss_delete_tree(ufs, &uss_del_ops, abspath);
+		if (urc != UFSD_RC_OK) {
+			return uss_del_failed(session, urc);
+		}
 	} else {
 		urc = ufs_rmdir(ufs, abspath) == 0 ? UFSD_RC_OK : uss_del_rc(ufs);
 	}

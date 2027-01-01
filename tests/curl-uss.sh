@@ -1726,6 +1726,72 @@ HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
 
 assert_http_status "404" "$HTTP_CODE" "nested: nested file gone after recursive delete"
 
+echo ""
+echo "--- Delete: a path that ends in . or .. is refused ---"
+# HTTPD refuses such a path itself; what counts here is that nothing is removed.
+
+DOT_DIR="${WORK_DIR}/dot"
+
+uss_mk() {	# uss_mk <file|directory> <path>
+	curl -s -o /dev/null -X POST -K "$MVSMF_CURLRC" \
+		-H "Content-Type: application/json" \
+		-d "{\"type\":\"$1\"}" \
+		"${BASE_URL}/zosmf/restfiles/fs$2"
+}
+
+uss_mk directory "$DOT_DIR"
+uss_mk directory "${DOT_DIR}/sub"
+uss_mk file "${DOT_DIR}/sub/keep.txt"
+
+for DOT_PATH in "${DOT_DIR}/sub/." "${DOT_DIR}/sub/.." "${DOT_DIR}/sub/./"; do
+	# --path-as-is: curl would resolve the dots itself
+	HTTP_CODE=$(curl -s --path-as-is -w '%{http_code}' -o /dev/null \
+		-X DELETE -K "$MVSMF_CURLRC" -H "X-IBM-Option: recursive" \
+		"${BASE_URL}/zosmf/restfiles/fs${DOT_PATH}")
+	assert_http_status "400" "$HTTP_CODE" "recursive delete of ${DOT_PATH#"$DOT_DIR"/}"
+done
+
+HTTP_CODE=$(curl -s --path-as-is -w '%{http_code}' -o /dev/null \
+	-X DELETE -K "$MVSMF_CURLRC" \
+	"${BASE_URL}/zosmf/restfiles/fs${DOT_DIR}/sub/.")
+assert_http_status "400" "$HTTP_CODE" "delete of sub/. without recursive"
+
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -K "$MVSMF_CURLRC" \
+	"${BASE_URL}/zosmf/restfiles/fs${DOT_DIR}/sub/keep.txt")
+assert_http_status "200" "$HTTP_CODE" "the refused deletes removed nothing"
+
+cleanup_recursive "$DOT_DIR"
+
+echo ""
+echo "--- Recursive delete: depth limit (24 directory levels) ---"
+
+# The directory of the request is level 1: 23 below it is the deepest tree.
+DEEP_DIR="${WORK_DIR}/deep"
+DEEP_PATH="$DEEP_DIR"
+uss_mk directory "$DEEP_PATH"
+for _ in $(seq 2 24); do
+	DEEP_PATH="${DEEP_PATH}/d"
+	uss_mk directory "$DEEP_PATH"
+done
+uss_mk file "${DEEP_PATH}/bottom.txt"
+
+# One level more: refused
+uss_mk directory "${DEEP_PATH}/d"
+BODY=$(curl -s -w '\n%{http_code}' -X DELETE -K "$MVSMF_CURLRC" \
+	-H "X-IBM-Option: recursive" "${BASE_URL}/zosmf/restfiles/fs${DEEP_DIR}")
+assert_http_status "400" "${BODY##*$'\n'}" "25 levels are refused"
+assert_json_field "${BODY%$'\n'*}" ".message" \
+	"Directory tree is too deep for a recursive delete" "the message says why"
+
+cleanup "${DEEP_PATH}/d"
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -X DELETE -K "$MVSMF_CURLRC" \
+	-H "X-IBM-Option: recursive" "${BASE_URL}/zosmf/restfiles/fs${DEEP_DIR}")
+assert_http_status "204" "$HTTP_CODE" "24 levels are removed"
+
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -K "$MVSMF_CURLRC" \
+	"${BASE_URL}/zosmf/restfiles/fs?path=${DEEP_DIR}")
+assert_http_status "404" "$HTTP_CODE" "the deep tree is gone"
+
 # =========================================================================
 # Path name too long: the same condition on every verb (issue #248)
 # =========================================================================

@@ -175,6 +175,7 @@ HTTP Request → cgistart (@@START, autocalled from httpd's libhttpd.a) → mvsm
 - **hostparse.c**: Splits a `Host` header value into a host name and a port (`parse_host_name()`, `parse_port_string()`) and checks a port (`validate_port()`: digits only, 1..65535). Used by `infoapi.c` for `zosmf_hostname` / `zosmf_port` of `/zosmf/info` (#175, #260) and for its `X-Forwarded-Port` fallback; a non-zero return means the caller must fall back to its default. An IPv6 literal is not handled (see `hostparse.h`). Host test: `test/host/tsthost.c`.
 - **jclines.c**: `grow_lines_arrays()` grows the JCL line table (a buffer of 81-byte slots plus the pointer array over it) for the submit paths in `jobsapi.c` (`submit_file()`, `submit_jcl_content()`). The order of its two reallocs is the fix for #220: on failure the caller's table is still valid at its old capacity. Host test: `test/host/tstjcln.c`, with a fault-injecting `realloc`.
 - **reclines.c**: The byte-stream-to-record state machine of the text PUT paths in `dsapi.c` (`datasetPutHandler()` and `memberPutHandler()`, each for Content-Length and chunked): `recline_init()`, `recline_put()`, `recline_flush()`. LF, CR and CRLF end a record, a blank line becomes one blank record (#233), an overlong line is truncated and flagged instead of failing (#243), and the state survives a chunk boundary. It works on ASCII bytes, before `write_record()` translates. Host test: `test/host/tstrecl.c`.
+- **bodyrecv.c**: The loop that receives a request body and its wait limits per request (#741): `recv_body_some()`, `recv_body_all()`, behind `receive_raw_some()` / `receive_raw_data()` in `common.c`. The only place mvsMF reads the socket. Host test: `test/host/tstbrecv.c`.
 - **spoolln.c**: `spool_line_action()`, the per-record decision of the spool walk in `jobsapi.c` (`do_print_sysout_line()`): stop at the record-count cap (#158), and in JESJCLIN skip records that are not card images (JES2's pointer record behind every in-stream `DD *`, #314). A skipped record must not count toward the cap. Host test: `test/host/tstspln.c`.
 - *(No `xlate.c`)* — the EBCDIC/ASCII tables live in libhttpd and are reached via `httpx->xlate_*`. See **Codepage Override**.
 - **testapi.c**: Internal `/zosmf/test` endpoint for exercising libc370 functions in isolation (`fn=version`, `fn=mtt`, `fn=cmd`, catalog/DSCB probes, …). The CGI launcher (`cgistart`, providing `@@START`) is autocalled from httpd's `libhttpd.a`; this repo carries no launcher of its own.
@@ -368,9 +369,20 @@ No function of it returns session data. Suites that need a probe ask
 
 ### Known Platform Bugs
 
-The MVS 3.8j TCP/IP stack has a ring buffer bug that corrupts data when a multi-byte `recv()` call spans the internal buffer wrap-around point. Corrupted reads return replayed data from earlier in the stream. Single-byte `recv()` calls are not affected because they never cross the boundary.
+**No read from a socket takes more than 256 bytes at once**
+(mvslovers/libc370#154). Hercules moves the data of a socket read in pieces of
+256 bytes, and a page fault in the target buffer after the first piece restarts
+the copy from its beginning: the data arrives doubled. A read of up to 256
+bytes cannot be hit. This is not a fault of the MVS TCP/IP stack, and it was
+why larger caps (4096, 2048) looked like a fix and then failed.
 
-The `receive_raw_data()` function in `jobsapi.c` works around this by reading one byte at a time from the socket (same approach as the HTTPD's `http_getc`). **Do not change `receive_raw_data()` to use larger recv sizes** — any multi-byte recv will reintroduce data corruption for large request bodies (see PR #22 and Issue #42).
+mvsMF reads the socket in one place only, `src/bodyrecv.c`
+(`RECV_PIECE_MAX`), and libc370's `recv()` splits at 256 bytes as well. **Do not
+raise either limit**: no guest can tell a patched Hercules from an unpatched
+one. `receive_raw_data()` still reads one byte per `recv()` (#594 changes that).
+
+How long a request may wait for its body is limited per request (#741); the
+limits are in `include/bodyrecv.h`.
 
 ### Sending — `send_all()` is the only way out
 
@@ -405,7 +417,7 @@ What it depends on that fails silently if broken (the ECB, `CSTATE_DONE`,
 
 ### Off-Limits
 
-- `receive_raw_data()` — DO NOT MODIFY (MVS TCP/IP bug workaround)
+- Socket reads — no read from a socket takes more than 256 bytes at once (mvslovers/libc370#154), see **Known Platform Bugs**
 - Router core logic — modify ONLY for {*} wildcard support in is_pattern_match() and extract_path_vars()
 
 ## RENT constraint (CRITICAL)

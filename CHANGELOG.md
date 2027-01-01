@@ -19,9 +19,18 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
   supported any more. Upgrade UFSD, HTTPD and mvsMF together.
 - **Owner and group in a file listing are numbers** on a UFSD 2.0 disk, for
   example `"0"`, not names.
+- **A slow upload is now cut off.** A client that stays below about 4 KB/s is
+  given up after about 30 seconds of waiting, and no request waits more than 30
+  minutes for its body.
 
 ### Changed
 
+- **Change of behaviour:** the time a request may wait for its body is limited.
+  Before, every byte received started the 10 second count again. Now a request
+  is also given up when a client stays below about 4 KB/s (after about 30
+  seconds of waiting) and after 30 minutes of waiting in total. It is answered
+  as a client that stops sending is answered, the connection is closed and
+  `MVSMF007W` is written once. This applies to every request body (#741).
 - The USS endpoints answer 503 `UFSD not reachable or a different level` (was
   `UFSD subsystem not available`) when no UFSD of the 2.x line can be reached,
   also behind an HTTPD older than 4.7.0.
@@ -54,6 +63,9 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
 
 ### Fixed
 
+- A few authenticated clients that send their request bodies very slowly could
+  keep every worker of the server busy, and the write lock of a data set or
+  library, for as long as they kept sending (#741).
 - Listing a directory the caller may not read is refused. It answered 200 with
   one item that described the directory itself (#607).
 - A recursive delete removes an empty directory the caller may not read, as the

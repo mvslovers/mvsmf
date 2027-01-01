@@ -2147,14 +2147,14 @@ static int dataset_put(Session *session)
             
             // Read chunk size as ASCII hex string
             while (i < (int)sizeof(chunk_size_str)-1) {
-                if (receive_raw_data(session->httpc, &c, 1) != 1) {
+                if (receive_raw_data(session, &c, 1) != 1) {
                     free(record_buffer);
                     session_fclose(session, fp);
                     return handle_error(session, ERR_IO, "Error reading chunk size");
                 }
                 if (c == 0x0D) { // ASCII CR \r
                     chunk_size_str[i] = '\0';
-                    receive_raw_data(session->httpc, &c, 1);  // Read ASCII LF \n
+                    receive_raw_data(session, &c, 1);  // Read ASCII LF \n
                     break;
                 }
                 chunk_size_str[i++] = c;
@@ -2194,7 +2194,7 @@ static int dataset_put(Session *session)
 
                 // Read final CRLF
                 char crlf[2] = {0};
-                if (receive_raw_data(session->httpc, crlf, 2) != 2) {
+                if (receive_raw_data(session, crlf, 2) != 2) {
                     free(record_buffer);
                     session_fclose(session, fp);
                     return handle_error(session, ERR_IO, "Error reading final line ending");
@@ -2219,7 +2219,7 @@ static int dataset_put(Session *session)
                     int n;
                     if (to_read > space) to_read = space;
 
-                    n = receive_raw_some(session->httpc, record_buffer + record_pos, (int)to_read);
+                    n = receive_raw_some(session, record_buffer + record_pos, (int)to_read);
                     if (n <= 0) {
                         free(record_buffer);
                         session_fclose(session, fp);
@@ -2245,7 +2245,7 @@ static int dataset_put(Session *session)
                    here (as this did) turned every line split across two chunks
                    into two records. */
                 while (bytes_read < chunk_size) {
-                    if (receive_raw_data(session->httpc, &c, 1) != 1) {
+                    if (receive_raw_data(session, &c, 1) != 1) {
                         free(record_buffer);
                         session_fclose(session, fp);
                         return handle_error(session, ERR_IO, "Error reading chunk data");
@@ -2269,7 +2269,7 @@ static int dataset_put(Session *session)
 
             /* Read chunk trailer (CRLF) */
             char crlf[2];
-            if (receive_raw_data(session->httpc, crlf, 2) != 2) {
+            if (receive_raw_data(session, crlf, 2) != 2) {
                 free(record_buffer);
                 session_fclose(session, fp);
                 return handle_error(session, ERR_IO, "Error reading chunk trailer");
@@ -2287,7 +2287,7 @@ static int dataset_put(Session *session)
                 int n;
                 if (to_read > space) to_read = space;
 
-                n = receive_raw_some(session->httpc, record_buffer + record_pos, (int)to_read);
+                n = receive_raw_some(session, record_buffer + record_pos, (int)to_read);
                 if (n <= 0) {
                     free(record_buffer);
                     session_fclose(session, fp);
@@ -2326,7 +2326,7 @@ static int dataset_put(Session *session)
                than Content-Length allowed whenever a CR stood alone. */
             char c;
             while (bytes_remaining > 0) {
-                if (receive_raw_data(session->httpc, &c, 1) != 1) {
+                if (receive_raw_data(session, &c, 1) != 1) {
                     free(record_buffer);
                     session_fclose(session, fp);
                     return handle_error(session, ERR_IO, "Error reading data");
@@ -3146,14 +3146,14 @@ static int member_put(Session *session)
             
             // Read chunk size as ASCII hex string
             while (i < (int)sizeof(chunk_size_str)-1) {
-                if (receive_raw_data(session->httpc, &c, 1) != 1) {
+                if (receive_raw_data(session, &c, 1) != 1) {
                     free(record_buffer);
                     session_fclose(session, fp);
                     return handle_error(session, ERR_IO, "Error reading chunk size");
                 }
                 if (c == '\r') {
                     chunk_size_str[i] = '\0';
-                    receive_raw_data(session->httpc, &c, 1);  // Read \n
+                    receive_raw_data(session, &c, 1);  // Read \n
                     break;
                 }
                 chunk_size_str[i++] = c;
@@ -3190,7 +3190,7 @@ static int member_put(Session *session)
 
                 // Read final CRLF
                 char crlf[2] = {0};
-                if (receive_raw_data(session->httpc, crlf, 2) != 2) {
+                if (receive_raw_data(session, crlf, 2) != 2) {
                     free(record_buffer);
                     session_fclose(session, fp);
                     return handle_error(session, ERR_IO, "Error reading final line ending");
@@ -3215,7 +3215,7 @@ static int member_put(Session *session)
                     int n;
                     if (to_read > space) to_read = space;
 
-                    n = receive_raw_some(session->httpc, record_buffer + record_pos, (int)to_read);
+                    n = receive_raw_some(session, record_buffer + record_pos, (int)to_read);
                     if (n <= 0) {
                         free(record_buffer);
                         session_fclose(session, fp);
@@ -3239,7 +3239,7 @@ static int member_put(Session *session)
                    state deliberately survives the chunk boundary -- see the
                    sequential handler. */
                 while (bytes_read < chunk_size) {
-                    if (receive_raw_data(session->httpc, &c, 1) != 1) {
+                    if (receive_raw_data(session, &c, 1) != 1) {
                         free(record_buffer);
                         session_fclose(session, fp);
                         return handle_error(session, ERR_IO, "Error reading chunk data");
@@ -3263,7 +3263,7 @@ static int member_put(Session *session)
             
             // Read chunk trailer (CRLF)
             char crlf[2];
-            if (receive_raw_data(session->httpc, crlf, 2) != 2) {
+            if (receive_raw_data(session, crlf, 2) != 2) {
                 free(record_buffer);
                 session_fclose(session, fp);
                 return handle_error(session, ERR_IO, "Error reading chunk trailer");
@@ -3281,7 +3281,7 @@ static int member_put(Session *session)
                 int n;
                 if (to_read > space) to_read = space;
 
-                n = receive_raw_some(session->httpc, record_buffer + record_pos, (int)to_read);
+                n = receive_raw_some(session, record_buffer + record_pos, (int)to_read);
                 if (n <= 0) {
                     free(record_buffer);
                     session_fclose(session, fp);
@@ -3316,7 +3316,7 @@ static int member_put(Session *session)
                replaces the old read-ahead. */
             char c;
             while (bytes_remaining > 0) {
-                if (receive_raw_data(session->httpc, &c, 1) != 1) {
+                if (receive_raw_data(session, &c, 1) != 1) {
                     free(record_buffer);
                     session_fclose(session, fp);
                     return handle_error(session, ERR_IO, "Error reading data");

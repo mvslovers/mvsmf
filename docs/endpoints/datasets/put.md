@@ -65,6 +65,9 @@ On successful completion, this request returns HTTP status code 204 (No Content)
     - A rename request (`Content-Type: application/json`) longer than 65536
       bytes (see [Request body size](../README.md#request-body-size))
 - HTTP 500 (Internal Server Error)
+    - The client stopped sending or sent too slowly ("Error reading data",
+      "Error reading chunk data" and the like), see
+      [Slow uploads](#slow-uploads)
     - `fileEncoding` names a code page other than IBM-037 or IBM-1047
       (`category` 16, `rc` 121, see [encoding.md](encoding.md)); nothing was
       written
@@ -85,6 +88,20 @@ On successful completion, this request returns HTTP status code 204 (No Content)
       `SE37: extent limit reached` (issue #256). Any other handler abend
       carries its code the same way, e.g. `(abend S0C4)`. The dataset is left
       as the abend left it — the upload is not retried.
+
+## Slow uploads
+
+How long a request may wait for its body is limited, see
+[Slow uploads](../README.md#slow-uploads): 10 seconds without a byte, about
+30 seconds for a client below about 4 KB/s, 30 minutes of waiting in total. The
+size of a data set upload has no limit of its own, so the last one sets the
+slowest speed for a very large upload: at 50 KB/s, about 92 MB fit into the
+30 minutes even if the server does nothing but wait.
+
+A request that is cut off answers **500** and closes the connection. If not one
+record had arrived, the data set is as it was. Otherwise it holds the records
+written so far, and the previous content is gone, as after any lost
+connection. The write lock is free again.
 
 ## One writer per data set
 

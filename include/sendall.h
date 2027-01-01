@@ -20,8 +20,8 @@
  * The policy is the one agreed for the whole ecosystem: on a non-blocking
  * socket the application waits, 100 attempts of 100 ms = 10 s without progress,
  * then abandon. httpd applies it in httpprtv.c and httpsend.c, and the receive
- * side of this file's caller does the same with a different granularity
- * (RAW_RECV_MAX_RETRIES, 200 x 50 ms).
+ * side of this file's caller has the same 10 s limit without progress, and
+ * limits for the whole request on top (bodyrecv.h).
  *
  * ====================================================================
  * The loop lives here, apart from common.c, so the host test can drive

@@ -450,8 +450,8 @@ int send_bad_encoding(Session *session, const char *value) asm("CMN0023");
  * @brief Reads the full request body into a malloc'd buffer
  *
  * Supports both Content-Length and Transfer-Encoding: chunked.
- * Uses single-byte recv() to work around the MVS 3.8j TCP/IP
- * ring buffer bug. Caller must free the returned buffer.
+ * Reads through receive_raw_data(), so the wait limits of bodyrecv.h
+ * apply. Caller must free the returned buffer.
  *
  * A Content-Length body is allocated once, at its size (#412). Any failure
  * clears keepalive. REQBODY_NOMEM and REQBODY_TOO_LARGE are the server's,
@@ -511,28 +511,30 @@ int send_body_error(Session *session, int rc) asm("CMN0024");
  *
  * httpd sets every accepted socket non-blocking, so a recv() that finds
  * the buffer empty returns -1/EWOULDBLOCK at once -- "the client has not
- * sent it yet", not an error. Reads one byte at a time (MVS 3.8j TCP/IP
- * ring buffer bug); see the note above receive_raw_data() in common.c.
+ * sent it yet", not an error. How long a request may wait in total is
+ * limited; see bodyrecv.h. One byte per recv().
  *
- * @param httpc Client connection
+ * @param session Current session context
  * @param buf Destination buffer
  * @param len Number of bytes to read
- * @return Bytes read -- short only on peer close -- or -1 on error/timeout
+ * @return Bytes read -- short only on peer close -- or -1 on a socket error
+ *         or when the request has been given up
  */
-int receive_raw_data(HTTPC *httpc, char *buf, int len) asm("CMN0021");
+int receive_raw_data(Session *session, char *buf, int len) asm("CMN0021");
 
 /**
  * @brief Reads up to @p len bytes, waiting out an empty receive buffer
  *
- * The bulk counterpart of receive_raw_data(): one recv() of up to @p len
- * bytes, retried on EWOULDBLOCK against the same budget. Used where the
- * caller already tolerates a short read and wants the larger granularity.
+ * The bulk counterpart of receive_raw_data(): what one recv() has, at most
+ * RECV_PIECE_MAX bytes, under the same wait limits. Used where the caller
+ * loops until it has the length it wants.
  *
- * @param httpc Client connection
+ * @param session Current session context
  * @param buf Destination buffer
  * @param len Maximum number of bytes to read
- * @return Bytes read (>0), 0 on orderly close, -1 on error/timeout
+ * @return Bytes read (>0), 0 on orderly close, -1 on a socket error or when
+ *         the request has been given up
  */
-int receive_raw_some(HTTPC *httpc, char *buf, int len) asm("CMN0022");
+int receive_raw_some(Session *session, char *buf, int len) asm("CMN0022");
 
 #endif // COMMON_H

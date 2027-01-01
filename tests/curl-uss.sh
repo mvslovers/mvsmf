@@ -739,20 +739,21 @@ echo "--- Create: the mode of what is created ---"
 # Without "mode" UFSD chooses, and a file must not come out executable. A mode
 # that is sent applies, "---------" included.
 create_mode() {	# create_mode <name> <type> <mode or -> <want> <label>
-	local path="${WORK_DIR}/$1" body="{\"type\":\"$2\"}" code got
+	local name="$1" type="$2" mode="$3" want="$4" label="$5"
+	local path="${WORK_DIR}/${name}" body="{\"type\":\"${type}\"}" code got
 
-	[ "$3" = "-" ] || body="{\"type\":\"$2\",\"mode\":\"$3\"}"
+	[[ "$mode" = "-" ]] || body="{\"type\":\"${type}\",\"mode\":\"${mode}\"}"
 	code=$(curl -s -w '%{http_code}' -o /dev/null \
 		-X POST -K "$MVSMF_CURLRC" \
 		-H "Content-Type: application/json" \
 		-d "$body" "${BASE_URL}/zosmf/restfiles/fs${path}")
-	assert_http_status "201" "$code" "$5: create"
+	assert_http_status "201" "$code" "${label}: create"
 	got=$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/fs?path=${WORK_DIR}" \
-		| jq -r --arg n "$1" '.items[] | select(.name == $n) | .mode')
-	if [ "$got" = "$4" ]; then
-		pass "$5: mode $got"
+		| jq -r --arg n "$name" '.items[] | select(.name == $n) | .mode')
+	if [[ "$got" = "$want" ]]; then
+		pass "${label}: mode $got"
 	else
-		fail "$5: mode" "want $4, got '$got'"
+		fail "${label}: mode" "want ${want}, got '$got'"
 	fi
 	cleanup "$path"
 }

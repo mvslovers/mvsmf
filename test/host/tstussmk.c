@@ -206,7 +206,11 @@ main(void)
 	static const int totals[] = { 249, 251, 252, 255, 256 };
 	static const int stales[] = { 0, RC_NOFILE };
 	char path[PATHBUF];
-	int rc, r, i, st, made;
+	int rc;
+	int r;
+	int i;
+	int st;
+	int made;
 
 	/* 1. Lengths, with a stale last_rc of 0 and 28. */
 	for (st = 0; st < 2; st++) {

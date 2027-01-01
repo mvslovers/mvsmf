@@ -1,0 +1,18 @@
+$ curl -si -X POST -u "$MVSMF_USER:$MVSMF_PASS" \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"file","mode":"0600"}' \
+  "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-demo/private.txt"
+HTTP/1.1 400 Bad Request
+Date: Fri, 01 Jan 2027 08:29:36 GMT
+Server: HTTPD Server
+X-Powered-By: MVSLOVERS
+Connection: close
+Content-Type: application/json
+Content-Length: 105
+Cache-Control: no-store
+Pragma: no-cache
+X-Content-Type-Options: nosniff
+Content-Language: en
+Set-Cookie: LtpaToken2=<token>; Path=/; HttpOnly; SameSite=Strict
+
+{"rc":8,"category":2,"reason":1,"message":"Invalid 'mode': must be a permission string like 'rwxr-xr-x'"}

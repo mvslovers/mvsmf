@@ -252,7 +252,7 @@ The body is JSON.
   #table(columns: (0.8in, 1fr),
     [Field], [Meaning],
     [#cmd("type")], [Required. #cmd("file"), #cmd("directory") or #cmd("dir")\; the last two mean the same.],
-    [#cmd("mode")], [Optional. Nine characters of #cmd("r"), #cmd("w"), #cmd("x") and #cmd("-"), as in #cmd("rwxr-xr-x"), for the owner, the group and the others. Any character but #cmd("-") counts as a set bit. A value of another length, and a value that is no string, is ignored, as if there were no #cmd("mode"). UFSD gives the permissions to what is made. Without #cmd("mode") a new file gets #cmd("rw-r--r--") and a new directory #cmd("rwxr-xr-x").],
+    [#cmd("mode")], [Optional. A string of nine characters, three each for the owner, the group and the others, as in #cmd("rwxr-xr-x"): #cmd("r") or #cmd("-"), #cmd("w") or #cmd("-"), #cmd("x") or #cmd("-"), in this order. The letters may be in upper or lower case. Any other value is refused with 400, and nothing is made: a string of another length, octal digits such as #cmd("0600"), a leading file type as in #cmd("drwx------"), a letter in the wrong place, #cmd("s") or #cmd("t"), a number, #cmd("null"). (mvsMF 1.5.0 takes the request and ignores #cmd("mode").) UFSD gives the permissions to what is made. Without #cmd("mode") a new file gets #cmd("rw-r--r--") and a new directory #cmd("rwxr-xr-x").],
   )
 ]
 
@@ -282,6 +282,7 @@ making the file. (mvsMF 1.5.0 refuses a file at 252 to 255 characters with
     [Another value of #cmd("type")], [400, category 2, #cmd("Invalid 'type': must be 'file', 'directory', or 'dir'").],
     [A file or directory of that path exists], [400, category 4, #cmd("File or directory already exists").],
     [The parent directory is missing], [404, category 6, #cmd("File or directory not found").],
+    [A #cmd("mode") that is not such a string], [400, category 2, #cmd("Invalid 'mode': must be a permission string like 'rwxr-xr-x'") (return code 8, reason 1).],
     [A path of 256 characters or more], [400, category 2, #cmd("Path name too long").],
     [A #cmd("mode") and a path of 252 to 255 characters], [400, category 2, #cmd("Path name too long to set a mode").],
     [The permissions or the owner of the mount refuse the create], [500, category 10, #cmd("Unknown UFSD error") (@ref-uss-perm).],

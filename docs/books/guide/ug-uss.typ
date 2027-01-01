@@ -82,13 +82,20 @@ directory inside the demo directory, and an empty file:
 #screen(raw(read("../ex/ug-uss/u-mkfile.txt"), block: true))
 
 #idx("mode")#idx("permissions", "at create")
-The field #cmd("mode") is optional. It is a string of nine characters: the
-permissions for the owner, the group and the others, each written with
-#cmd("r"), #cmd("w"), #cmd("x") and #cmd("-"). UFSD applies it to what the
-request makes. Without #cmd("mode"), a new file gets #cmd("rw-r--r--") and a
+The field #cmd("mode") is optional. It is a string of nine characters, three
+each for the owner, the group and the others: #cmd("r") or #cmd("-"), then
+#cmd("w") or #cmd("-"), then #cmd("x") or #cmd("-"). The letters may be in
+upper or lower case. UFSD applies it to what the request makes. Without #cmd("mode"), a new file gets #cmd("rw-r--r--") and a
 new directory #cmd("rwxr-xr-x"). The second session asked for
 #cmd("rwxr-x---"), and the listing in @ug-uss-list shows #cmd("drwxr-x---") for
 that directory. mvsMF has no request that changes the permissions later.
+
+mvsMF takes no other form of #cmd("mode"). Octal digits, as in the next
+session, a leading file type as in #cmd("drwx------"), and a number or
+#cmd("null") in place of the string all answer 400, and nothing is made. To get
+the default permissions, leave #cmd("mode") out.
+
+#screen(raw(read("../ex/ug-uss/u-badmode.txt"), block: true))
 
 Making a file or directory that exists answers 400 (@ug-uss-errors).
 

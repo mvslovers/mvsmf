@@ -204,6 +204,9 @@ UFSD 2.0:
     [The #cmd("mode") of a create request takes effect. Before, it had none. A
       request with #cmd("mode") takes a path of at most 251 characters.],
       [@ug-uss-make],
+    [A create request with a #cmd("mode") that is not nine characters of
+      permissions, such as #cmd("0600"), answers 400 and makes nothing. Before,
+      it was accepted.], [@ug-uss-make],
     [A UNIX file at a path of 252 to 255 characters can be made.],
       [@ug-uss-make],
     [The #cmd("user") and #cmd("group") of a listing are numbers, not names.],

@@ -74,6 +74,15 @@ curl -si -X POST -u "$MVSMF_USER:$MVSMF_PASS" \
 EOF
 )"
 
+# a "mode" that cannot be read: 400, and nothing is made
+ses ug-uss/u-badmode.txt "$(cat <<'EOF'
+curl -si -X POST -u "$MVSMF_USER:$MVSMF_PASS" \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"file","mode":"0600"}' \
+  "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-demo/private.txt"
+EOF
+)"
+
 # ---- 2. write a file ------------------------------------------------------
 
 ses ug-uss/u-write.txt "$(cat <<'EOF'

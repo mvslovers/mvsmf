@@ -657,9 +657,26 @@ writing gives the same answers, with #cmd("MVSMF114E") (@ref-ds-lock). Other fai
 #idx("upload", "cut off")#idx("upload", "slow")
 A write whose body does not arrive, because the connection is lost or a limit of
 @ref-conv-bodywait is reached, answers #cmd("500") (reason 3). If not one record
-had arrived, the data set or member is as it was. Otherwise it holds the records
-written so far, and the previous content is gone. A member that did not exist
-before can be left behind empty. Send the whole body again.
+had arrived, the data set or member is as it was, and a member that did not
+exist before is left behind empty. Otherwise it holds the records that had
+arrived in full, and the previous content is gone. A line, or in a binary write
+a record, that had arrived only in part is not written. This is the same for a
+text and a binary write, with a #cmd("Content-Length") or in chunks.
+
+mvsMF does not restore the old content. The client sends the whole body again.
+An #cmd("ETag") from before a write that replaced the content no longer
+matches: #cmd("If-Match") with it answers 412 (@ref-ds-etag).
+
+A client that closes the connection gets no answer, and mvsMF writes no
+#cmd("MVSMF007W"). The data set or member is left in the same way.
+
+#idx("upload", "aborted")#idx("upload", "repeated after an abort")
+#note[*A defect* (mvsmf\#761): after a client has closed the connection, the
+server can still be working on the aborted write. A repeat that is sent at once
+can answer #cmd("204") and then be overwritten by the aborted write. The data set
+or member is incomplete, and nothing reports it. Wait some seconds before you
+send the body again, and check the content afterwards. Waiting alone is no
+guarantee.]
 
 === The Response <ref-ds-write-resp>
 

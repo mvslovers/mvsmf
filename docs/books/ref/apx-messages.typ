@@ -121,7 +121,11 @@ this appendix. They are in the chapters of the routes (@ref-ds, @ref-uss,
        30 minutes of waiting. The message is written once per request. The
        worker was tied up for the whole wait. A single
        message is a problem of the client or the network. A steady stream
-       means that clients consume the workers of HTTPD. From mvsMF 1.6.0 the
+       means that clients consume the workers of HTTPD. A data set or member that
+       was being written can be left incomplete, and the client has to send it
+       again (@ref-ds-write-cut). A client that closes the connection causes no
+       message, and a repeat that it sends at once can be overwritten by the
+       aborted upload (mvsmf\#761, @ref-ds-write-cut). From mvsMF 1.6.0 the
        message also appears when only part of the body of a create request has
        arrived and the rest does not come (@ref-conv-shortbody).],
     [#cmd("MVSMF008W")], [#cmd("SEND TIMED OUT AFTER %d RETRIES")],

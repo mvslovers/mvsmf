@@ -419,8 +419,25 @@ before the error. The listing shows how many:
 #screen(raw(read("../ex/ug-uss/u-big-size.txt"), block: true))
 
 The file #cmd("big.txt") holds 4,681,728 bytes, not 5,000,000. The write stopped
-because no block was free, and that is what the 500 reports. A client that gets
-this error frees space, or deletes the file, and writes it again.
+because no block was free, and that is what the 500 reports.
+
+#idx("file system", "full")#idx("empty file, after a failed upload")#idx("incomplete file")
+The file that is left behind can also be empty. The next sessions run on a file
+system that is full. A new file is uploaded and refused, and the file is there
+with no byte in it. After #cmd("big.txt") is deleted, the same upload goes
+through:
+
+#screen(raw(read("../ex/ug-uss/u-full-empty.txt"), block: true))
+
+- *A file that exists is no proof of an upload.* After a 500 it is empty or
+  incomplete, and mvsMF does not remove it. Check the status of every upload.
+- *The old content of a file is gone.* It may not be possible to write it back
+  while the file system is full.
+- *Free space, then send the whole file again.* If you cannot, delete the
+  incomplete file. That frees only the space that it holds itself.
+- *With #cmd("If-Match"),* the #cmd("ETag") from before the failed upload no
+  longer matches, and the next attempt answers 412. Read the file again for a
+  new #cmd("ETag") (@ug-uss-etag).
 
 UFSD 2.0 limits a single file only by the disk and to less than 4 GB, so a
 write through mvsMF meets the limit of the request first. mvsMF reads the whole

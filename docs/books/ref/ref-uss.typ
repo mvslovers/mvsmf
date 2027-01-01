@@ -443,7 +443,7 @@ The header #cmd("X-IBM-Return-Etag") accepts #cmd("true") in any case.
   #table(columns: (1.9in, 1fr),
     [Limit], [Value],
     [Size of a file], [UFSD 2.0 limits a file by the room on its disk and to less than 4 GB. A write through mvsMF is limited by the body of the request (below). A read has no limit.],
-    [Failure when the file system is full], [500, category 8, #cmd("No space left on device"). The file keeps the bytes that fitted.],
+    [Failure when the file system is full], [500, category 8, #cmd("No space left on device") (@ref-uss-full).],
     [Entries of a directory], [No fixed number\; the room on the disk limits them.],
     [Name of a file or directory], [UFSD 2.0 holds names of up to 255 characters. mvsMF itself sets no limit on the name of a file; the path is the limit.],
     [Path in the URL], [254 characters after #cmd("/zosmf/restfiles/fs/"). A create with #cmd("mode") takes 251 characters of path with the leading slash (@ref-uss-create).],
@@ -451,6 +451,25 @@ The header #cmd("X-IBM-Return-Etag") accepts #cmd("true") in any case.
     [Items of a listing], [1000, unless #cmd("X-IBM-Max-Items") says otherwise.],
   )
 ]
+
+=== A Write to a Full File System <ref-uss-full>
+
+#idx("file system", "full")#idx("incomplete file")#idx("No space left on device")
+A write that finds no free space answers 500, category 8,
+#cmd("No space left on device"). By then the file has been opened for output:
+
+- The old content is gone.
+- The file holds the bytes that fitted. It can be empty, also when it is new.
+- mvsMF does not remove it.
+- The answer carries no #cmd("ETag"). When the file had content, the
+  #cmd("ETag") from before the request no longer matches: #cmd("If-Match") with
+  it answers 412.
+
+The client frees space and sends the whole content again, or deletes the file.
+
+A file system that is full still takes a create with #cmd("type")
+#cmd("file"), which answers 201. A create of a directory then answers 500 with
+the same message, and no directory is made.
 
 == Errors of the Request Body <ref-uss-body>
 

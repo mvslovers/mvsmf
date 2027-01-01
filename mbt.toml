@@ -65,11 +65,14 @@ mbt = "3.2.1"
 
 [dependencies]
 "mvslovers/crypto370" = ">=1.0.0"
-"mvslovers/httpd" = ">=4.2.0"
-# Capped below UFSD 2.0: the 2.x line changes libufs and is not built against
-# yet. Lift the cap when this project is built against UFSD 2.0. The bound is
-# 2.0.0-dev, not 2.0.0: 2.0.0-dev and 2.0.0-rcN sort below 2.0.0.
-"mvslovers/ufsd" = ">=1.5.1, <2.0.0-dev"
+# httpd 4.7.0 is the first HTTPD built against UFSD 2.0: the UFS session
+# http_get_ufs() hands out is opened by its libufs and used by ours, so the
+# two must be of the same line. It also sets the user of that session and
+# closes it after each request, which the USS handlers rely on.
+"mvslovers/httpd" = ">=4.7.0"
+# The UFSD 2.x line. A libufs 2.x client does not find a UFSD 1.x server, and
+# UFSDLIST differs in size, so there is no range that covers both lines.
+"mvslovers/ufsd" = ">=2.0.0, <3.0.0-dev"
 
 # `mbt run restart -- HTTPD` compresses MVSMF.DEV.LINKLIB and restarts HTTPD.
 # That is what activates a deploy: HTTPD loads MVSMF when it starts, and every

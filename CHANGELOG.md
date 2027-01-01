@@ -11,7 +11,7 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 
 ## [Unreleased]
 
-mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
+mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
 
 ### Read this first
 

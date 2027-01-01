@@ -186,7 +186,8 @@ record that is too long, produces no console message.
        Normally nothing has changed. If in doubt, check both names and repair
        the catalog as in @ref-ds-repair. From mvsMF 1.6.0, a new name that no
        profile covers is refused before the rename and writes no message
-       (@ref-ds-rename).],
+       (@ref-ds-rename). The same holds for a rename to another catalog that is
+       refused (@ref-ds-rename-catalog).],
     [#cmd("MVSMF105E")], [#cmd("RENAME %s(%s) TO (%s) FAILED RC=%d")],
       [The rename of a member failed after mvsMF had found that the new name is
        free. The text shows the data set, the old member name and the new

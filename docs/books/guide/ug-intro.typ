@@ -241,6 +241,10 @@ UFSD 2.0:
     [A UNIX file is no longer limited to 4,259,840 bytes.], [@ug-uss-errors],
     [A rename of a data set to a name that no RAKF profile covers, outside the
       user ID of the caller, is refused.], [@ug-data-rename],
+    [A rename of a data set to a name of another catalog is refused with 500
+      when you may not update that catalog, or when the data set cannot be moved
+      there. Before, it could answer 204, and the data set could then be reached
+      under neither name.], [@ug-data-rename],
     [A write of a data set or member with the data type #cmd("record") is
       refused with 400. A write to a direct access data set
       (#cmd("DSORG=DA")) is refused in the same way. Neither changes anything.

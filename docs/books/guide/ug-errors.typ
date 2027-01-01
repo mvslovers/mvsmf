@@ -103,6 +103,14 @@ Some answers have no body at all.
   [#cmd("500"), #cmd("category") 4, “LMOPEN error”, detail “Authorization
     failed - You may not use this protected data set.”], [RAKF refused the
     access to the data set.], [@ug-security],
+  [#cmd("500"), #cmd("category") 4, “LMOPEN error”, detail “The new name
+    belongs to a catalog that you are not authorized to update”], [From mvsMF
+    1.6.0. A rename to a name of another catalog needs UPDATE access to that
+    catalog. Nothing was changed.], [@ug-data-rename],
+  [#cmd("500"), #cmd("reason") 8, “Rename operation failed”, detail “The new
+    name belongs to another catalog, and this data set cannot be moved
+    there”], [From mvsMF 1.6.0. Nothing was changed. The data set can be renamed
+    only within its catalog.], [@ug-data-rename],
   [#cmd("500"), #cmd("rc") 900, #cmd("category") 8, #cmd("reason") 7, “Dynamic
     allocation Error”], [The create of a data set failed. Two security checks
     give this answer, among other causes: the user has no ALTER access to the

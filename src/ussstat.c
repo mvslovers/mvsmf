@@ -55,3 +55,13 @@ uss_stat_path(void *ctx, const USS_STAT_OPS *ops, const char *path,
 	*rc = (urc > 0) ? urc : USS_STAT_RC_IO;
 	return USS_STAT_FAILED;
 }
+
+#ifdef __MVS__
+__asm__("\n&FUNC    SETC 'uss_list_as_file'");
+#endif
+int
+uss_list_as_file(int dir_rc)
+{
+	return dir_rc <= 0 || dir_rc == USS_STAT_RC_NOTDIR
+		|| dir_rc == USS_STAT_RC_NOFILE;
+}

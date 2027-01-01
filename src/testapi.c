@@ -34,6 +34,7 @@
 #include "zosmferr.h"          /* CATEGORY_SERVICE, REASON_SERVER_ERROR */
 #include "abendmsg.h"          /* abend_in_range -- fn=textsum/textdump (#425) */
 #include "textsum.h"
+#include "ussapi.h"           /* ussTestIdentity -- fn=ufsuser (#607) */
 
 /* fn=checkauth reply sentinels.  Kept out of the SAF rc range (0/4/8/12...) and
  * out of http_check_auth()'s -1 so a probe answer is never ambiguous. */
@@ -488,6 +489,10 @@ int testHandler(Session *session) {
 
   if (strcmp(fn, "denyopen") == 0)
     return testDenyOpen(session);
+
+  /* answers for itself, a refused session included */
+  if (strcmp(fn, "ufsuser") == 0)
+    return ussTestIdentity(session);
 
   /* fn=listds checks its level like the data set list does, while a 400 can
    * still be sent. */

@@ -37,6 +37,7 @@
 #define RC_NOTEMPTY  60
 #define RC_IO        52
 #define RC_ROFS      68
+#define RC_EACCES    72
 
 #define MAXNODE   400
 #define NAMEMAX   300
@@ -367,6 +368,43 @@ main(void)
 	reset();
 	rc = uss_delete_tree(NULL, &ops, "/missing");
 	CHECK_EQ(rc, RC_NOFILE, "a directory that is not there is reported as such");
+
+
+	printf("\n--- #607: an empty directory that cannot be read ---\n");
+	reset();
+	mk(0, "d", 1);
+	fail_open_rc = RC_EACCES;
+	fail_open_after = 1;
+	rc = uss_delete_tree(NULL, &ops, "/d");
+	CHECK_EQ(rc, 0, "it is removed, as without the recursive option");
+	CHECK_EQ(alive_count(), 0, "and is gone");
+
+	reset();
+	d = mk(0, "d", 1);
+	mk(d, "sub", 1);
+	mk(d, "f", 0);
+	fail_open_rc = RC_EACCES;
+	fail_open_after = 2;   /* the empty subdirectory */
+	rc = uss_delete_tree(NULL, &ops, "/d");
+	CHECK_EQ(rc, 0, "also inside a tree");
+	CHECK_EQ(alive_count(), 0, "which is removed whole");
+
+	reset();
+	d = mk(0, "d", 1);
+	mk(d, "f", 0);
+	fail_open_rc = RC_EACCES;
+	fail_open_after = 1;
+	rc = uss_delete_tree(NULL, &ops, "/d");
+	CHECK_EQ(rc, RC_EACCES, "one with entries is refused, not reported as not empty");
+	CHECK_EQ(alive_count(), 2, "and stays whole");
+
+	reset();
+	mk(0, "d", 1);
+	fail_open_rc = RC_IO;
+	fail_open_after = 1;
+	rc = uss_delete_tree(NULL, &ops, "/d");
+	CHECK_EQ(rc, RC_IO, "any other failure to open is not followed by a remove");
+	CHECK_EQ(rmdirs, 0, "no rmdir");
 
 	return mbt_test_summary("TSTUSSDL");
 }

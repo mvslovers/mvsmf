@@ -90,6 +90,11 @@ authenticated, never the value. The one function that returned a credential
 was removed outright; a function that needs such a value to work belongs in
 the handler that uses it, not in a probe.
 
+`fn=ufsuser` answers whom the UFS session of the request acts as:
+`ufs_getuser()` after `uss_get_ufs()`, so owner, group, uid, gid and the source
+UFSD took the identity from (#607). `tests/curl-uss.sh` reads it to check that
+a request acts as its own user, and skips those cases on a build without it.
+
 `fn=abendbody` is the same fault after the response has started (200 and five
 lines, then S0C1), the branch of the router that cannot send an error any more
 (#570); it is deterministic where the data set read that first showed it

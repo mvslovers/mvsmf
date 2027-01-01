@@ -57,6 +57,7 @@ No response body.
 | 400    | Missing filepath, missing or invalid `type`, file/directory already exists, path too long (`category` 2), a `mode` that cannot be read (`category` 2), a `mode` with a path of more than 251 characters (`category` 2), a path that runs through a file, or a body shorter than its `Content-Length` (`category` 2), see [Behavior](#behavior) |
 | 404    | Parent directory not found |
 | 413    | Body longer than 65536 bytes (see [Request body size](../README.md#request-body-size)) |
+| 500    | Permission denied (`category` 4), see [Identity and permissions](../README.md#identity-and-permissions) |
 | 500    | No storage for the request body (`category` 7, `rc` 16). The body is read to its end first, so the answer reaches the client (#412) |
 | 503    | UFSD not reachable or a different level |
 

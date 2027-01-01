@@ -27,7 +27,16 @@ uss_delete_tree(void *ctx, const USS_DEL_OPS *ops, const char *path)
 	int rc = 0;
 
 	dir = ops->open(ctx, path, &rc);
-	if (!dir) return rc ? rc : USS_DEL_IO;
+	if (!dir) {
+		// A directory that may not be read can still be removed when it
+		// is empty: rmdir() asks about the directory above it, not about
+		// this one (#607). With entries in it rmdir() fails, and the
+		// refusal of the open is the answer.
+		if (rc == USS_DEL_EACCES && ops->rmdir(ctx, path) == 0) {
+			return 0;
+		}
+		return rc ? rc : USS_DEL_IO;
+	}
 
 	while ((name = ops->next(dir, &is_dir)) != NULL) {
 		if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) {

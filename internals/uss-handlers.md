@@ -45,12 +45,12 @@ Read before working on `ussapi.c`. The design is `uss-spec.md`; the codepage rul
 
 ### UFS Session Pattern (use in EVERY handler)
 
-Use `uss_get_ufs()` which calls `http_get_ufs()` (HTTPD-managed, lazy init per connection) and sets the session owner via `ufs_setuser()` from the ACEE:
+Use `uss_get_ufs()` which calls `http_get_ufs()` (HTTPD-managed, lazy init per connection) and sets the session owner via `ufs_setuser()` from the ACEE. UFSD checks every call against that user (#607), so a failed `ufs_setuser()` ends the request: any non-zero return code, and a request without a user, answers 500 category 10 with `MVSMF302E`, and an unreachable UFSD answers 503. `http_get_ufs()` of HTTPD 4.7.0 sets the same user first, so a refusal by UFSD normally ends there: it returns NULL, HTTPD writes `HTTPD046E` (once per start) and the client gets 503. `MVSMF302E` needs the second call to fail after the first one succeeded. The step is `uss_set_identity()` (`src/ussident.c`, host test `TSTUSSID`):
 
 ```c
 int ussXxxHandler(Session *session) {
     UFS *ufs = uss_get_ufs(session);
-    if (!ufs) return -1;  // 503 already sent
+    if (!ufs) return -1;  // 503 or 500 already sent
 
     /* ... handler logic ... */
 
@@ -62,7 +62,7 @@ int ussXxxHandler(Session *session) {
 ### Error Code Mapping (UFSD_RC_* → HTTP)
 
 Use the `ufsd_rc_to_http()`, `ufsd_rc_to_category()`, and `ufsd_rc_message()` mapping functions
-in `ussapi.c`. ALWAYS call `sendErrorResponse()` with the mapped values.
+in `src/ussrc.c`. ALWAYS call `sendErrorResponse()` with the mapped values.
 
 **Note:** the table below is correct as it stands — see **HTTP Status Codes**
 above. EXIST/NOTEMPTY map to 400 and NOSPACE/NOINODES to 500 not because httpd
@@ -87,8 +87,9 @@ and both followed the list rather than becoming sanctioned exceptions. Category
 `MODE=RW` is given (`ufsd#cmd.c`, `ufsd#cfg.c`), and every write on it (mkdir,
 rmdir, remove, open for write, write) answers 68 from `ufsd_check_write()`
 (`ufsd#fil.c`). That function also answers 72 (`UFSD_RC_EACCES`) when the session
-owner is not the owner of a RW mount; the table below has no row for it, so it
-takes the default row, 500.
+owner is not the owner of a RW mount; that is a refused access and has its own
+row below. The table lives in `src/ussrc.c`, so that the host test `TSTUSSRC`
+checks it against the constants of `ufsdrc.h`.
 
 | UFSD RC | Constant | HTTP | Category | Description |
 |---------|----------|------|----------|-------------|
@@ -104,6 +105,17 @@ takes the default row, 500.
 | 60 | UFSD_RC_NOTEMPTY | 400 | 4  | Directory not empty |
 | 64 | UFSD_RC_NAMETOOLONG | 400 | 2 | Path name too long |
 | 68 | UFSD_RC_ROFS     | 400 | 4  | Read-only file system |
+| 72 | UFSD_RC_EACCES   | 500 | 4  | Permission denied |
+| 76 | UFSD_RC_LOOP     | 400 | 2  | Too many levels of symbolic links |
+| 80 | UFSD_RC_XDEV     | 400 | 2  | Not the same file system |
+| 84 | UFSD_RC_PERM     | 500 | 4  | Operation not permitted |
+| 88 | UFSD_RC_MLINK    | 500 | 8  | Too many links |
+| 92 | UFSD_RC_BUSY     | 400 | 4  | Resource is in use |
+| 96 | UFSD_RC_WOULDBLOCK | 503 | 8 | Resource is locked |
+
+Why a refused access is 500 category 4 is written above the table in
+`src/ussrc.c`: it is what a data set the caller may not open answers (#228),
+measured for data sets, not for USS files.
 
 ### I/O Pattern for File Read
 
@@ -157,7 +169,12 @@ so there is no error body -- the status line said 200 a moment ago.
 
 ### Stat of a single file (`GET /zosmf/restfiles/fs?path=<file>`)
 
-When `ufs_diropen()` of the path fails, `uss_stat_file()` answers one list item
+When `ufs_diropen()` of the path fails because the path is no directory
+(`uss_list_as_file()`: NOTDIR, NOFILE or no return code), `uss_stat_file()` is
+asked; any other failure is answered from the table above. UFSD checks the type
+before the permission, so a directory the caller may not read answers EACCES
+and is refused, where it used to be listed as one item describing itself
+(#607). `uss_stat_file()` answers one list item
 from **one `ufs_stat()` of the whole path** (#596). It used to open the parent,
 scan it for the name and keep the name in `char filename[60]`, the size of a
 UFSD 1.x directory entry: a name of 60 characters or more was refused with
@@ -229,6 +246,9 @@ test drives the real one; `ussapi.c` supplies the services (`uss_del_*`).
   levels in a 255-character path.
 - `ufs_dirread()` ends a listing on a failed read as it does at the end; the
   `ufs_rmdir()` that follows then fails with NOTEMPTY and that is reported.
+- A directory that may not be read (EACCES on open) is removed with
+  `ufs_rmdir()` as the delete without `recursive` does it, so an empty one
+  goes (#607). If that fails, EACCES is returned.
 
 ### The create "mode"
 

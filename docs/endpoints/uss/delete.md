@@ -29,7 +29,12 @@ DELETE /zosmf/restfiles/fs/{filepath}
      removing all files and subdirectories before removing the directory itself.
      A path inside the tree of 256 characters or more stops the delete with
      400 "Path name too long"; nothing is done to that entry, and what was
-     removed before it stays removed
+     removed before it stays removed. A directory the caller may not read is
+     removed when it is empty; with entries in it the delete stops there with
+     "Permission denied". The walk does not stop at a mount point below the
+     directory: it deletes what the caller may delete in the mounted file
+     system, and then fails at the mount point itself (500 "Unknown UFSD
+     error")
 
 ## Response
 
@@ -44,6 +49,8 @@ No response body.
 | 400    | Missing filepath, path too long, or directory not empty without recursive |
 | 404    | File or directory not found |
 | 400    | Read-only file system |
+| 500    | Permission denied (`category` 4), see [Identity and permissions](../README.md#identity-and-permissions) |
+| 500    | The path is a mount point (`Unknown UFSD error`, `category` 10), with or without `recursive`; nothing is deleted |
 | 500    | I/O error or other server error |
 | 503    | UFSD not reachable or a different level |
 

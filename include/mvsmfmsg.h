@@ -177,6 +177,12 @@
  * is the only thing that says why. */
 #define MSG_USS_READ_ERROR	"MVSMF301E I/O ERROR READING %s RC=%d"
 
+/** MVSMF302E the UFS session could not be set to the user of the request, so
+ * the request was refused (#607). %s is the user ID, empty when the request
+ * had none, %d the UFSD return code of ufs_setuser(), 0 when it was not
+ * called. The client is told that the user could not be set, not why. */
+#define MSG_USS_SETUSER_FAILED	"MVSMF302E UFS SETUSER FAILED FOR %s RC=%d"
+
 /*
  * MVSMF9xx -- abend recovery and diagnostics
  */

@@ -1794,6 +1794,110 @@ for USS_PAIR in 'once%2541:once%41' 'once%25b1:once%b1' 'once%25:once%' 'once%41
 done
 
 # =========================================================================
+# Identity and permissions (issue #607)
+# =========================================================================
+# Who the session acts as is read from UFSD itself, through
+# /zosmf/test?fn=ufsuser: a development build only, and READ on FACILITY
+# MVSMF.CONSOLE. The refusals need the target's further user (MVSMF_USER2), and
+# two users UFSD tells apart: without a line in /etc/passwd both are nobody and
+# own each other's files.
+
+echo ""
+echo "--- The session acts as the request's user (issue #607) ---"
+
+USS_UID=""
+USS_UID2=""
+
+if mvsmf_dev_build "${BASE_URL}/zosmf/info"; then
+	BODY=$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/test?fn=ufsuser")
+	assert_json_field "$BODY" ".owner" "$MVSMF_USER" "session user is the request's user"
+	assert_json_field "$BODY" ".source" "2" "set with SETUSER"
+	USS_UID=$(echo "$BODY" | jq -r '.uid // empty' 2>/dev/null)
+
+	if [ -n "$MVSMF_CURLRC2" ]; then
+		BODY=$(curl -s -K "$MVSMF_CURLRC2" "${BASE_URL}/zosmf/test?fn=ufsuser")
+		USS_UID2=$(echo "$BODY" | jq -r '.uid // empty' 2>/dev/null)
+		if [ -n "$USS_UID2" ]; then
+			assert_json_field "$BODY" ".owner" "$MVSMF_USER2" "second user: its own session user"
+		fi
+	fi
+else
+	skip "fn=ufsuser needs a development build"
+fi
+
+echo ""
+echo "--- Another user is refused (issue #607) ---"
+
+# uss_refused <label> <curl arguments...>: 500, category 4, as MVSMF_USER2
+uss_refused() {
+	local label="$1" resp code body
+	shift
+	resp=$(curl -s -w '\n%{http_code}' -K "$MVSMF_CURLRC2" "$@")
+	code=$(echo "$resp" | tail -1)
+	body=$(echo "$resp" | sed '$d')
+	assert_http_status "500" "$code" "$label"
+	assert_json_field "$body" ".category" "4" "$label: category"
+	assert_json_field "$body" ".message" "Permission denied" "$label: message"
+}
+
+# uss_make <path> <type> <mode>: as MVSMF_USER
+uss_make() {
+	local code
+	code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -K "$MVSMF_CURLRC" \
+		-H "Content-Type: application/json" \
+		-d "{\"type\":\"$2\",\"mode\":\"$3\"}" \
+		"${BASE_URL}/zosmf/restfiles/fs$1")
+	assert_http_status "201" "$code" "create $2 $3 ${1##*/}"
+}
+
+if [ -z "$USS_UID" ] || [ -z "$USS_UID2" ] || [ "$USS_UID" = "$USS_UID2" ] ||
+	[ "$USS_UID" = "0" ] || [ "$USS_UID2" = "0" ]; then
+	skip "refusals: need a development build and two users UFSD tells apart, neither uid 0 (uid '${USS_UID}', '${USS_UID2}')"
+else
+	PRIV="${WORK_DIR}/private.txt"
+	LOCKED="${WORK_DIR}/locked"
+	FS="${BASE_URL}/zosmf/restfiles/fs"
+
+	uss_make "$PRIV" file rw-------
+	curl -s -o /dev/null -X PUT -K "$MVSMF_CURLRC" -H "Expect:" \
+		--data-binary 'secret' "${FS}${PRIV}"
+	uss_make "$LOCKED" directory rwx------
+	uss_make "${LOCKED}/inside" file rw-r--r--
+
+	uss_refused "read a private file" "${FS}${PRIV}"
+	uss_refused "write it" -X PUT -H "Expect:" --data-binary 'changed' "${FS}${PRIV}"
+	uss_refused "delete it" -X DELETE "${FS}${PRIV}"
+	uss_refused "create a file in another's directory" -X POST \
+		-H "Content-Type: application/json" -d '{"type":"file"}' \
+		"${FS}${WORK_DIR}/theirs"
+	uss_refused "list a private directory" "${FS}?path=${LOCKED}"
+	uss_refused "read a file behind it" "${FS}${LOCKED}/inside"
+	uss_refused "delete it recursively" -X DELETE \
+		-H "X-IBM-Option: recursive" "${FS}${LOCKED}"
+
+	GOT=$(curl -s -K "$MVSMF_CURLRC" "${FS}${PRIV}")
+	if [ "$GOT" = "secret" ]; then
+		pass "the refused file is untouched"
+	else
+		fail "the refused file is untouched" "content: '$GOT'"
+	fi
+
+	# what the permission bits allow stays allowed
+	HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' -K "$MVSMF_CURLRC2" "${FS}${TEST_FILE}")
+	assert_http_status "200" "$HTTP_CODE" "second user reads a rw-r--r-- file"
+	HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' -K "$MVSMF_CURLRC2" "${FS}?path=${PRIV}")
+	assert_http_status "200" "$HTTP_CODE" "second user sees the attributes of a private file"
+	uss_refused "write a rw-r--r-- file of another user" -X PUT -H "Expect:" \
+		--data-binary 'changed' "${FS}${TEST_FILE}"
+
+	# an empty directory nobody may read goes with the recursive option too
+	uss_make "${WORK_DIR}/noread" directory ---------
+	HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -K "$MVSMF_CURLRC" \
+		-H "X-IBM-Option: recursive" "${FS}${WORK_DIR}/noread")
+	assert_http_status "204" "$HTTP_CODE" "recursive delete of an empty --------- directory"
+fi
+
+# =========================================================================
 # Summary
 # =========================================================================
 

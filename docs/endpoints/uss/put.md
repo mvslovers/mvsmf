@@ -116,6 +116,7 @@ off the UFS session rather than off the (absent) file handle.
 | 404    | Parent directory not found |
 | 412    | `If-Match` was supplied and the file no longer matches it — including a file that no longer exists |
 | 400    | Path name too long |
+| 500    | Permission denied (`category` 4), see [Identity and permissions](../README.md#identity-and-permissions) |
 | 500    | No space left on device (also: the file would exceed UFSD's maximum file size, see below) or I/O error |
 | 500    | `fileEncoding` names a code page other than IBM-037 or IBM-1047 (`category` 16, `rc` 121); nothing is written |
 | 400    | Unsupported USS utility (Content-Type: application/json with unknown request) |
@@ -123,6 +124,11 @@ off the UFS session rather than off the (absent) file handle.
 | 413    | File contents of 16 MB or more -- more than 24-bit storage can hold -- or a utility request longer than 65536 bytes (see [Request body size](../README.md#request-body-size)) |
 | 500    | No storage for the request body (`category` 7, `rc` 16). The body is read to its end first, so the answer reaches the client (#412) |
 | 503    | UFSD not reachable or a different level |
+
+### A file that may not be read
+
+`If-Match` needs the current content of the file. A caller without read
+permission gets **412** for a request with `If-Match`, and nothing is written.
 
 ## Max File Size
 

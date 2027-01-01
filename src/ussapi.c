@@ -17,6 +17,8 @@
 #include "ussrdel.h"
 #include "ussmkfil.h"
 #include "ussmode.h"
+#include "ussrc.h"
+#include "ussident.h"
 #include "httpcgi.h"
 
 /* The reference refuses X-IBM-Data-Type: record on /restfiles/fs (measured,
@@ -38,97 +40,12 @@
 // The answer when no UFSD can be reached, see uss_get_ufs().
 #define USS_MSG_NO_UFSD "UFSD not reachable or a different level"
 
+// The answer when the session cannot be set to the request's user.
+#define USS_MSG_NO_USER "The UFS user of the request could not be set"
+
 // Forward declarations
 static int uss_extract_json_string(const char *json, const char *key,
                                    char *out, size_t outlen);
-
-//
-// UFSD RC → HTTP status mapping
-//
-// Several rows below answer with a status that is not the most precise one HTTP
-// offers. That is deliberate and it is not an httpd limitation: httpd learned
-// 409, 414 and 507 in httpd#28/PR#56, and a live probe confirmed a CGI-set 414
-// reaches the client unchanged. The constraint is z/OSMF, which enumerates the
-// status codes its API uses -- 200, 204, 206, 304, 400, 401, 404, 405, 412,
-// 413, 429, 500, 503 -- and mvsMF is a clone of it. "Already exists" and "not
-// empty" are therefore 400 rather than 409, "no space" and "no inodes" are 500
-// rather than 507, and "name too long" is 400 rather than 414. Closed as
-// won't-do in #102; do not re-open it from the httpd side alone.
-//
-// UFSD_RC_ROFS answers 400 for the same reason, decided in #250 together with
-// the 410 that used to come back for purged spool output. It could not be
-// settled by measurement -- a read-only file system is a UFSD condition, and
-// the reference has no equivalent state to provoke -- so it followed the rule
-// the other rows follow rather than becoming a second exception. Category 4
-// still separates it from the other bad requests. The row is reachable: a UFSD
-// mount is read-only unless MODE=RW is given (ufsd#cmd.c, ufsd#cfg.c), and every
-// write on it (mkdir, rmdir, remove, open for write, write) answers 68 from
-// ufsd_check_write() (ufsd#fil.c). The same function answers 72, an owner
-// mismatch on a RW mount, which this table does not know: it takes the default
-// row, 500.
-//
-
-__asm__("\n&FUNC    SETC 'ufsd_rc_to_http'");
-static int
-ufsd_rc_to_http(int rc)
-{
-	switch (rc) {
-	case UFSD_RC_OK:          return 200;
-	case UFSD_RC_NOFILE:      return 404;
-	case UFSD_RC_EXIST:       return 400;  /* not 409: not a z/OSMF status */
-	case UFSD_RC_NOTDIR:      return 400;
-	case UFSD_RC_ISDIR:       return 400;
-	case UFSD_RC_NOSPACE:     return 500;  /* not 507: not a z/OSMF status */
-	case UFSD_RC_NOINODES:    return 500;  /* not 507: not a z/OSMF status */
-	case UFSD_RC_IO:          return 500;
-	case UFSD_RC_BADFD:       return 500;
-	case UFSD_RC_NOTEMPTY:    return 400;  /* not 409: not a z/OSMF status */
-	case UFSD_RC_NAMETOOLONG: return 400;  /* not 414: not a z/OSMF status */
-	case UFSD_RC_ROFS:        return 400;  /* not 403: not a z/OSMF status */
-	default:                  return 500;
-	}
-}
-
-__asm__("\n&FUNC    SETC 'ufsd_rc_to_category'");
-static int
-ufsd_rc_to_category(int rc)
-{
-	switch (rc) {
-	case UFSD_RC_NOFILE:      return 6;  /* not found */
-	case UFSD_RC_EXIST:       return 4;  /* conflict  */
-	case UFSD_RC_NOTDIR:      return 2;  /* bad request */
-	case UFSD_RC_ISDIR:       return 2;  /* bad request */
-	case UFSD_RC_NOSPACE:     return 8;  /* resource  */
-	case UFSD_RC_NOINODES:    return 8;  /* resource  */
-	case UFSD_RC_IO:          return 10; /* server    */
-	case UFSD_RC_BADFD:       return 10; /* server    */
-	case UFSD_RC_NOTEMPTY:    return 4;  /* conflict  */
-	case UFSD_RC_NAMETOOLONG: return 2;  /* bad request */
-	case UFSD_RC_ROFS:        return 4;  /* forbidden */
-	default:                  return 10; /* server    */
-	}
-}
-
-__asm__("\n&FUNC    SETC 'ufsd_rc_message'");
-static const char *
-ufsd_rc_message(int rc)
-{
-	switch (rc) {
-	case UFSD_RC_OK:          return "Success";
-	case UFSD_RC_NOFILE:      return "File or directory not found";
-	case UFSD_RC_EXIST:       return "File or directory already exists";
-	case UFSD_RC_NOTDIR:      return "Not a directory";
-	case UFSD_RC_ISDIR:       return "Is a directory";
-	case UFSD_RC_NOSPACE:     return "No space left on device";
-	case UFSD_RC_NOINODES:    return "No inodes available";
-	case UFSD_RC_IO:          return "I/O error";
-	case UFSD_RC_BADFD:       return "Bad file descriptor";
-	case UFSD_RC_NOTEMPTY:    return "Directory not empty";
-	case UFSD_RC_NAMETOOLONG: return "Path name too long";
-	case UFSD_RC_ROFS:        return "Read-only file system";
-	default:                  return "Unknown UFSD error";
-	}
-}
 
 //
 // uss_open_rc — the diagnosis for a ufs_fopen() that returned NULL (issue #269)
@@ -166,44 +83,102 @@ uss_open_rc(UFS *ufs)
 //
 // Two answers mean there is no server this module can talk to, and both get
 // the same 503: UFSD not running and a UFSD of the other line look alike from
-// here, so the message names neither. A NULL handle is HTTPD finding none. A
-// negative return of ufs_setuser() is libufs finding none: an HTTPD older
-// than 4.7.0 hands out a handle of libufs 1.x, which this module cannot use
-// although the handle itself looks good.
+// here, so the message names neither. A NULL handle is HTTPD finding none (or
+// HTTPD unable to set the user of the session, which it reports itself,
+// HTTPD046E). A negative return of ufs_setuser() is libufs finding none: an
+// HTTPD older than 4.7.0 hands out a handle of libufs 1.x, which this module
+// cannot use although the handle itself looks good.
 //
+// Any other failure to set the user of the request ends the request: a
+// session handed on would act as whoever it was before (#607). The decision
+// is uss_set_identity() (src/ussident.c).
+//
+
+__asm__("\n&FUNC    SETC 'uss_set_user'");
+static int
+uss_set_user(void *ctx, const char *userid, const char *group)
+{
+	return ufs_setuser((UFS *)ctx, userid, group);
+}
+
+// RENT: read-only, so it may be static. A writable static would S0C4.
+static const USS_IDENT_OPS uss_ident_ops = {
+	uss_set_user
+};
 
 __asm__("\n&FUNC    SETC 'uss_get_ufs'");
 static UFS *
 uss_get_ufs(Session *session)
 {
+	ACEE *acee = session->acee;
+	char userid[USS_IDENT_NAME];
+	int urc = 0;
 	UFS *ufs = http_get_ufs(session->httpc);
+
 	if (!ufs) {
 		sendErrorResponse(session, 503, 1, 8, 1,
 			USS_MSG_NO_UFSD, NULL, 0);
 		return NULL;
 	}
 
-	// Set session owner from ACEE (userid/group for permission checks)
-	if (session->acee) {
-		ACEE *acee = session->acee;
-		char userid[9];
-		char group[9];
-		unsigned char ulen = (unsigned char)acee->aceeuser[0];
-		unsigned char glen = (unsigned char)acee->aceegrp[0];
-		if (ulen > 8) ulen = 8;
-		if (glen > 8) glen = 8;
-		memset(userid, 0, sizeof(userid));
-		memset(group, 0, sizeof(group));
-		memcpy(userid, acee->aceeuser + 1, ulen);
-		memcpy(group, acee->aceegrp + 1, glen);
-		if (ufs_setuser(ufs, userid, group) < 0) {
-			sendErrorResponse(session, 503, 1, 8, 1,
-				USS_MSG_NO_UFSD, NULL, 0);
-			return NULL;
-		}
+	switch (uss_set_identity(ufs, &uss_ident_ops,
+		acee ? (const unsigned char *)acee->aceeuser : NULL,
+		acee ? (const unsigned char *)acee->aceegrp : NULL,
+		userid, &urc)) {
+	case USS_IDENT_OK:
+		return ufs;
+	case USS_IDENT_NOUFSD:
+		sendErrorResponse(session, 503, 1, 8, 1,
+			USS_MSG_NO_UFSD, NULL, 0);
+		return NULL;
+	default:
+		wtof(MSG_USS_SETUSER_FAILED, userid, urc);
+		sendErrorResponse(session, 500, 10, 8, 1,
+			USS_MSG_NO_USER, NULL, 0);
+		return NULL;
+	}
+}
+
+//
+// ussTestIdentity — GET /zosmf/test?fn=ufsuser (development builds)
+//
+// Asks UFSD with ufs_getuser() who the session of uss_get_ufs() is. Only a
+// running UFSD can answer that, so no host test can.
+//
+
+__asm__("\n&FUNC    SETC 'ussTestIdentity'");
+int
+ussTestIdentity(Session *session)
+{
+	UFS_USER who;
+	UFS *ufs;
+	int urc;
+	int rc;
+
+	ufs = uss_get_ufs(session);
+	if (!ufs) {
+		return -1;
 	}
 
-	return ufs;
+	memset(&who, 0, sizeof(who));
+	urc = ufs_getuser(ufs, &who);
+	if (urc != UFSD_RC_OK) {
+		return sendErrorResponse(session,
+			ufsd_rc_to_http(urc), ufsd_rc_to_category(urc), 8, 1,
+			ufsd_rc_message(urc), NULL, 0);
+	}
+
+	session->headers_sent = 1;
+	if ((rc = http_resp(session->httpc, 200)) < 0) return rc;
+	if ((rc = send_common_headers(session)) < 0) return rc;
+	if ((rc = http_printf(session->httpc,
+		"Content-Type: application/json\r\n")) < 0) return rc;
+	if ((rc = http_printf(session->httpc, "\r\n")) < 0) return rc;
+
+	return http_printf(session->httpc,
+		"{ \"fn\": \"ufsuser\", \"owner\": \"%s\", \"group\": \"%s\","
+		" \"uid\": %u, \"gid\": %u, \"source\": %u }\n",
+		who.owner, who.group, who.uid, who.gid, who.source);
 }
 
 //
@@ -549,10 +524,19 @@ int ussListHandler(Session *session)
 		return -1;
 	}
 
-	// Open directory — if this fails, path may be a file (stat query)
+	// Open directory — if this fails, path may be a file (stat query). Only
+	// "not a directory" and "not there" lead on to that; a directory the
+	// caller may not read is refused, not answered as a file (#607).
 	dd = ufs_diropen(ufs, path, NULL);
 	if (!dd) {
-		return uss_stat_file(session, ufs, path);
+		int urc = ufs_last_rc(ufs);
+
+		if (uss_list_as_file(urc)) {
+			return uss_stat_file(session, ufs, path);
+		}
+		return sendErrorResponse(session,
+			ufsd_rc_to_http(urc), ufsd_rc_to_category(urc), 8, 1,
+			ufsd_rc_message(urc), NULL, 0);
 	}
 
 	/* Directory listing -- send response headers (streaming JSON).
@@ -1426,6 +1410,8 @@ typedef char uss_del_path_max_matches[
 typedef char uss_del_nametoolong_matches[
 	(USS_DEL_NAMETOOLONG == UFSD_RC_NAMETOOLONG) ? 1 : -1];
 typedef char uss_del_io_matches[(USS_DEL_IO == UFSD_RC_IO) ? 1 : -1];
+typedef char uss_del_eacces_matches[
+	(USS_DEL_EACCES == UFSD_RC_EACCES) ? 1 : -1];
 
 __asm__("\n&FUNC    SETC 'uss_del_rc'");
 static int

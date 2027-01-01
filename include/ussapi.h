@@ -76,4 +76,15 @@ int ussCreateHandler(Session *session) asm("UAPI0004");
  */
 int ussDeleteHandler(Session *session) asm("UAPI0005");
 
+/**
+ * @brief The identity UFSD gives the UFS session of this request (#607)
+ *
+ * GET /zosmf/test?fn=ufsuser, development builds only. The session is the one
+ * the USS handlers use, so the answer is the user they act as.
+ *
+ * @param session Current session context
+ * @return 0 on success, negative value on error
+ */
+int ussTestIdentity(Session *session) asm("UAPI0006");
+
 #endif /* USSAPI_H */

@@ -66,8 +66,9 @@ list_root() { request GET "${FS_URL}?path=/"; }
 
 # operator CMD: issue an operator command, without waiting for its messages
 operator() {
+	local cmd="$1"
 	request PUT "$CONSOLE_URL" -H "$JSON" -H 'X-CSRF-ZOSMF-HEADER: 1' \
-		-d "{\"cmd\":\"$1\"}"
+		-d "{\"cmd\":\"${cmd}\"}"
 }
 
 # wait_list CODE: 0 once GET ?path=/ answers CODE
@@ -95,12 +96,12 @@ neutral() {
 }
 
 works() {	# works LABEL URL
-	local code
-	code=$(request GET "$2")
+	local label="$1" url="$2" code
+	code=$(request GET "$url")
 	if [[ "$code" = "200" ]]; then
-		pass "$1 (HTTP 200)"
+		pass "${label} (HTTP 200)"
 	else
-		fail "$1" "HTTP ${code}: $(head -c 200 "$BODY_FILE")"
+		fail "$label" "HTTP ${code}: $(head -c 200 "$BODY_FILE")"
 	fi
 }
 

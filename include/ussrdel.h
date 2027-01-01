@@ -22,6 +22,9 @@
 /** Size of the buffer a path is built in, NUL included (UFS_PATH_MAX). */
 #define USS_DEL_PATH_MAX 256
 
+/** UFSD return code of a refused access (UFSD_RC_EACCES). */
+#define USS_DEL_EACCES 72
+
 /** UFSD return code of an I/O error (UFSD_RC_IO): a failure no op could name. */
 #define USS_DEL_IO 52
 
@@ -74,6 +77,9 @@ typedef struct uss_del_ops {
  * USS_DEL_NAMETOOLONG before anything is done to that entry. Entries listed
  * before it in the same directory, and in directories finished before, have
  * already been removed.
+ *
+ * A directory open() refuses with USS_DEL_EACCES is tried with rmdir(): an
+ * empty one goes that way. If that fails, the walk returns USS_DEL_EACCES.
  *
  * Stack: one buffer of USS_DEL_PATH_MAX bytes per level, and a path of at
  * most 255 characters holds at most 127 levels ("/a/a/a/..."), so about

@@ -66,6 +66,13 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
 
 ### Fixed
 
+- Uploads that run at the same time no longer hold each other up for as long:
+  mvsMF reads a request body in blocks of up to 256 bytes instead of one byte
+  at a time. With four clients uploading files in parallel on one CPU, an upload
+  could stand unread for 8 to 18 seconds before and for less than 5 seconds
+  now, and the same files took about a third of the time. Uploads that follow each
+  other without a pause are still served unevenly: some of them can take a
+  minute while others finish in seconds (#594).
 - A few authenticated clients that send their request bodies very slowly could
   keep every worker of the server busy, and the write lock of a data set or
   library, for as long as they kept sending (#741).

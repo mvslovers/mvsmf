@@ -1,6 +1,6 @@
 # Write Dataset
 
-Writes content to a sequential dataset in text or binary mode. Handles both chunked transfer encoding and Content-Length based transfers. `X-IBM-Data-Type: record` is accepted on read but **not implemented on write** — see below.
+Writes content to a sequential dataset in text or binary mode. Handles both chunked transfer encoding and Content-Length based transfers. Record mode and direct access data sets cannot be written — see [Refused writes](#refused-writes).
 
 ## HTTP Method
 PUT
@@ -23,14 +23,10 @@ otherwise it is answered 404 (or 400 for a malformed volume serial). See
       the code page is CP037 unless `text;fileEncoding=IBM-1047` asks for
       IBM-1047 (see [encoding.md](encoding.md))
     - `binary`: Raw bytes written without conversion, split at LRECL boundaries
-    - `record`: **accepted but not implemented on write — do not use.** The read
-      path emits a 4-byte big-endian length before every record; the write path
-      frames nothing. `record` is sent down the *text* loop, which cuts the body
-      at newlines, so the four bytes then taken as a length are one only by
-      accident: the request stores garbage or answers 500. **A body produced by
-      a `GET` with `X-IBM-Data-Type: record` cannot be written back** — use
-      `binary` for a byte-exact round trip. Whether this becomes a
-      length-prefixed reader or an outright 400 is issue #245.
+    - `record`: **refused, 400** — records cannot be written in this mode, see
+      [Refused writes](#refused-writes). It can be read (see [get.md](get.md)),
+      but **a body produced by such a `GET` cannot be written back**: use
+      `binary` for a byte-exact round trip
 - `If-Match` (optional): An `ETag` from an earlier read; the write proceeds only
   if the dataset still matches it.
 - `X-IBM-Return-Etag` (optional): `true` returns the `ETag` of the dataset as it
@@ -49,6 +45,8 @@ On successful completion, this request returns HTTP status code 204 (No Content)
     - Dataset not cataloged (`reason` 4)
 - HTTP 400 (Bad Request)
     - Dataset is a PDS (use the member endpoint instead)
+    - `X-IBM-Data-Type: record` (`reason` 16) or a `DSORG=DA` data set
+      (`reason` 17), see [Refused writes](#refused-writes). Nothing was written.
     - Dataset name holds a character outside the MVS name alphabet (see [Authorization](authorization.md))
     - Missing Content-Length or Transfer-Encoding header
 - HTTP 412 (Precondition Failed)
@@ -88,6 +86,35 @@ On successful completion, this request returns HTTP status code 204 (No Content)
       `SE37: extent limit reached` (issue #256). Any other handler abend
       carries its code the same way, e.g. `(abend S0C4)`. The dataset is left
       as the abend left it — the upload is not retried.
+
+## Refused writes
+
+Two writes are answered **400** before the data set is opened. Nothing is
+changed.
+
+- **`X-IBM-Data-Type: record`**, on a data set and on a member:
+
+  ```json
+  {"rc":8,"category":6,"reason":16,"message":"Record mode (X-IBM-Data-Type: record) is not supported for writing; use X-IBM-Data-Type: binary or text"}
+  ```
+
+- **A direct access data set** (`DSORG=DA` or `DAU`), in any mode:
+
+  ```json
+  {"rc":8,"category":6,"reason":17,"message":"Writing to a direct access data set (DSORG=DA) is not supported"}
+  ```
+
+Both come after the authorization check, so a caller without UPDATE learns
+nothing about the data set. The request body is read and thrown away before the
+answer, up to 1 MB, as for a 413; with a longer body the client can see the
+connection reset instead of the 400 (see
+[Request body size](../README.md#request-body-size)).
+
+Up to mvsMF 1.5.0 both were accepted. A `record` write answered 204 and stored
+something else than was sent, or answered 500 and left the target empty; a
+write to a DA data set replaced its records with a sequential copy of the body
+and answered 204, or, with a body that did not fit, wrote part of it and
+answered 500.
 
 ## Slow uploads
 
@@ -175,12 +202,42 @@ The answer is 204. A source name that is not cataloged is 404. A rename that
 fails after that, for example because a job holds the data set or the new name
 exists, is 500
 (`{"rc":8,"category":6,"reason":8,"message":"Rename operation failed"}`) and
-writes `MVSMF104E` to the console. A new name that belongs to another catalog is
-cataloged there, but not in the cases below that are renamed with IDCAMS
-`ALTER`. **If the caller may not update that catalog, for example, the answer can
-be 204 and the new name is then not found** (issue #667). The data set is then on
-the volume under the new name, and its catalog entry is in the catalog of the old
-name.
+writes `MVSMF104E` to the console.
+
+### A new name in another catalog
+
+The first qualifier of a name decides which catalog holds it: the user catalog
+it is an alias of, otherwise the master catalog. A new name that belongs to
+another catalog is cataloged there, and the entry of the old name is removed.
+
+Where that cannot be done, the request is refused with **500** before anything
+is changed, and the data set keeps its old name:
+
+| Cause | `category` / `reason` | `details[0]` |
+|---|---|---|
+| The caller may not update the catalog of the new name | 4 / 0 (`LMOPEN error`) | `The new name belongs to a catalog that you are not authorized to update` |
+| The data set cannot be moved to another catalog | 6 / 8 (`Rename operation failed`) | `The new name belongs to another catalog, and this data set cannot be moved there` |
+| A catalog cannot be determined | 6 / 8 (`Rename operation failed`) | `The catalog of the old or the new name cannot be determined` |
+
+A data set cannot be moved to another catalog in these cases, by an
+administrator either:
+
+- a VSAM or ISAM data set;
+- a data set on more than one volume;
+- a password-protected data set;
+- a data set that has aliases, or a rename by an alias name;
+- a generation name (`GnnnnVnn`) as old or new name;
+- a catalog entry whose volume is not online, or whose data set is not on that
+  volume.
+
+Nothing is written to the console for these refusals. Within one catalog such a
+data set is renamed as before.
+
+Up to mvsMF 1.5.0 several of these requests answered 204, and the data set could
+then be reached under neither name: it was on the volume under the new name, and
+its catalog entry was in the catalog of the old name.
+
+### How the rename is done
 
 The rename is done by `rename()` of libc370, inside the server. Built with
 libc370 2.30.6 or later, a cataloged non-VSAM data set on one volume is renamed
@@ -197,8 +254,9 @@ open data sets:
   volume;
 - a generation name (`GnnnnVnn`) as old or new name;
 - a data set that has aliases;
-- a user who may not update the catalog of the new name (this also writes a
-  security message to the job log of the server).
+- a user who may not update the catalog of the new name, where that is the
+  catalog of the old name too (this also writes a security message to the job
+  log of the server).
 
 Rename such a data set when the server is otherwise idle, or with a batch job.
 

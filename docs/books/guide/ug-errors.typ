@@ -65,6 +65,13 @@ Some answers have no body at all.
     character”, “Member name contains an invalid character”, “Dataset level
     contains an invalid character”], [The name or the level in the request is
     not one that MVS accepts.], [@ug-data],
+  [#cmd("400"), #cmd("reason") 16, “Record mode (X-IBM-Data-Type: record) is not
+    supported for writing …”], [A write of a data set or member used the data
+    type #cmd("record"). Nothing was changed. Write text or binary data.],
+    [@ug-data-write],
+  [#cmd("400"), #cmd("reason") 17, “Writing to a direct access data set
+    (DSORG=DA) is not supported”], [The target of the write is a direct access
+    data set. Nothing was changed.], [@ug-data-write],
   [#cmd("413"), “The request body is too large”], [The body of a create or a
     rename request is more than 65,536 bytes.], [@ug-data],
   [#cmd("500"), #cmd("category") 7, “Storage for the request body could not be

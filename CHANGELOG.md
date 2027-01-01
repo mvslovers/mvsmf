@@ -27,9 +27,19 @@ mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
   it comes to 4 KB/s. No request waits more than about 30 minutes for its body.
   These limits count the waiting for the client only: data set and member
   uploads have no upper limit on their size or their total duration.
+- **Some data set renames to another catalog are now refused.** They answered
+  204 and left the data set unreachable under both names, see "Fixed" below.
+  A data set that an earlier release renamed this way stays as it is.
 
 ### Changed
 
+- **Change of behaviour:** two writes that could not be carried out are refused
+  with 400 and change nothing (#758): a `PUT` of a data set or member with
+  `X-IBM-Data-Type: record` (reason 16), and a `PUT` to a `DSORG=DA` data set
+  (reason 17). Before, a record mode write answered 204 and stored something
+  else than was sent, or answered 500 and left the target empty; a write to a
+  direct access data set replaced its records and answered 204. Use `binary` or
+  `text`.
 - **Change of behaviour:** the time a request may wait for its body is limited.
   Before, every byte received started the 10 second count again. Now a request
   is also given up when a client stays below about 4 KB/s (after about 30
@@ -97,6 +107,14 @@ mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
   "Rename operation failed" and wrote `MVSMF104E` to the console, and MVS/CE
   renamed the data set, which its owner could then no longer open. Only systems
   without a `DATASET *` profile are affected (#661).
+- A data set rename to a name of another catalog no longer answers 204 while the
+  data set can be reached under neither name. It is refused with 500 before
+  anything is changed when the caller may not update the catalog of the new
+  name, as for an ordinary user of TK5 Update 6 or MVS/CE who renames from a
+  user catalog into the master catalog; and for every user when the data set
+  cannot be moved to another catalog: VSAM and ISAM, more than one volume,
+  password protection, aliases, a generation name (`GnnnnVnn`), a volume that is
+  not online. Renames within one catalog are unchanged (#667).
 
 ## [1.5.0] - 2027-01-01
 

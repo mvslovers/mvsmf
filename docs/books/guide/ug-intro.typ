@@ -245,6 +245,12 @@ UFSD 2.0:
       when you may not update that catalog, or when the data set cannot be moved
       there. Before, it could answer 204, and the data set could then be reached
       under neither name.], [@ug-data-rename],
+    [A write of a data set or member with the data type #cmd("record") is
+      refused with 400. A write to a direct access data set
+      (#cmd("DSORG=DA")) is refused in the same way. Neither changes anything.
+      Before, the first stored something else than was sent or left the data set
+      empty, and the second replaced the records of the data set.],
+      [@ug-data-write],
     [A create request for a data set, a file or a directory whose body has
       arrived only in part answers 400 and creates nothing. Before, mvsMF used
       the part that had arrived, and could answer 201.],

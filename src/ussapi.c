@@ -140,6 +140,48 @@ uss_get_ufs(Session *session)
 }
 
 //
+// ussTestIdentity — GET /zosmf/test?fn=ufsuser (development builds)
+//
+// Asks UFSD with ufs_getuser() who the session of uss_get_ufs() is. Only a
+// running UFSD can answer that, so no host test can.
+//
+
+__asm__("\n&FUNC    SETC 'ussTestIdentity'");
+int
+ussTestIdentity(Session *session)
+{
+	UFS_USER who;
+	UFS *ufs;
+	int urc;
+	int rc;
+
+	ufs = uss_get_ufs(session);
+	if (!ufs) {
+		return -1;
+	}
+
+	memset(&who, 0, sizeof(who));
+	urc = ufs_getuser(ufs, &who);
+	if (urc != UFSD_RC_OK) {
+		return sendErrorResponse(session,
+			ufsd_rc_to_http(urc), ufsd_rc_to_category(urc), 8, 1,
+			ufsd_rc_message(urc), NULL, 0);
+	}
+
+	session->headers_sent = 1;
+	if ((rc = http_resp(session->httpc, 200)) < 0) return rc;
+	if ((rc = send_common_headers(session)) < 0) return rc;
+	if ((rc = http_printf(session->httpc,
+		"Content-Type: application/json\r\n")) < 0) return rc;
+	if ((rc = http_printf(session->httpc, "\r\n")) < 0) return rc;
+
+	return http_printf(session->httpc,
+		"{ \"fn\": \"ufsuser\", \"owner\": \"%s\", \"group\": \"%s\","
+		" \"uid\": %u, \"gid\": %u, \"source\": %u }\n",
+		who.owner, who.group, who.uid, who.gid, who.source);
+}
+
+//
 // Data type and code page of a file transfer (issue #393)
 //
 // The header is parsed by parse_data_type() (src/datatype.c), the same rules

@@ -112,10 +112,14 @@ this appendix. They are in the chapters of the routes (@ref-ds, @ref-uss,
        this one. A chunked body that gets its storage only after such a message
        is answered normally and can leave up to four of them.],
     [#cmd("MVSMF007W")], [#cmd("RECEIVE TIMED OUT AFTER %d RETRIES")],
-      [A client stopped sending in the middle of a request body, and the read
-       gave up after the waiting time (10 seconds, in steps of 50 ms). The
-       number in the message is the count of retries that the shipped build
-       reaches, 201. The worker was tied up for the whole wait. A single
+      [A request was given up because its body did not arrive in time. It is
+       answered, and the connection is closed. Each retry is a wait of 50 ms.
+       Up to mvsMF 1.5.0 the only limit is 10 seconds without a byte, and the
+       number is 201. From mvsMF 1.6.0 there are three limits
+       (@ref-conv-bodywait). The number is 201 for a client that stopped
+       sending, 601 or more for a client that stayed too slow, and 36001 after
+       30 minutes of waiting. The message is written once per request. The
+       worker was tied up for the whole wait. A single
        message is a problem of the client or the network. A steady stream
        means that clients consume the workers of HTTPD. From mvsMF 1.6.0 the
        message also appears when only part of the body of a create request has

@@ -186,7 +186,8 @@ body is the new content.
 The steps, in this order:
 
 + mvsMF checks the data type. A wrong value ends the request here.
-+ mvsMF reads the body. A body that cannot be read gives 400, category 2,
++ mvsMF reads the body. A body that cannot be read, or that does not arrive in
+  time (@ref-conv-bodywait), gives 400, category 2,
   #cmd("Failed to read request body"). A body of 16,777,216 bytes (16 MiB) or
   more gives the answer in @ref-uss-body.
 + A text body is translated from ASCII to the code page of the file, byte by

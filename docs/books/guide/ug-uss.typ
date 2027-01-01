@@ -138,6 +138,12 @@ the file. mvsMF treats it as a utility request (the _mvsMF Reference_
 describes it). Send the body of a file with another content type, or without
 one.
 
+#idx("upload", "slow")
+From mvsMF 1.6.0, an upload that is too slow is cut off, with the limits of
+@ug-data-slow. The answer is #cmd("400") with
+#cmd("Failed to read request body"). The file is not touched: mvsMF reads the
+whole body before it opens the file.
+
 === Uploading Several Files <ug-uss-parallel>
 
 #idx("upload", "parallel")#idx("parallel uploads")#idx("stall, upload")#idx("timeout", "upload")

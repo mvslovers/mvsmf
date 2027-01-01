@@ -116,7 +116,8 @@ library take turns: **member PUT, member DELETE and member rename**.
   [Slow uploads](../README.md#slow-uploads)): one that stops sending after
   about 10 seconds, one that stays below about 4 KB/s after about 30 seconds of
   waiting, and no request waits more than 30 minutes for its body. The limits
-  count waiting only; an upload that keeps the server busy can hold the library
+  count waiting only: a member upload has no upper limit on its size or its
+  total duration, and an upload that keeps the server busy can hold the library
   longer. At 50 KB/s, about 92 MB fit into those 30 minutes even if the server
   does nothing but wait. A request that is cut off answers **500**, and the
   library is free. If not one record had arrived, the member is as it was;

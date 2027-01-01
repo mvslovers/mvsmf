@@ -93,8 +93,9 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 
 How long a request may wait for its body is limited, see
 [Slow uploads](../README.md#slow-uploads): 10 seconds without a byte, about
-30 seconds for a client below about 4 KB/s, 30 minutes of waiting in total. The
-size of a data set upload has no limit of its own, so the last one sets the
+30 seconds for a client below about 4 KB/s, 30 minutes of waiting in total. A
+data set upload has no upper limit on its size or its total duration: the limits
+count the waiting for the client only. The last one still sets the
 slowest speed for a very large upload: at 50 KB/s, about 92 MB fit into the
 30 minutes even if the server does nothing but wait.
 

@@ -21,7 +21,9 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
   example `"0"`, not names.
 - **A slow upload is now cut off.** A client that stays below about 4 KB/s is
   given up after about 30 seconds of waiting, and no request waits more than 30
-  minutes for its body.
+  minutes for its body. These limits count the waiting for the client only: data
+  set and member uploads have no upper limit on their size or their total
+  duration.
 
 ### Changed
 

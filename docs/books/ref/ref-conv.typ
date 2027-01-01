@@ -582,11 +582,11 @@ area are in its chapter.
       6 MB, so a body from 6,291,456 bytes up to that limit is answered with 500.
       A body below 6 MB is held in storage in one block; if the storage is not
       there, the answer is also 500.],
-    [Content of a data set or member], [mvsMF writes it record by record and
-      sets no limit on the length of the body.],
-    [Wait for the request body], [mvsMF reads the body one byte at a time. It
-      waits 50 ms for a byte and gives up after 200 waits, that is after 10
-      seconds. The operator gets MVSMF007W.],
+    [Content of a data set or member], [mvsMF writes it record by record. It
+      sets no upper limit on the size of the upload or on its total duration.],
+    [Wait for the request body], [10 seconds without a byte. From mvsMF 1.6.0
+      also a limit on the rate and on the total waiting time
+      (@ref-conv-bodywait). The operator gets MVSMF007W.],
     [Wait for another writer of a data set], [10 seconds, then the answer is
       503 (@ref-ds-lock). From mvsMF 1.5.0.],
     [Wait for the client to receive], [A response that makes no progress is
@@ -620,6 +620,71 @@ or later such a body reaches mvsMF, and the limits of @ref-conv-limtab apply.]
 @ref-ds, @ref-uss, @ref-jobs and @ref-cons give the limits of names, lists and
 commands.
 
+=== Waiting for the Request Body <ref-conv-bodywait>
+
+#idx("request body", "waiting time")#idx("upload", "slow")#idx("timeout", "request body")#idx("MVSMF007W")
+mvsMF reads a request body while the client sends it. When nothing has arrived,
+it waits 50 ms and asks again. Up to mvsMF 1.5.0, one limit applies: 10 seconds
+without a byte. From mvsMF 1.6.0, three limits apply to every body that mvsMF
+reads, and the first one that is reached ends the request:
+
+#tab(caption: [Limits of the waiting time, from mvsMF 1.6.0])[
+  #table(columns: (0.8in, 1fr, 1.6in),
+    [Limit], [The request is given up when], [Number in MVSMF007W],
+    [Silence], [no byte arrives for 10 seconds.],
+      [201, the waits in a row],
+    [Rate], [the client has used up 30 seconds of waiting. Every 4100 bytes
+      received give one second back, up to the full 30 seconds.],
+      [all waits of the request\; 601 for a client that sends next to nothing],
+    [Total], [the waiting of one request adds up to 30 minutes.], [36001],
+  )
+] <ref-conv-waittab>
+
+The rate limit cuts off a client that stays below about 4 KB/s: one that sends a
+byte every few seconds after about 30 seconds, one that sends 2000 bytes a
+second after about a minute. Waiting cannot be saved up. A client that sends
+much data at once and then only a little is cut off like one that is slow from
+the start.
+
+The limits count the waiting for the client. They do not count the time that
+the server needs for the data, and the size of the body does not matter. On a
+busy system a cut-off can come later by the clock.
+
+#idx("upload", "size and duration")
+*Data set and member uploads have no upper limit on their size or their total
+duration.* The 30 minutes bound the waiting for the client only. An upload that
+keeps the server busy can run longer. For a large upload over a slow line the
+total limit still matters: at 50 KB/s, about 92 MB fit into 30 minutes even if
+the server does nothing but wait.
+
+When a limit is reached, mvsMF writes MVSMF007W once for the request, answers,
+and closes the connection. The answer is the one for a body that cannot be
+read:
+
+#tab(caption: [Answers to a request that is given up])[
+  #table(columns: (1.7in, 1fr),
+    [Request], [Answer],
+    [Write a data set or member], [#cmd("500"), category 6, rc 8, reason 3.
+      With a #cmd("Content-Length") the message is #cmd("Error reading data").
+      For a chunked body it says where the request stood, for example
+      #cmd("Error reading chunk size") or #cmd("Error reading chunk data").],
+    [Write a UNIX file], [#cmd("400"), #cmd("Failed to read request body").],
+    [Submit a job], [#cmd("400"), #cmd("Failed to read request content").],
+    [Console command], [#cmd("400"), #cmd("The body of the request is not in
+      JSON format.")],
+    [Create, rename, cancel, chtag], [#cmd("400").],
+  )
+] <ref-conv-waitans>
+
+A body that is refused before it is read, for example with 413, keeps that
+answer. Nothing is created from a body that did not arrive: no data set, no
+UNIX file and no job. A UNIX file that exists is not touched, because mvsMF
+reads the whole body before it opens the file. @ref-ds-write-cut tells what a
+data set or member holds afterwards.
+
+The request line and the headers are read by HTTPD, under its
+#cmd("CLIENT_TIMEOUT").
+
 === A Create Body That Arrives in Pieces <ref-conv-shortbody>
 
 #idx("request body", "in pieces")#idx("short body")#idx("Content-Length")
@@ -637,8 +702,9 @@ and can answer 201.
 
 mvsMF does not complete the request from the later pieces. Before it answers, it
 reads the rest of the body and discards it. When the rest does not come, mvsMF
-stops waiting after 10 seconds, writes #cmd("MVSMF007W") and answers 400 as
-well. Send the request again.
+gives up at one of the limits in @ref-conv-bodywait, after 10 seconds if nothing
+more arrives. It writes #cmd("MVSMF007W") and answers 400 as well. Send the
+request again.
 
 A body that contains a byte of the value zero gets the same answer and the same
 message on the console, after about 10 seconds: the text that HTTPD hands over

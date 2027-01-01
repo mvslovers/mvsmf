@@ -226,6 +226,9 @@ nothing has arrived. How long one request may keep the server waiting is
 limited. Only the waiting counts — not the time the server needs for the data,
 and not the size of the body.
 
+**Data set and member uploads have no upper limit on their size or their total
+duration.** The limits below bound the waiting for the client only.
+
 | Limit | The request is given up when |
 |-------|------------------------------|
 | Silence | no byte arrives for **10 seconds** |

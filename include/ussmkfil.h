@@ -6,13 +6,11 @@
  * @brief Creating an empty USS file for POST /zosmf/restfiles/fs (issue #599).
  *
  * ussCreateHandler() made a file by ufs_fopen(path, "w") and read the reason
- * for a NULL from ufs_last_rc(). libufs has NULL returns that never reach the
- * server and so store no code: an open whose request does not fit one request
- * block. With libufs 1.x that is a path of 252 characters or more (the open
- * request carries a 4-byte mode ahead of the path), with libufs 2.0 one of 256.
- * last_rc then still holds what an earlier call left, and 0 after a successful
- * one; the handler mapped 0 to "Success" and answered 200 with rc 8 and no
- * file. Directories were not affected: ufs_mkdir() has no mode and takes 255.
+ * for a NULL from ufs_last_rc(). libufs has NULL returns that store no code: a
+ * path of 256 characters or more, which is not sent at all, and a reply too
+ * short to hold a descriptor. last_rc then still holds what an earlier call
+ * left, and 0 after a successful one; the handler mapped 0 to "Success" and
+ * answered 200 with rc 8 and no file.
  *
  * What the open's answer means is decided here, apart from ussapi.c, so the
  * host test can drive the real decision: ussapi.c pulls in the httpd session
@@ -35,13 +33,6 @@
 
 /** Longest path UFSD takes, NUL included (UFS_PATH_MAX, one request block). */
 #define USS_MKFIL_PATH_MAX 256
-
-/**
- * Longest path a libufs 1.x ufs_fopen() sends, in characters: the request is
- * 256 bytes, of which 4 are the mode and 1 the NUL. A longer path is not sent
- * and the library stores no code.
- */
-#define USS_MKFIL_OPEN_MAX 251
 
 /** UFSD return code of "no such file or path" (UFSD_RC_NOFILE). */
 #define USS_MKFIL_RC_NOFILE 28

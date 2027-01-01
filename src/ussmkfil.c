@@ -89,12 +89,8 @@ uss_create_file(void *ctx, const USS_MKFIL_OPS *ops, const char *path,
 			*rc = urc;
 			return USS_MKFIL_FAILED;
 		}
-		// Nothing came back from the server. A path too long for one
-		// request is the cause that is known; anything else is a reply
-		// the library could not use.
-		if (urc == 0 && plen > USS_MKFIL_OPEN_MAX) {
-			return USS_MKFIL_TOOLONG;
-		}
+		// Nothing came back from the server, or a reply the library
+		// could not use.
 		*rc = USS_MKFIL_RC_IO;
 		return USS_MKFIL_FAILED;
 	}

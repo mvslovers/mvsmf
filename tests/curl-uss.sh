@@ -765,6 +765,90 @@ create_mode "mode-f-600" "file" "rw-------" "-rw-------" "file with rw-------"
 create_mode "mode-f-000" "file" "---------" "----------" "file with ---------"
 create_mode "mode-d-none" "$DIRTYPE" "-" "drwxr-xr-x" "directory without mode"
 create_mode "mode-d-700" "$DIRTYPE" "rwx------" "drwx------" "directory with rwx------"
+# The letters count in either case: IBM's file example is uppercase.
+create_mode "mode-f-upper" "file" "RWXRW-RW-" "-rwxrw-rw-" "file with RWXRW-RW-"
+create_mode "mode-d-upper" "$DIRTYPE" "RWXRW-RW-" "drwxrw-rw-" "directory with RWXRW-RW-"
+
+echo ""
+echo "--- Create: a mode that cannot be read ---"
+
+# A "mode" mvsMF cannot read must create nothing (#731): until then "0600" and
+# 600 made a file rw-r--r-- and nine blanks one rwxrwxrwx, all with 201.
+listed_mode() {	# listed_mode <name>: the mode in WORK_DIR, or "absent"
+	local name="$1"
+
+	curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/fs?path=${WORK_DIR}" \
+		| jq -r --arg n "$name" '[.items[] | select(.name == $n) | .mode][0] // "absent"'
+}
+
+create_bad() {	# create_bad <name> <type> <"mode" as JSON> <label>
+	local name="$1" type="$2" mode="$3" label="${2}, mode ${4}"
+	local path="${WORK_DIR}/${name}" resp code got
+
+	resp=$(curl -s -w '\n%{http_code}' \
+		-X POST -K "$MVSMF_CURLRC" \
+		-H "Content-Type: application/json" \
+		-d "{\"type\":\"${type}\",\"mode\":${mode}}" \
+		"${BASE_URL}/zosmf/restfiles/fs${path}")
+	code="${resp##*$'\n'}"
+	assert_http_status "400" "$code" "${label}"
+	assert_json_field "${resp%$'\n'*}" ".message" \
+		"Invalid 'mode': must be a permission string like 'rwxr-xr-x'" \
+		"${label}: message"
+	got=$(listed_mode "$name")
+	if [[ "$got" = "absent" ]]; then
+		pass "${label}: nothing created"
+	else
+		fail "${label}: nothing created" "listed as '$got'"
+	fi
+	cleanup "$path"
+}
+
+for t in file "$DIRTYPE"; do
+	create_bad "bad-octal" "$t" '"0600"'        "0600"
+	create_bad "bad-type"  "$t" '"drwx------"'  "drwx------"
+	create_bad "bad-blank" "$t" '"         "'   "nine blanks"
+	create_bad "bad-chars" "$t" '"rwsr-xr-x"'   "rwsr-xr-x"
+	create_bad "bad-upper" "$t" '"WR-------"'   "WR-------"
+	create_bad "bad-short" "$t" '"rw------"'    "of eight characters"
+	create_bad "bad-long"  "$t" '"rw-------x"'  "of ten characters"
+	create_bad "bad-huge"  "$t" '"rw-------rw-------"' "of 18 characters"
+	create_bad "bad-empty" "$t" '""'            "empty"
+	create_bad "bad-num"   "$t" '600'           "the number 600"
+	create_bad "bad-null"  "$t" 'null'          "null"
+done
+
+# Line breaks around the colon are JSON: such a mode is read, not dropped. With a
+# Content-Type httpd reads the body, without one mvsMF does, and the two
+# translate a line feed differently.
+create_lines() {	# create_lines <name> <Content-Type header> <mode> <status> <want> <label>
+	local name="$1" header="$2" mode="$3" status="$4" want="$5" label="$6"
+	local path="${WORK_DIR}/${name}" code got
+
+	code=$(curl -s -w '%{http_code}' -o /dev/null \
+		-X POST -K "$MVSMF_CURLRC" \
+		-H "$header" \
+		--data-binary $'{"type":"file","mode"\r\n:\r\n'"\"${mode}\""$'\r\n}' \
+		"${BASE_URL}/zosmf/restfiles/fs${path}")
+	assert_http_status "$status" "$code" "${label}"
+	got=$(listed_mode "$name")
+	if [[ "$got" = "$want" ]]; then
+		pass "${label}: listed as $got"
+	else
+		fail "${label}: listing" "want ${want}, got '$got'"
+	fi
+	cleanup "$path"
+}
+
+PRIVATE="rw-------"
+PRIVATE_LISTED="-rw-------"
+GONE="absent"
+JSON_TYPE="Content-Type: application/json"
+
+create_lines "lines-ok"    "$JSON_TYPE"    "$PRIVATE" 201 "$PRIVATE_LISTED" "mode after a line break"
+create_lines "lines-bad"   "$JSON_TYPE"    "0600"     400 "$GONE"           "unreadable mode after a line break"
+create_lines "lines-ok-n"  "Content-Type:" "$PRIVATE" 201 "$PRIVATE_LISTED" "no Content-Type, line break"
+create_lines "lines-bad-n" "Content-Type:" "0600"     400 "$GONE"           "no Content-Type, unreadable mode"
 
 echo ""
 echo "--- Create: a mode and the path length ---"

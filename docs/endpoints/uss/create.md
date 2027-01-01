@@ -32,7 +32,7 @@ POST /zosmf/restfiles/fs/{filepath}
 | Field  | Required | Default     | Description |
 |--------|----------|-------------|-------------|
 | `type` | Yes      | —           | `file`, `directory`, or `dir` |
-| `mode` | No       | file `rw-r--r--`, directory `rwxr-xr-x` | Unix permission string (9 characters, e.g. `rw-------`); a string of another length is ignored. With a `mode`, the path is at most 251 characters |
+| `mode` | No       | file `rw-r--r--`, directory `rwxr-xr-x` | Unix permission string, for example `rw-------`: nine characters, see [Behavior](#behavior). Any other value is refused (`400`). With a `mode`, the path is at most 251 characters |
 
 ## Behavior
 
@@ -40,7 +40,8 @@ POST /zosmf/restfiles/fs/{filepath}
 - **Path length**: the whole path, with the leading `/`, is at most 255 characters, for a file and a directory alike; 256 or more is `400` "Path name too long". The answer is never `2xx` without a file.
 - **Path length with a `mode`**: a request that sends a `mode` takes a path of at most 251 characters. 252 to 255 characters are `400` "Path name too long to set a mode", and nothing is created. Without `mode` the same path is created with the default permissions. The permissions cannot be changed afterwards either: UFSD has no room for them next to a path of that length.
 - **`type: "directory"` or `"dir"`**: Creates a directory via `ufs_mkdir()`. Returns 400 if the directory already exists.
-- **`mode`**: Parsed as a Unix permission string (`rwxr-xr-x` → octal 0755) and applied to what is created. Any character other than `-` sets the bit of its position.
+- **`mode`**: Parsed as a Unix permission string (`rwxr-xr-x` → octal 0755) and applied to what is created. The value is a JSON string of exactly nine characters, three for the owner, three for the group, three for others; each three are `r` or `-`, `w` or `-`, `x` or `-`, in that order. The letters count in either case: `RWXRW-RW-` is the same as `rwxrw-rw-`.
+- **An unreadable `mode`**: a `mode` that is not such a string is `400` "Invalid 'mode': must be a permission string like 'rwxr-xr-x'" (`category` 2), and nothing is created. That includes octal digits (`"0600"`), a leading file type (`"drwx------"`), blanks, a letter at a wrong position, `s` or `t`, a number and `null`. To get the default permissions, leave `mode` out.
 
 ## Response
 
@@ -52,7 +53,7 @@ No response body.
 
 | Status | Condition |
 |--------|-----------|
-| 400    | Missing filepath, missing or invalid `type`, file/directory already exists, path too long (`category` 2), a `mode` with a path of more than 251 characters (`category` 2), or a path that runs through a file |
+| 400    | Missing filepath, missing or invalid `type`, file/directory already exists, path too long (`category` 2), a `mode` that cannot be read (`category` 2), a `mode` with a path of more than 251 characters (`category` 2), or a path that runs through a file |
 | 404    | Parent directory not found |
 | 413    | Body longer than 65536 bytes (see [Request body size](../README.md#request-body-size)) |
 | 500    | No storage for the request body (`category` 7, `rc` 16). The body is read to its end first, so the answer reaches the client (#412) |
@@ -90,7 +91,7 @@ zowe zos-uss issue ssh "mkdir /home/ibmuser/mydir"
 
 ## Limitations vs Real z/OSMF
 
-- The `mode` field accepts only symbolic permission strings (`rwxr-xr-x`), not octal values
+- The `mode` field accepts only symbolic permission strings (`rwxr-xr-x`), not octal values, and no set-user-ID or sticky letters
 - No support for creating symbolic links through this API
 - Maximum path length is limited by `UFS_PATH_MAX`
 

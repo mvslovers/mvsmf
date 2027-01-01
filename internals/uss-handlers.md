@@ -230,6 +230,14 @@ test drives the real one; `ussapi.c` supplies the services (`uss_del_*`).
 - `ufs_dirread()` ends a listing on a failed read as it does at the end; the
   `ufs_rmdir()` that follows then fails with NOTEMPTY and that is reported.
 
+### The create "mode"
+
+`uss_body_mode()` (`src/ussmode.c`, header `include/ussmode.h`, host test
+`TSTUSSMD`) reads the `mode` of a create and tells three cases apart: none,
+readable, unreadable (#731). It does not go through
+`uss_extract_json_string()`, which answers a missing key and a value that is no
+string alike and cuts a long value to the buffer.
+
 ### File Create
 
 `POST` with `{"type":"file"}` runs `uss_create_file()` (`src/ussmkfil.c`, header

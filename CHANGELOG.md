@@ -32,6 +32,15 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
   to 255 characters it answers 400 `Path name too long to set a mode` and
   creates nothing, also for a directory, which was created before. Leave the
   `mode` out to create such a path.
+- **Change of behaviour:** a `mode` that cannot be read is now refused. `POST
+  /zosmf/restfiles/fs/<path>` answers 400 `Invalid 'mode': must be a permission
+  string like 'rwxr-xr-x'` and creates nothing. Before, it answered 201 and
+  ignored the value (`"0600"` and `600` gave the default permissions) or took
+  every character other than `-` as a permission (nine blanks gave
+  `rwxrwxrwx`). The value must be a string of nine characters, three times `r`,
+  `w` and `x` in this order with `-` for a permission that is not given. The
+  letters count in either case (`RWXRW-RW-`). A request without `mode` is
+  unchanged.
 
 ### Fixed
 

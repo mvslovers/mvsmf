@@ -105,7 +105,7 @@ held `MSGCLASS` in the JCL if you need the return code or the output.
     - Missing `file` field in JSON body
     - A `file` value that is not of the form `//'DSN'`, `//'DSN(MEMBER)'` or the doubly quoted `//''DSN(MEMBER)''`, whose data set name is longer than 44 characters, or whose member is empty, longer than 8 characters or missing its closing parenthesis (#477)
     - A `file` value whose data set name or member does not follow the [MVS name rules](../datasets/authorization.md#the-name-is-checked-before-it-is-authorized)
-    - Failed to read request content: a malformed `Content-Length`, or a client that stopped sending
+    - Failed to read request content: a malformed `Content-Length`, or a client that stopped sending or sends too slowly (see [Slow uploads](../README.md#slow-uploads))
 - HTTP 413 (Request entity too large)
     - A `Content-Type: application/json` body longer than 65536 bytes
     - Inline JCL of 16 MB or more -- more than 24-bit storage can hold

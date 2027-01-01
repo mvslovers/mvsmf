@@ -311,8 +311,11 @@ answer is 204 without a body.
   #cmd("Directory not empty").
 - A path that does not exist: 404, category 6,
   #cmd("File or directory not found").
-- The recursive delete needs UFSD 2.1.0 or a later 2.x level. With UFSD 2.0.0
-  it is refused.
+- #idx("Recursive delete needs UFSD 2.1.0 or later")The recursive delete needs
+  UFSD 2.1.0 or a later 2.x level. With UFSD 2.0.0 a request with the header
+  for a directory, an empty one included, gives 500, category 10,
+  #cmd("Recursive delete needs UFSD 2.1.0 or later") (return code 8, reason 1),
+  and nothing is deleted.
 - The recursive delete removes the files and directories one by one, the
   content of a directory before the directory. When one removal fails, the
   delete stops with the error of UFSD, and what it removed before stays
@@ -326,13 +329,22 @@ answer is 204 without a body.
 - #idx("mount point", "delete")A path that is a mount point gives 500, category 10,
   #cmd("Unknown UFSD error") (return code 20 of UFSD), with the header or
   without it. Nothing is deleted.
-- The path of every entry in the tree is the path of its directory, a slash
-  and the name of the entry. When that path has 256 characters or more, the
-  delete stops with 400, category 2, #cmd("Path name too long") (return code
-  8, reason 1), before it touches that entry. The entries removed before it
-  stay removed, so the delete is not atomic. The directory in the request is
-  not removed, and the entries of the tree that were not reached stay in
-  place.
+- #idx("depth", "of a recursive delete")A tree may have at most 24 directory
+  levels, the directory of the request counted. A deeper tree stops the delete
+  with 400, category 2,
+  #cmd("Directory tree is too deep for a recursive delete") (return code 8,
+  reason 1).
+- #idx("mount point", "below a deleted directory")A file system that is mounted
+  on a directory below the directory of the request is not entered. The delete
+  stops there with 400, category 2,
+  #cmd("A file system is mounted below the directory") (return code 8,
+  reason 1), and nothing on that file system is deleted.
+- The limit of 255 characters applies to the path of the request, not to the
+  paths of the entries below it.
+- #idx("MAXTASK", "and recursive delete")With more than 10 worker tasks in HTTPD
+  (#cmd("MAXTASK")), many deep recursive deletes at the same time can use up the
+  files and directories that UFSD can keep open. Other requests may then fail
+  until the deletes end.
 - #cmd("If-Match") has no effect on a delete.
 
 == X-IBM-Data-Type <ref-uss-datatype>

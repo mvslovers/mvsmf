@@ -444,24 +444,40 @@ with the message #cmd("Directory not empty"):
 #screen(raw(read("../ex/ug-uss/u-delete-busy.txt"), block: true))
 
 The header #cmd("X-IBM-Option: recursive") deletes the directory with everything
-in it. The value is exactly #cmd("recursive"). The recursive delete needs UFSD
-2.1.0 or a later 2.x level\; with UFSD 2.0.0 it is refused. The request is:
+in it. The value is exactly #cmd("recursive"):
 
 #screen(raw(read("../ex/ug-uss/u-delete-dir.txt"), block: true))
 
 A successful recursive delete answers 204 without a body, as the delete of a
 file does.
 
+#idx("UFSD 2.1.0")#idx("Recursive delete needs UFSD 2.1.0 or later")
+The recursive delete needs UFSD 2.1.0 or a later 2.x level. With UFSD 2.0.0 the
+request answers 500 #cmd("Recursive delete needs UFSD 2.1.0 or later") for
+every directory, an empty one included, and deletes nothing. A file, and an
+empty directory without the header, can be deleted with UFSD 2.0.0.
+
 The recursive delete has no confirmation and no undo. An empty directory needs
 no header. A path that does not exist answers 404.
 
-A recursive delete stops at the first entry it cannot remove, and what it
-removed before stays removed. One such entry is a path of 256 characters or
-more inside the tree. The answer is 400 with the message
-#cmd("Path name too long"). Another is an entry that the permissions do not let
-you remove\; the answer is then 500 with #cmd("Permission denied") or
-#cmd("Operation not permitted") (@ug-uss-permissions). In both cases the
-directory in the request is not removed.
+#idx("depth", "of a recursive delete")#idx("mount point", "below a deleted directory")
+A recursive delete stops at the first entry it cannot remove. What it removed
+before stays removed, and the directory in the request is not removed. It stops
+in these places, among others:
+
+- At an entry that the permissions do not let you remove, with 500 and
+  #cmd("Permission denied") or #cmd("Operation not permitted")
+  (@ug-uss-permissions).
+- In a tree of more than 24 directory levels, the directory in the request
+  counted, with 400
+  #cmd("Directory tree is too deep for a recursive delete"). Delete a part of
+  the tree further down first, then the rest.
+- At a directory on which a file system is mounted, with 400
+  #cmd("A file system is mounted below the directory"). Nothing on that file
+  system is deleted.
+
+The paths of the entries in the tree may be longer than the 255 characters that
+the path of a request may have.
 
 A directory that you may not read can still be removed when it is empty, with
 the header or without it, if the permissions let you change the directory above

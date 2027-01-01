@@ -100,13 +100,13 @@ names these products as dependencies:
       HTTPD for UFSD 2.0 (@ug-install-prereq).],
     [crypto370], [1.0.0 or later], [A library of cryptographic functions. mvsMF
       uses its base64 coding for the token of the login.],
-    [UFSD (ufsd)], [2.0.0 or a later 2.x level], [The file systems behind the
+    [UFSD (ufsd)], [2.1.0 or a later 2.x level], [The file systems behind the
       UNIX file services. A UFSD 1.x does not work (@ug-install-prereq).],
   )
 ]
 
-The recursive delete of a UNIX directory needs UFSD 2.1.0 or a later 2.x level.
-With UFSD 2.0.0 it is refused (@ug-uss-delete).
+The recursive delete of a UNIX directory needs this level. With UFSD 2.0.0 it is
+refused (@ug-uss-delete), and the other requests for UNIX files work.
 
 mvsMF 1.5.0 needs other levels: HTTPD 4.2.0 or later and UFSD 1.5.x
 (@ug-install-prereq).
@@ -211,6 +211,13 @@ UFSD 2.0:
       2.x. A UFSD 1.x does not work.], [@ug-install-prereq],
     [The recursive delete of a UNIX directory needs UFSD 2.1.0 or a later 2.x
       level. With UFSD 2.0.0 it is refused.], [@ug-uss-delete],
+    [A recursive delete of a UNIX directory takes a tree of at most 24
+      directory levels. A deeper one answers 400. The paths in the tree may be
+      longer than 255 characters. Before, the delete stopped at such a path.],
+      [@ug-uss-delete],
+    [A recursive delete does not enter a file system that is mounted below the
+      directory. It stops there with 400. Before, it deleted what was on that
+      file system.], [@ug-uss-delete],
     [UFSD checks the permission bits and the owner of files and directories,
       for reading as well as for writing. A user without a line in
       #cmd("/etc/passwd") of UFSD is #cmd("nobody").], [@ug-uss-permissions],

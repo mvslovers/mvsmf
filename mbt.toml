@@ -2,7 +2,7 @@ schema = 3
 
 [project]
 name = "mvsmf"
-version = "1.5.0"
+version = "1.6.0-dev"
 kind = "application"
 
 [toolchain]
@@ -463,11 +463,11 @@ readme = "docs/installation.md"
 # A patch release (1.2.1) needs an explicit `fmid` and `delete` until mbt
 # builds PTFs -- mbt refuses to spend the minor's id a second time -- and the
 # next minor after it an explicit `delete` naming the patch's id.
-prefix = "TZMF"  # the FMID follows from the version: 1.5.0 is TZMF150
-# Explicit, because the derived list would name only TZMF140: 1.4.1 and 1.4.2
-# are patches with ids of their own, and MOD(MVSMF) belongs to whichever of
-# the three a system has installed.
-delete = ["TZMF142", "TZMF141", "TZMF140"]
+prefix = "TZMF"  # the FMID follows from the version: 1.6.0 is TZMF160
+# Explicit, because the derived list would name only TZMF150. MOD(MVSMF)
+# belongs to whichever level a system has installed, and 1.4.x (1.4.0 and the
+# patches 1.4.1 and 1.4.2, with ids of their own) is to upgrade directly too.
+delete = ["TZMF150", "TZMF142", "TZMF141", "TZMF140"]
 
 # EMPTY ON PURPOSE, and httpd is not an oversight. mvsMF is a CGI: it does not
 # run without httpd. But SMP's REQ() takes exact SYSMOD ids and has no range
@@ -493,10 +493,11 @@ target  = "MVSMF.LINKLIB"       # where the load module ends up
 target_dd = "ZMFLINK"
 distlib = "MVSMF.AMVSMFLD"
 
-# The library that the levels in `delete` were installed through. SMP deletes
-# their module by the DD name it recorded, LINKLIB, so the install and accept
-# jobs override it with mvsMF's own library; without this the delete reaches
-# SYS1.LINKLIB. It stays while `delete` names a release up to 1.4.2 and goes
+# The library that the levels up to 1.4.2 in `delete` were installed through.
+# SMP deletes their module by the DD name it recorded, LINKLIB, so the install
+# and accept jobs override it with mvsMF's own library; without this the delete
+# reaches SYS1.LINKLIB. 1.5.0 was installed through `target_dd` and does not
+# need it. The table stays while `delete` names a release up to 1.4.2 and goes
 # once the list names none.
 [smp.predecessor]
 LINKLIB = "MVSMF.LINKLIB"

@@ -119,6 +119,9 @@ Some answers have no body at all.
   [#cmd("412"), “The resource was modified since the supplied ETag was
     created”], [A conditional request found that the file had changed.],
     [@ug-uss],
+  [#cmd("500"), “Permission denied” or “Operation not permitted”], [UFSD refused it:
+    the permissions of a file or directory, or the #cmd("OWNER()") of a mount.],
+    [@ug-uss-permissions],
   [#cmd("500"), “No space left on device”], [The file system has no room left for the write.], [@ug-uss],
 )
 ]

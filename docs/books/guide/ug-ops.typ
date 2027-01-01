@@ -211,9 +211,10 @@ information, #cmd("W") warning, #cmd("E") error. The ranges are:
   )
 ]
 
-The range #cmd("MVSMF4xx") for the console services holds no message in 1.5.0.
-The range #cmd("MVSMF3xx") holds one: #cmd("MVSMF301E"), a read of a UFS file
-that failed after the answer had started. A message of mvsMF is for what an
+The range #cmd("MVSMF4xx") for the console services holds no message.
+The range #cmd("MVSMF3xx") holds two: #cmd("MVSMF301E"), a read of a UFS file
+that failed after the answer had started, and #cmd("MVSMF302E"), a request whose
+UFS user could not be set. A message of mvsMF is for what an
 operator can act on. What a client causes, for
 example a missing parameter or a data set that does not exist, goes into the
 answer to the client and nowhere else. The _mvsMF Reference_ lists every message
@@ -302,11 +303,21 @@ limitation in @ug-data-twocpu.
       profile that gives them READ access to the others (@ug-security).],
     [A request for a UFS file fails with 503], [UFSD is not running, HTTPD
       started without UFS, or the levels do not fit: mvsMF 1.6.0 needs UFSD 2.x
-      and HTTPD 4.7.0 or later (@ug-uss-ufsd).],
-    [A request for a UFS file fails with 500 and #cmd("Unknown UFSD error")],
-      [Often UFSD refused it: the permissions of the file or a directory, or the
+      and HTTPD 4.7.0 or later (@ug-uss-ufsd). With #cmd("HTTPD046E") on the
+      console, UFSD did not accept the user of the request from HTTPD.],
+    [A request for a UFS file fails with 500 and #cmd("Permission denied") or
+      #cmd("Operation not permitted")],
+      [UFSD refused it: the permissions of the file or a directory, or the
       #cmd("OWNER()") of the mount. Look for the line of the user in
       #cmd("/etc/passwd") of UFSD (@ug-uss-permissions).],
+    [500 with #cmd("The UFS user of the request could not be set")\;
+      #cmd("MVSMF302E") on the console],
+      [mvsMF could not set the UFS session to the user of the request, and
+      touched nothing. Look for #cmd("HTTPD046E"), check that HTTPD runs
+      authorized (#cmd("HTTPD002I")) and that HTTPD and UFSD are at matching
+      levels. The return code of the message is in the _mvsMF Reference_.],
+    [A delete fails with 500 and #cmd("Unknown UFSD error")],
+      [The path is a mount point (@ug-uss-delete).],
     [The download of a UFS file ends in the middle, and curl exits with 18;
       #cmd("MVSMF301E") on the console], [UFSD failed while mvsMF read the file,
       after the answer had started. The client got the bytes up to the failure

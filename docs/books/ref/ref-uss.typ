@@ -106,7 +106,7 @@ directory.
   )
 ]
 
-*A file.* When #cmd("path") cannot be opened as a directory, mvsMF asks the
+*A file.* When #cmd("path") is not a directory or is not there, mvsMF asks the
 file system for the entry of the whole path. A file found gives 200 with one
 item with the same fields. Its #cmd("name") is the whole path as sent. The
 counts #cmd("returnedRows") and #cmd("totalRows") are 1, and there is no
@@ -115,10 +115,9 @@ characters or more is found, as long as the path has at most 255 characters.
 If the last part of the path is a symbolic link, the item is that of the file
 the link points to, not of the link (UFSD 2.0).
 
-#note[*A defect* (mvsmf\#607): a directory that the user may not read is not
-opened as a directory, and the listing answers it the same way as a file: 200
-with one item for the directory itself. The answer does not say that the user
-may not read the directory.]
+*A refusal.* Any other failure to open the directory is answered as in
+@ref-uss-errors. A directory that the user may not read gives 500, category 4,
+#cmd("Permission denied").
 
 #tab(caption: [Errors of the listing for a path that is not a directory])[
   #table(columns: (2.4in, 1fr),
@@ -286,7 +285,7 @@ making the file. (mvsMF 1.5.0 refuses a file at 252 to 255 characters with
     [A #cmd("mode") that is not such a string], [400, category 2, #cmd("Invalid 'mode': must be a permission string like 'rwxr-xr-x'") (return code 8, reason 1).],
     [A path of 256 characters or more], [400, category 2, #cmd("Path name too long").],
     [A #cmd("mode") and a path of 252 to 255 characters], [400, category 2, #cmd("Path name too long to set a mode").],
-    [The permissions or the owner of the mount refuse the create], [500, category 10, #cmd("Unknown UFSD error") (@ref-uss-perm).],
+    [The permissions or the owner of the mount refuse the create], [500, category 4, #cmd("Permission denied") (@ref-uss-perm).],
   )
 ]
 
@@ -314,7 +313,15 @@ answer is 204 without a body.
   content of a directory before the directory. When one removal fails, the
   delete stops with the error of UFSD, and what it removed before stays
   removed. There is no undo. An entry that the permissions do not let the user
-  remove ends the delete in this way, with 500 (@ref-uss-perm).
+  remove ends the delete in this way, with 500, category 4,
+  #cmd("Permission denied") or #cmd("Operation not permitted")
+  (@ref-uss-perm).
+- A directory that the user may not read is removed when it is empty, with the
+  header or without it, if the user may change the directory above it. With
+  entries in it, the recursive delete answers #cmd("Permission denied").
+- #idx("mount point", "delete")A path that is a mount point gives 500, category 10,
+  #cmd("Unknown UFSD error") (return code 20 of UFSD), with the header or
+  without it. Nothing is deleted.
 - The path of every entry in the tree is the path of its directory, a slash
   and the name of the entry. When that path has 256 characters or more, the
   delete stops with 400, category 2, #cmd("Path name too long") (return code
@@ -466,7 +473,14 @@ return code of UFSD:
     [60, not empty], [400], [4], [#cmd("Directory not empty")],
     [64, name too long], [400], [2], [#cmd("Path name too long")],
     [68, read-only file system], [400], [4], [#cmd("Read-only file system")],
-    [Any other, including 72 (no access) and 84 (only the owner may)], [500], [10], [#cmd("Unknown UFSD error")],
+    [72, no access], [500], [4], [#cmd("Permission denied")],
+    [76, too many symbolic links], [400], [2], [#cmd("Too many levels of symbolic links")],
+    [80, two file systems], [400], [2], [#cmd("Not the same file system")],
+    [84, only an owner may], [500], [4], [#cmd("Operation not permitted")],
+    [88, too many links], [500], [8], [#cmd("Too many links")],
+    [92, in use], [400], [4], [#cmd("Resource is in use")],
+    [96, locked], [503], [8], [#cmd("Resource is locked")],
+    [Any other, for example 20 (request not accepted)], [500], [10], [#cmd("Unknown UFSD error")],
   )
 ]
 
@@ -493,6 +507,15 @@ error report #cmd("rc") 8, #cmd("category") 1, #cmd("reason") 1 and the message
 running or is a 1.x server, when the HTTPD parameter #cmd("UFS") is off or HTTPD
 could not create the system, and under an HTTPD older than 4.7.0.
 
+#idx("MVSMF302E")#idx("HTTPD046E")
+HTTPD sets the user of the request on the session first. When UFSD refuses that,
+HTTPD hands out no session: the answer is the 503 above, and HTTPD writes
+#cmd("HTTPD046E") to the console, once per start. When the call of HTTPD
+succeeds and the one of mvsMF then fails, the answer is 500 with #cmd("rc") 8,
+#cmd("category") 10, #cmd("reason") 1 and the message
+#cmd("The UFS user of the request could not be set"), and mvsMF writes
+#cmd("MVSMF302E"). In both cases nothing in the file system is touched.
+
 == Permissions <ref-uss-perm>
 
 #idx("permissions", "UFS")#idx("OWNER")#idx("MODE")#idx("nobody")#idx("/etc/passwd")
@@ -510,26 +533,25 @@ checks three things:
   )
 ]
 
-The return codes 72 and 84 are answered as 500, category 10,
-#cmd("Unknown UFSD error") (@ref-uss-errors). The user number 0 passes the third
+The return code 72 is answered as 500, category 4,
+#cmd("Permission denied"), and 84 as 500, category 4,
+#cmd("Operation not permitted") (@ref-uss-errors). The user number 0 passes the third
 check. What each call needs is in the _UFSD Reference_, section “The Permission
 Check”. A new file or directory belongs to the user number of the request and to
 the group of the directory in which it is made. mvsMF has no request that
 changes the owner, the group or the permissions of what exists.
 
-#note[*A defect* (mvsmf\#607): a refusal is reported as
-#cmd("Unknown UFSD error"), which does not name the permissions.]
-
 == Operator Messages <ref-uss-msgs>
 
-#idx("messages", "file services")#idx("MVSMF301E")
-The file services write one message to the console. The text is in
+#idx("messages", "file services")#idx("MVSMF301E")#idx("MVSMF302E")
+The file services write two messages to the console. The text is in
 @apx-messages.
 
-#tab(caption: [Message of the file services])[
+#tab(caption: [Messages of the file services])[
   #table(columns: (1.0in, 1fr),
     [Message], [When],
     [#cmd("MVSMF301E")], [A read of a file failed after the answer had started\; the body is short.],
+    [#cmd("MVSMF302E")], [The UFS session could not be set to the user of the request\; the request is refused (@ref-uss-session).],
   )
 ]
 

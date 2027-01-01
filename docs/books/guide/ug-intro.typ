@@ -201,6 +201,10 @@ UFSD 2.0:
     [UFSD checks the permission bits and the owner of files and directories,
       for reading as well as for writing. A user without a line in
       #cmd("/etc/passwd") of UFSD is #cmd("nobody").], [@ug-uss-permissions],
+    [A UNIX file request that UFSD refuses answers 500 with #cmd("category") 4
+      and #cmd("Permission denied") or #cmd("Operation not permitted"). Before,
+      it was #cmd("category") 10 and #cmd("Unknown UFSD error").],
+      [@ug-uss-errors],
     [The #cmd("mode") of a create request takes effect. Before, it had none. A
       request with #cmd("mode") takes a path of at most 251 characters.],
       [@ug-uss-make],

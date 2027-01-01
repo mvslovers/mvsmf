@@ -24,8 +24,10 @@ mvsMF 1.6.0 needs a UFSD of the 2.x line and HTTPD 4.7.0 or later
 on UFSD 2.0.0 with HTTPD 4.7.0. When mvsMF cannot get a UFS session, every
 request of this chapter answers 503 with the message
 #cmd("UFSD not reachable or a different level"): UFSD is not running or is a
-1.x server, HTTPD is older than 4.7.0, or its UFS support is off. The data sets
-of @ug-data do not depend on UFSD.
+1.x server, HTTPD is older than 4.7.0, or its UFS support is off. It is also the
+answer when UFSD does not accept the user of the request from HTTPD, which then
+writes #cmd("HTTPD046E") to the console, once per start. The data sets of
+@ug-data do not depend on UFSD.
 
 #note[*mvsMF 1.5.0* needs UFSD 1.5.x instead. It answers 503 with
 #cmd("UFSD subsystem not available"), and the #cmd("mode") of a create request
@@ -196,10 +198,8 @@ the whole path:
 
 #screen(raw(read("../ex/ug-uss/u-list-file.txt"), block: true))
 
-#note[*A defect* (mvsmf\#607): a listing of a directory that you may not read
-answers #cmd("200") with one item, the directory itself with its whole path as
-the name, as for a file. It does not say that you may not read the
-directory.]
+A listing of a directory that you may not read answers #cmd("500") with the
+message #cmd("Permission denied") (@ug-uss-permissions).
 
 A path that does not exist answers 404 (@ug-uss-errors). From mvsMF 1.5.0 the
 message is #cmd("File not found"), also when the directory above the name is
@@ -391,8 +391,13 @@ the message #cmd("File or directory already exists"):
 #screen(raw(read("../ex/ug-uss/u-exists.txt"), block: true))
 
 *Not allowed.* A request that UFSD refuses because of the permissions or the
-owner of a mount answers 500 with the category 10 and the message
-#cmd("Unknown UFSD error"). @ug-uss-permissions shows it.
+owner of a mount answers 500 with the category 4 and the message
+#cmd("Permission denied"). It is the status and the category of a data set that
+you may not open\; z/OSMF has no status 403. Where only an owner or the user
+number 0 may act, the message is #cmd("Operation not permitted"), for example
+when you delete an entry in a directory with the sticky bit and own neither
+the entry nor the directory.
+@ug-uss-permissions shows a refusal.
 
 *No space.* When UFSD has no free block for a write, the answer is 500 with
 the category 8 and the message #cmd("No space left on device"). The next
@@ -444,12 +449,22 @@ A recursive delete stops at the first entry it cannot remove, and what it
 removed before stays removed. One such entry is a path of 256 characters or
 more inside the tree. The answer is 400 with the message
 #cmd("Path name too long"). Another is an entry that the permissions do not let
-you remove\; the answer is then 500 (@ug-uss-permissions). In both cases the
+you remove\; the answer is then 500 with #cmd("Permission denied") or
+#cmd("Operation not permitted") (@ug-uss-permissions). In both cases the
 directory in the request is not removed.
+
+A directory that you may not read can still be removed when it is empty, with
+the header or without it, if the permissions let you change the directory above
+it. When it has entries, the recursive delete answers #cmd("Permission denied").
+
+#idx("mount point", "delete")#idx("Unknown UFSD error")
+A delete of a mount point itself, with the header or without it, answers 500
+#cmd("Unknown UFSD error") and deletes nothing.
 
 == Permissions <ug-uss-permissions>
 
-#idx("permissions", "UFS")#idx("read-only mount")#idx("nobody")#idx("/etc/passwd")#idx("Unknown UFSD error")
+#idx("permissions", "UFS")#idx("read-only mount")#idx("nobody")#idx("/etc/passwd")
+#idx("Permission denied")#idx("Operation not permitted")
 For each request mvsMF tells UFSD who the caller is: the user ID and the group
 of the authenticated user. UFSD takes the user number and the group numbers of
 that user ID from its files #cmd("/etc/passwd") and #cmd("/etc/group"). A user
@@ -466,10 +481,11 @@ UFSD then checks three things:
 - Each file and directory has an owner, a group and permission bits, and they
   are checked for reading as well as for writing, as on Unix.
 
-A refusal by the second or the third check answers 500 with the category 10 and
-the message #cmd("Unknown UFSD error"). The next sessions show it with a second
-user ID, in the variables #var("MVSMF_USER2") and #var("MVSMF_PASS2"), that has
-no line in #cmd("/etc/passwd"). The first user made the directory
+A refusal by the second or the third check answers 500 with the category 4 and
+the message #cmd("Permission denied"), or #cmd("Operation not permitted") where
+only an owner or the user number 0 may act. The next sessions show it with a
+second user ID, in the variables #var("MVSMF_USER2") and #var("MVSMF_PASS2"),
+that has no line in #cmd("/etc/passwd"). The first user made the directory
 #cmd("/tmp/mvsmf-perm") without #cmd("mode"), so it is #cmd("rwxr-xr-x"), and
 now makes a file in it that only the owner may read and write:
 
@@ -482,10 +498,6 @@ The second user cannot read the file:
 Nor can the second user make a file in the directory of the first:
 
 #screen(raw(read("../ex/ug-uss/u-perm-new.txt"), block: true))
-
-#note[*A defect* (mvsmf\#607): a refusal is reported as
-#cmd("Unknown UFSD error") with the status 500. The answer does not say that the
-permissions are the reason.]
 
 A file that a user makes belongs to the user number of that user. A file that
 exists keeps its owner when another user writes it. The root directory of a new

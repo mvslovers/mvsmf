@@ -78,6 +78,23 @@ text and converts it to EBCDIC (CP037). A line of the JCL is one card of 80
 columns: a longer line is cut at column 80, a carriage return at the end of a
 line is removed, and an empty line is not submitted. Send the JCL as text.
 
+#idx("X'00'")#idx("job", "submit", "X'00' in the JCL")#idx("object deck")#idx("binary data", "in the JCL")
+From mvsMF 1.6.0, JCL that holds a byte X'00' is refused with the answer 400,
+and no job is created. This also applies to binary data in an in-stream
+#cmd("DD *"), such as an object deck. Put that data into a data set of its own,
+for example with a binary write (@ug-data), and name the data set in a DD
+statement of the job. Before mvsMF 1.6.0 the answer is 200, and the JCL that
+runs is shorter than the one you sent.
+
+The next session sends a job whose in-stream data holds such a byte, in the
+fourth line of the body. #cmd("printf") writes the byte for the #cmd("\\0") in
+its argument, and curl reads the body from the pipe:
+
+#screen(raw(read("../ex/ug-jobs/j-submit-nul.txt"), block: true))
+
+The number in the message is the line of the body, counted from 1, empty lines
+included. It names the first byte X'00' only.
+
 Three headers describe the internal reader in z/OSMF. A client may send them,
 and mvsMF accepts exactly one value for each: #cmd("X-IBM-Intrdr-Mode: TEXT"),
 #cmd("X-IBM-Intrdr-Lrecl: 80") and #cmd("X-IBM-Intrdr-Recfm: F"). Any other value
@@ -108,6 +125,10 @@ set (@ug-security-dsn-refused). The name of the data set and of the member must
 be MVS names (@ug-data-names). The same rules for the cards apply as for the JCL
 in the body. A data set that cannot be opened is answered with 404
 (@ug-jobs-submit-fail).
+
+A byte X'00' in a record is refused here too, and the number in the message is
+then the record of the data set. Bytes X'00' at the *end* of a record are
+padding: they are removed when the record is read, and the job is submitted.
 
 === What mvsMF Does to the JOB Statement <ug-jobs-jobcard>
 
@@ -225,6 +246,8 @@ The cases of the submit request are:
         #cmd("No valid JOB card found in dataset") when the JCL comes from a data set],
     [The JOB statement cannot be continued onto the added card],
       [400], [#cmd("JOB card cannot be continued: no room for the comma that joins it to the NOTIFY, USER and PASSWORD operands mvsMF adds")],
+    [The JCL holds a byte X'00'],
+      [400], [#cmd("JCL line") #var("n") #cmd("holds a X'00' byte; the job was not submitted")],
     [JSON without a usable #cmd("file") field],
       [400], [#cmd("Missing or invalid 'file' field in request body")],
     [A #cmd("file") value that is not of the form #cmd("//'name'"), with a data set name of more than 44 characters or a member of more than 8, or with a name that is not an MVS name],

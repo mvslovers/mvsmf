@@ -345,7 +345,8 @@ request returns the whole file.
 
 #idx("job", "submit")#idx("PUT")#idx("internal reader")
 #cmd("PUT /zosmf/restjobs/jobs") submits JCL to the JES2 internal reader. The
-JCL comes from the body, or from a data set that the body names.
+JCL comes from the body, or from a data set that the body names. From mvsMF
+1.6.0, JCL that holds a byte X'00' is refused (@ref-jobs-submitnul).
 
 === Request Headers <ref-jobs-submithdr>
 
@@ -396,6 +397,29 @@ member to its library. mvsMF checks it before it opens the data set. A refusal
 is the #cmd("500") with #cmd("LMOPEN error") of the data set services
 (@ref-ds-denied). The data set is read as text: a line is cut at 80 columns and
 loses its line end.
+
+=== A Byte X'00' in the JCL <ref-jobs-submitnul>
+
+#idx("X'00'")#idx("job", "submit", "X'00' in the JCL")#idx("object deck")#idx("binary data", "in the JCL")
+From mvsMF 1.6.0, a request whose JCL holds a byte X'00' is refused with the
+#cmd("400") and the reason~16 of @ref-jobs-submiterr. mvsMF checks the JCL
+before it hands the first card to the internal reader, so no job is created. The
+message is #cmd("JCL line") #var("n") #cmd("holds a X'00' byte; the job was not submitted").
+It names the first such byte only, and #var("n") counts from~1:
+
+- for inline JCL, it is the line of the body. Empty lines count\;
+- for a data set source, it is the record of the data set.
+
+The rule covers all of the JCL, also the data of an in-stream #cmd("DD *"), for
+example an object deck. Put binary data into a data set and name the data set in
+a DD statement of the JCL.
+
+In a data set, bytes X'00' at the *end* of a record are padding. They are removed
+when the record is read, and the job is submitted.
+
+Before mvsMF 1.6.0, mvsMF does not check for the byte. It submits the JCL cut
+short and answers #cmd("200"): inline JCL loses everything behind the first byte
+X'00', and a data set source loses the rest of each record that holds one.
 
 === The JOB Statement <ref-jobs-jobcard>
 
@@ -539,6 +563,8 @@ although JES2 has taken the job.
       [#cmd("No valid JOB card found in dataset")],
     [The JOB statement cannot be continued], [400], [6], [8], [12],
       [#cmd("JOB card cannot be continued: no room for the comma that joins it to the NOTIFY, USER and PASSWORD operands mvsMF adds")],
+    [The JCL holds a byte X'00' (@ref-jobs-submitnul)], [400], [6], [8], [16],
+      [#cmd("JCL line") #var("n") #cmd("holds a X'00' byte; the job was not submitted")],
     [The internal reader cannot be opened], [500], [6], [16], [1],
       [#cmd("Failed to open internal reader")],
     [An uncorrectable error reading the data set; no storage for the lines; a write to the internal reader or its close fails], [500], [8], [16], [1],

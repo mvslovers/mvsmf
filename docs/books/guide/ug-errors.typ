@@ -156,6 +156,10 @@ written. This can happen when two or more files are uploaded at the same time
   [*Status and report*], [*What it means*], [*See*],
   [#cmd("400"), “No valid JOB card found in submitted JCL”], [The JCL does
     not start with a JOB statement.], [@ug-jobs],
+  [#cmd("400"), #cmd("reason") 16, “JCL line … holds a X'00' byte; the job was
+    not submitted”], [The JCL holds binary data, for example an object deck in
+    an in-stream #cmd("DD *"). Put the data into a data set and name the data
+    set in the JCL.], [@ug-jobs-submit],
   [#cmd("400"), #cmd("category") 6, #cmd("reason") 12, “JOB card cannot be continued: no room for the comma that joins it to the NOTIFY, USER and PASSWORD operands mvsMF adds”], [mvsMF
     cannot give the last card of the JOB statement the comma that joins it to
     the card it adds: the card has data behind column 71 and no comma at its

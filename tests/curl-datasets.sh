@@ -113,6 +113,18 @@ assert_json_field() {
 	fi
 }
 
+# the first record of a data set, without its trailing blanks: curlrc dsname text
+assert_ds_content() {
+	local got
+	got=$(curl -s -K "$1" "${BASE_URL}/zosmf/restfiles/ds/$2" | head -1 |
+		sed 's/[[:space:]]*$//')
+	if [ "$got" = "$3" ]; then
+		pass "$4"
+	else
+		fail "$4" "expected '$3' in $2, got '$got'"
+	fi
+}
+
 assert_json_field_exists() {
 	local json="$1"
 	local field="$2"
@@ -1620,6 +1632,12 @@ HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
 	"${BASE_URL}/zosmf/restfiles/ds/${TEST_SEQ}")
 
 if [ "$HTTP_CODE" = "201" ]; then
+	HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
+		-X PUT -K "$MVSMF_CURLRC" -H "X-IBM-Data-Type: text" \
+		--data-binary 'RENAMED CONTENT' \
+		"${BASE_URL}/zosmf/restfiles/ds/${TEST_SEQ}")
+	assert_http_status "204" "$HTTP_CODE" "write the rename source"
+
 	# rename TEST_SEQ -> TEST_SEQ2 (z/OSMF control request)
 	HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
 		-X PUT -K "$MVSMF_CURLRC" -H "Content-Type: application/json" \
@@ -1635,6 +1653,10 @@ if [ "$HTTP_CODE" = "201" ]; then
 	assert_http_status "200" "$HTTP_CODE" "list renamed dataset"
 	assert_json_field "$CONTENT" '.items[0].dsname' "$TEST_SEQ2" "renamed dataset present in catalog"
 
+	# and it opens under it: a 204 alone does not say that (#667)
+	assert_ds_content "$MVSMF_CURLRC" "$TEST_SEQ2" "RENAMED CONTENT" \
+		"renamed dataset reads back under its new name"
+
 	# rename a non-existent source -> 404
 	HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
 		-X PUT -K "$MVSMF_CURLRC" -H "Content-Type: application/json" \
@@ -1643,6 +1665,113 @@ if [ "$HTTP_CODE" = "201" ]; then
 	assert_http_status "404" "$HTTP_CODE" "rename non-existent dataset returns 404"
 else
 	fail "rename sequential dataset" "could not create the rename source"
+fi
+
+# =========================================================================
+# Rename to a name of another catalog (issue #667)
+#
+# Where a data set can be renamed to such a name it has to be readable there;
+# where it cannot, the request is refused and the old name stays readable.
+# Neither used to hold: the answer was 204 and no name reached the data set.
+#
+# XCAT_HLQ must have no catalog alias, so that its names are in the master
+# catalog, while the userids have one that leads to a user catalog -- as on
+# MVS/CE and TK5. The administrator may update the master catalog; test2, an
+# ordinary user, may not. test2's target is a temporary data set name: the one
+# kind of name outside its own qualifier on which it has ALTER without a
+# profile.
+# =========================================================================
+
+echo ""
+echo "--- Rename to a Name of Another Catalog (issue #667) ---"
+
+XCAT_HLQ="CURL667"
+
+# create a data set and write one line into it: curlrc dsname text
+make_ds() {
+	curl -s -o /dev/null -X DELETE -K "$1" "${BASE_URL}/zosmf/restfiles/ds/$2"
+	curl -s -o /dev/null -X POST -K "$1" -H "Content-Type: application/json" \
+		-d '{"dsorg":"PS","recfm":"FB","lrecl":80,"blksize":800,"alcunit":"TRK","primary":1}' \
+		"${BASE_URL}/zosmf/restfiles/ds/$2"
+	curl -s -o /dev/null -X PUT -K "$1" -H "X-IBM-Data-Type: text" \
+		--data-binary "$3" "${BASE_URL}/zosmf/restfiles/ds/$2"
+}
+
+# rename: curlrc old new; prints the body and, on the last line, the status
+rename_ds() {
+	curl -s -w '\n%{http_code}' -X PUT -K "$1" -H "Content-Type: application/json" \
+		--data-binary "{\"request\":\"rename\",\"from-dataset\":{\"dsn\":\"$2\"}}" \
+		"${BASE_URL}/zosmf/restfiles/ds/$3"
+}
+
+# number of catalog entries of exactly this name
+listed() {
+	curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds?dslevel=$1" |
+		jq -r --arg n "$1" '[.items[] | select(.dsname == $n)] | length'
+}
+
+# the administrator, from the user catalog to the master catalog
+XOLD="${MVSMF_USER}.CURL.XCAT"
+XNEW="${XCAT_HLQ}.CURL.XCAT"
+curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${XNEW}"
+make_ds "$MVSMF_CURLRC" "$XOLD" "ANOTHER CATALOG"
+RESP=$(rename_ds "$MVSMF_CURLRC" "$XOLD" "$XNEW")
+assert_http_status "204" "${RESP##*$'\n'}" "xcat: administrator renames into the master catalog"
+assert_ds_content "$MVSMF_CURLRC" "$XNEW" "ANOTHER CATALOG" "xcat: the new name reads back"
+if [ "$(listed "$XNEW")" = "1" ]; then
+	pass "xcat: the new name is listed"
+else
+	fail "xcat: the new name is listed" "not in the list of ${XNEW}"
+fi
+
+# a generation name cannot change the catalog: refused before anything changes
+XGEN="${XCAT_HLQ}.CURL.G0001V00"
+make_ds "$MVSMF_CURLRC" "$XOLD" "STAYS HERE"
+RESP=$(rename_ds "$MVSMF_CURLRC" "$XOLD" "$XGEN")
+assert_http_status "500" "${RESP##*$'\n'}" "xcat: a generation name in another catalog is refused"
+assert_json_field "${RESP%$'\n'*}" '.reason' "8" "xcat: refused as a failed rename"
+assert_json_field "${RESP%$'\n'*}" '.details[0]' \
+	"The new name belongs to another catalog, and this data set cannot be moved there" \
+	"xcat: the refusal says why"
+assert_ds_content "$MVSMF_CURLRC" "$XOLD" "STAYS HERE" "xcat: the old name still reads"
+curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${XOLD}"
+curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${XNEW}"
+
+if [ -z "${MVSMF_CURLRC2:-}" ]; then
+	skip "xcat: needs a further user test2 in the mbt target"
+else
+	XOLD="${MVSMF_USER2}.CURL.XCAT"
+	XSAME="${MVSMF_USER2}.CURL.XCAT2"
+	XNEW="SYS00001.T000000.RA000.CURL667"
+	curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${XNEW}"
+	make_ds "$MVSMF_CURLRC2" "$XOLD" "OF THE SECOND USER"
+
+	RESP=$(rename_ds "$MVSMF_CURLRC2" "$XOLD" "$XNEW")
+	assert_http_status "500" "${RESP##*$'\n'}" \
+		"xcat: a user who may not update the master catalog is refused"
+	assert_json_field "${RESP%$'\n'*}" '.category' "4" "xcat: refused for authority"
+	assert_json_field "${RESP%$'\n'*}" '.details[0]' \
+		"The new name belongs to a catalog that you are not authorized to update" \
+		"xcat: the refusal says which authority"
+	# reading the old name needs the data set under it on the volume, too
+	assert_ds_content "$MVSMF_CURLRC2" "$XOLD" "OF THE SECOND USER" \
+		"xcat: the old name still reads"
+	if [ "$(listed "$XOLD")" = "1" ] && [ "$(listed "$XNEW")" = "0" ]; then
+		pass "xcat: only the old name is listed"
+	else
+		fail "xcat: only the old name is listed" "old or new entry is wrong"
+	fi
+
+	# the control: the same user, within one catalog
+	curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC2" "${BASE_URL}/zosmf/restfiles/ds/${XSAME}"
+	RESP=$(rename_ds "$MVSMF_CURLRC2" "$XOLD" "$XSAME")
+	assert_http_status "204" "${RESP##*$'\n'}" "xcat: the same user renames within one catalog"
+	assert_ds_content "$MVSMF_CURLRC2" "$XSAME" "OF THE SECOND USER" \
+		"xcat: and reads it back"
+
+	for ds in "$XOLD" "$XSAME" "$XNEW"; do
+		curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${ds}"
+	done
 fi
 
 # =========================================================================

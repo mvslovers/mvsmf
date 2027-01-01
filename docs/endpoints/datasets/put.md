@@ -175,12 +175,42 @@ The answer is 204. A source name that is not cataloged is 404. A rename that
 fails after that, for example because a job holds the data set or the new name
 exists, is 500
 (`{"rc":8,"category":6,"reason":8,"message":"Rename operation failed"}`) and
-writes `MVSMF104E` to the console. A new name that belongs to another catalog is
-cataloged there, but not in the cases below that are renamed with IDCAMS
-`ALTER`. **If the caller may not update that catalog, for example, the answer can
-be 204 and the new name is then not found** (issue #667). The data set is then on
-the volume under the new name, and its catalog entry is in the catalog of the old
-name.
+writes `MVSMF104E` to the console.
+
+### A new name in another catalog
+
+The first qualifier of a name decides which catalog holds it: the user catalog
+it is an alias of, otherwise the master catalog. A new name that belongs to
+another catalog is cataloged there, and the entry of the old name is removed.
+
+Where that cannot be done, the request is refused with **500** before anything
+is changed, and the data set keeps its old name:
+
+| Cause | `category` / `reason` | `details[0]` |
+|---|---|---|
+| The caller may not update the catalog of the new name | 4 / 0 (`LMOPEN error`) | `The new name belongs to a catalog that you are not authorized to update` |
+| The data set cannot be moved to another catalog | 6 / 8 (`Rename operation failed`) | `The new name belongs to another catalog, and this data set cannot be moved there` |
+| A catalog cannot be determined | 6 / 8 (`Rename operation failed`) | `The catalog of the old or the new name cannot be determined` |
+
+A data set cannot be moved to another catalog in these cases, by an
+administrator either:
+
+- a VSAM or ISAM data set;
+- a data set on more than one volume;
+- a password-protected data set;
+- a data set that has aliases, or a rename by an alias name;
+- a generation name (`GnnnnVnn`) as old or new name;
+- a catalog entry whose volume is not online, or whose data set is not on that
+  volume.
+
+Nothing is written to the console for these refusals. Within one catalog such a
+data set is renamed as before.
+
+Up to mvsMF 1.5.0 several of these requests answered 204, and the data set could
+then be reached under neither name: it was on the volume under the new name, and
+its catalog entry was in the catalog of the old name.
+
+### How the rename is done
 
 The rename is done by `rename()` of libc370, inside the server. Built with
 libc370 2.30.6 or later, a cataloged non-VSAM data set on one volume is renamed
@@ -197,8 +227,9 @@ open data sets:
   volume;
 - a generation name (`GnnnnVnn`) as old or new name;
 - a data set that has aliases;
-- a user who may not update the catalog of the new name (this also writes a
-  security message to the job log of the server).
+- a user who may not update the catalog of the new name, where that is the
+  catalog of the old name too (this also writes a security message to the job
+  log of the server).
 
 Rename such a data set when the server is otherwise idle, or with a batch job.
 

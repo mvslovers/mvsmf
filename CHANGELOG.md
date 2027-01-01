@@ -28,6 +28,10 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
 - The `mode` of `POST /zosmf/restfiles/fs/<path>` now takes effect. Without it
   a file is created `rw-r--r--` and a directory `rwxr-xr-x`. A file path of 252
   to 255 characters can now be created.
+- A request that sends a `mode` takes a path of at most 251 characters. With 252
+  to 255 characters it answers 400 `Path name too long to set a mode` and
+  creates nothing, also for a directory, which was created before. Leave the
+  `mode` out to create such a path.
 
 ### Fixed
 

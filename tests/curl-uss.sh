@@ -765,6 +765,44 @@ create_mode "mode-d-none" "directory" "-" "drwxr-xr-x" "directory without mode"
 create_mode "mode-d-700" "directory" "rwx------" "drwx------" "directory with rwx------"
 
 echo ""
+echo "--- Create: a mode and the path length ---"
+
+# The permission bits travel beside the path, which leaves them no room from 252
+# characters on (#605). Such a request must create nothing; without a mode the
+# path works up to 255.
+create_long() {	# create_long <length> <type> <mode or -> <want status> <want mode>
+	local len="$1" type="$2" mode="$3" status="$4" want="$5"
+	local label="${type} at ${len} characters, mode ${mode}"
+	local body="{\"type\":\"${type}\"}" name code got
+
+	# a name that fills WORK_DIR/<name> up to <length>
+	name=$(printf '%*s' $((len - ${#WORK_DIR} - 1)) '' | tr ' ' l)
+	[[ "$mode" = "-" ]] || body="{\"type\":\"${type}\",\"mode\":\"${mode}\"}"
+	code=$(curl -s -w '%{http_code}' -o /dev/null \
+		-X POST -K "$MVSMF_CURLRC" \
+		-H "Content-Type: application/json" \
+		-d "$body" "${BASE_URL}/zosmf/restfiles/fs${WORK_DIR}/${name}")
+	assert_http_status "$status" "$code" "${label}"
+	got=$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/fs?path=${WORK_DIR}" \
+		| jq -r --arg n "$name" '[.items[] | select(.name == $n) | .mode][0] // "absent"')
+	if [[ "$got" = "$want" ]]; then
+		pass "${label}: listed as $got"
+	else
+		fail "${label}: listing" "want ${want}, got '$got'"
+	fi
+	cleanup "${WORK_DIR}/${name}"
+}
+
+create_long 251 "file" "rw-------" "201" "-rw-------"
+create_long 251 "file" "-" "201" "-rw-r--r--"
+create_long 251 "directory" "rwx------" "201" "drwx------"
+create_long 251 "directory" "-" "201" "drwxr-xr-x"
+create_long 252 "file" "rw-------" "400" "absent"
+create_long 252 "file" "-" "201" "-rw-r--r--"
+create_long 252 "directory" "rwx------" "400" "absent"
+create_long 252 "directory" "-" "201" "drwxr-xr-x"
+
+echo ""
 echo "--- Write file error cases ---"
 
 echo ""

@@ -32,12 +32,13 @@ POST /zosmf/restfiles/fs/{filepath}
 | Field  | Required | Default     | Description |
 |--------|----------|-------------|-------------|
 | `type` | Yes      | —           | `file`, `directory`, or `dir` |
-| `mode` | No       | file `rw-r--r--`, directory `rwxr-xr-x` | Unix permission string (9 characters, e.g. `rw-------`); a string of another length is ignored |
+| `mode` | No       | file `rw-r--r--`, directory `rwxr-xr-x` | Unix permission string (9 characters, e.g. `rw-------`); a string of another length is ignored. With a `mode`, the path is at most 251 characters |
 
 ## Behavior
 
 - **`type: "file"`**: Creates an empty file via `ufs_fopen("w")` + `ufs_fclose()`. Returns 400 if an entry of that name already exists, a file or a directory (does not truncate).
 - **Path length**: the whole path, with the leading `/`, is at most 255 characters, for a file and a directory alike; 256 or more is `400` "Path name too long". The answer is never `2xx` without a file.
+- **Path length with a `mode`**: a request that sends a `mode` takes a path of at most 251 characters. 252 to 255 characters are `400` "Path name too long to set a mode", and nothing is created. Without `mode` the same path is created with the default permissions. The permissions cannot be changed afterwards either: UFSD has no room for them next to a path of that length.
 - **`type: "directory"` or `"dir"`**: Creates a directory via `ufs_mkdir()`. Returns 400 if the directory already exists.
 - **`mode`**: Parsed as a Unix permission string (`rwxr-xr-x` → octal 0755) and applied to what is created. Any character other than `-` sets the bit of its position.
 
@@ -51,7 +52,7 @@ No response body.
 
 | Status | Condition |
 |--------|-----------|
-| 400    | Missing filepath, missing or invalid `type`, file/directory already exists, path too long (`category` 2), or a path that runs through a file |
+| 400    | Missing filepath, missing or invalid `type`, file/directory already exists, path too long (`category` 2), a `mode` with a path of more than 251 characters (`category` 2), or a path that runs through a file |
 | 404    | Parent directory not found |
 | 413    | Body longer than 65536 bytes (see [Request body size](../README.md#request-body-size)) |
 | 500    | No storage for the request body (`category` 7, `rc` 16). The body is read to its end first, so the answer reaches the client (#412) |

@@ -1262,6 +1262,8 @@ static const USS_MKFIL_OPS uss_mkfil_ops = {
 // - mode is optional; without it UFSD gives a file rw-r--r--, a directory
 //   rwxr-xr-x
 // - A "mode" sent is set with ufs_set_create_perm() before the create
+// - A "mode" with a path longer than 251 characters is refused (400): libufs
+//   has no room for it there, see uss_mode_fits()
 //
 
 __asm__("\n&FUNC    SETC 'UAPI0004'");
@@ -1341,6 +1343,13 @@ int ussCreateHandler(Session *session)
 
 	if (free_body) free(body);
 	body = NULL;
+
+	// Before anything is created: never answer 201 with a mode that was
+	// not applied.
+	if (!uss_mode_fits(abspath, has_mode)) {
+		return sendErrorResponse(session, 400, 2, 8, 1,
+			"Path name too long to set a mode", NULL, 0);
+	}
 
 	// Open UFS session
 	ufs = uss_get_ufs(session);

@@ -1,6 +1,6 @@
 /*
- * tstussmk.c - #599: POST /zosmf/restfiles/fs/<path> with {"type":"file"} must
- * never answer 2xx for a file it did not create.
+ * tstussmk.c - #599, #605: POST /zosmf/restfiles/fs/<path> must never answer
+ * 2xx for a file it did not create, or with a mode it did not apply.
  *
  * ufs_fopen() can return NULL without storing a code: it does not send a path
  * of 256 characters or more, and it drops a reply too short to hold a
@@ -22,6 +22,8 @@
  *      keeps the error.
  *   6. An open that answers NULL without a code is an I/O error at every
  *      length, never "path too long" for a path that was sent.
+ *   7. A mode is applicable up to 251 characters; without a mode the path
+ *      length does not matter here (#605).
  *
  * ====================================================================
  * This test drives the REAL decision: src/ussmkfil.c is #included below.
@@ -240,45 +242,42 @@ main(void)
 	CHECK_EQ(server_calls, 0, "the server is not asked");
 
 	/* 2. Existing entries. */
-	{
-		for (i = 0; i < 4; i++) {
-			reset(0);
-			make_path(path, "", totals[i]);
-			add(path, 0);
-			r = create(path, &rc);
-			CHECK_EQ(r, USS_MKFIL_EXISTS, "an existing file is reported");
-			CHECK_EQ(rc, 0, "with no code");
-			CHECK_EQ(nent, 1, "and nothing is added");
-			CHECK_EQ(open_handles, 0, "no handle is left open");
+	for (i = 0; i < 4; i++) {
+		reset(0);
+		make_path(path, "", totals[i]);
+		add(path, 0);
+		r = create(path, &rc);
+		CHECK_EQ(r, USS_MKFIL_EXISTS, "an existing file is reported");
+		CHECK_EQ(rc, 0, "with no code");
+		CHECK_EQ(nent, 1, "and nothing is added");
+		CHECK_EQ(open_handles, 0, "no handle is left open");
 
-			reset(0);
-			make_path(path, "", totals[i]);
-			add(path, 1);
-			r = create(path, &rc);
-			CHECK_EQ(r, USS_MKFIL_EXISTS, "an existing directory is reported");
-		}
+		reset(0);
+		make_path(path, "", totals[i]);
+		add(path, 1);
+		r = create(path, &rc);
+		CHECK_EQ(r, USS_MKFIL_EXISTS, "an existing directory is reported");
 	}
 
 	/* 3. Parents, also at the long end. */
-	{
-		for (i = 0; i < 4; i++) {
-			reset(0);
-			make_path(path, "/nodir", totals[i]);
-			r = create(path, &rc);
-			CHECK_EQ(r, USS_MKFIL_FAILED, "a missing parent fails");
-			CHECK_EQ(rc, RC_NOFILE, "with 'no such file'");
-			CHECK_EQ(nent, 0, "and no file");
+	for (i = 0; i < 4; i++) {
+		reset(0);
+		make_path(path, "/nodir", totals[i]);
+		r = create(path, &rc);
+		CHECK_EQ(r, USS_MKFIL_FAILED, "a missing parent fails");
+		CHECK_EQ(rc, RC_NOFILE, "with 'no such file'");
+		CHECK_EQ(nent, 0, "and no file");
 
-			reset(0);
-			add("/afile", 0);
-			make_path(path, "/afile", totals[i]);
-			r = create(path, &rc);
-			CHECK(r == USS_MKFIL_FAILED || r == USS_MKFIL_TOOLONG,
-				"a parent that is a file fails");
-			CHECK(!(r == USS_MKFIL_FAILED && rc == 0), "never with code 0");
-			CHECK_EQ(nent, 1, "and no file is made");
-		}
+		reset(0);
+		add("/afile", 0);
+		make_path(path, "/afile", totals[i]);
+		r = create(path, &rc);
+		CHECK(r == USS_MKFIL_FAILED || r == USS_MKFIL_TOOLONG,
+			"a parent that is a file fails");
+		CHECK(!(r == USS_MKFIL_FAILED && rc == 0), "never with code 0");
+		CHECK_EQ(nent, 1, "and no file is made");
 	}
+
 	reset(0);
 	add("/afile", 0);
 	r = create("/afile/below", &rc);
@@ -286,19 +285,17 @@ main(void)
 	CHECK_EQ(rc, RC_NOTDIR, "with 'not a directory'");
 
 	/* 4. Failures the server reports keep their code. */
-	{
-		reset(0);
-		force_rc = RC_ROFS;
-		r = create("/short", &rc);
-		CHECK_EQ(r, USS_MKFIL_FAILED, "a read-only file system fails");
-		CHECK_EQ(rc, RC_ROFS, "and keeps its code");
-		reset(0);
-		force_rc = RC_NOSPAC;
-		make_path(path, "", 251);
-		r = create(path, &rc);
-		CHECK_EQ(r, USS_MKFIL_FAILED, "no space fails");
-		CHECK_EQ(rc, RC_NOSPAC, "and keeps its code");
-	}
+	reset(0);
+	force_rc = RC_ROFS;
+	r = create("/short", &rc);
+	CHECK_EQ(r, USS_MKFIL_FAILED, "a read-only file system fails");
+	CHECK_EQ(rc, RC_ROFS, "and keeps its code");
+	reset(0);
+	force_rc = RC_NOSPAC;
+	make_path(path, "", 251);
+	r = create(path, &rc);
+	CHECK_EQ(r, USS_MKFIL_FAILED, "no space fails");
+	CHECK_EQ(rc, RC_NOSPAC, "and keeps its code");
 
 	/* 5. An opened handle that carries an error. */
 	reset(0);
@@ -319,6 +316,20 @@ main(void)
 			CHECK_EQ(rc, USS_MKFIL_RC_IO, "as an I/O error");
 		}
 	}
+
+	/* 7. A mode with a long path: refused before anything is created, since
+	 * libufs would drop it (file) or refuse the request (directory). Without
+	 * a mode the path keeps working up to 255. */
+	make_path(path, "", 251);
+	CHECK_EQ(uss_mode_fits(path, 1), 1, "a mode fits at 251");
+	CHECK_EQ(uss_mode_fits(path, 0), 1, "251 without a mode");
+	for (i = 252; i <= 255; i++) {
+		make_path(path, "", i);
+		CHECK_EQ(uss_mode_fits(path, 1), 0, "no mode from 252 on");
+		CHECK_EQ(uss_mode_fits(path, 0), 1,
+			"without a mode the create goes on");
+	}
+	CHECK_EQ(uss_mode_fits("/short", 1), 1, "a short path takes a mode");
 
 	return mbt_test_summary("TSTUSSMK");
 }

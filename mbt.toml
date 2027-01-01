@@ -72,7 +72,7 @@ mbt = "3.2.1"
 "mvslovers/httpd" = ">=4.7.0"
 # The UFSD 2.x line. A libufs 2.x client does not find a UFSD 1.x server, and
 # UFSDLIST differs in size, so there is no range that covers both lines.
-"mvslovers/ufsd" = ">=2.0.0, <3.0.0-dev"
+"mvslovers/ufsd" = ">=2.0.0, <3.0.0"
 
 # `mbt run restart -- HTTPD` compresses MVSMF.DEV.LINKLIB and restarts HTTPD.
 # That is what activates a deploy: HTTPD loads MVSMF when it starts, and every

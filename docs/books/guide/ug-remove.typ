@@ -479,7 +479,6 @@ system after an upgrade from 1.5.0 to 1.6.0 and its accept job. After it, the
 #cmd("LIST") step of @ug-remove-check reported all eight ids as not found in
 both zones.
 
-
 *What has not been measured.* A system with an older history than
 #cmd("TZMF110"). A second development build installed over the first. A
 development build under another throwaway id than #cmd("TZMF150"). The removal

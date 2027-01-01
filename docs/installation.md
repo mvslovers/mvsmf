@@ -702,10 +702,9 @@ step, the APPLY prints the module as `NOT SEL`, and the old module keeps running
 `TZMF160` is then applied, `TZMF140`, `TZMF141`, `TZMF142` and `TZMF150` are
 entered as deleted in the target zone, and the entry `LMOD(MVSMF)` names both DD
 names, `LINKLIB` and `ZMFLINK`. The package of 1.4.0 does not install over deletion
-
 entries like these: it fails with
 `HMA3792 ** SYSMOD TZMF140 SELECTED FOR APPLY IS DELETED`, and its `ACCEPT`
-step still runs.
+step still runs (measured after 1.4.2).
 
 If you did this, **do not accept `TZMF160`.** While it is only applied, this was
 measured to work (TK5 test container, HTTPD stopped):
@@ -754,7 +753,6 @@ measured to work (TK5 test container, HTTPD stopped):
 package): the `RESTORE` job keeps `HMASMP.LINKLIB`, has no `HMASMP.ZMFLINK`
 statement and says `RESTORE S(TZMF142)`; the `UCLIN` job deletes `TZMF140` and
 `TZMF141`.
-
 
 ### From 1.3.0 to 1.4.0
 

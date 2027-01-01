@@ -447,7 +447,6 @@ A successful recursive delete answers 204 without a body, as the delete of a
 file does.
 
 The recursive delete has no confirmation and no undo. An empty directory needs
-
 no header. A path that does not exist answers 404.
 
 A recursive delete stops at the first entry it cannot remove, and what it

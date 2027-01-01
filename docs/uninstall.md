@@ -126,9 +126,9 @@ means it is free.** A hit prints `TYPE`, `STATUS` and the FMID it belongs to —
 the id is still taken.
 
 **Name every level that was ever installed on the system, not only the current
-one.** The block above lists `TZMF160`, `TZMF150`, `TZMF142`, `TZMF141`, `TZMF140`, `TZMF130`, `TZMF120` and `TZMF110`; add a pair
-for each further level if the system has seen more. A level that an upgrade already
-deleted is left as a tombstone — `TYPE = FUNCTION / DELBY = …` — which `LIST`
+one.** The block above lists `TZMF160`, `TZMF150`, `TZMF142`, `TZMF141`,
+`TZMF140`, `TZMF130`, `TZMF120` and `TZMF110`; add a pair for each further level
+if the system has seen more. A level that an upgrade already deleted is left as a tombstone — `TYPE = FUNCTION / DELBY = …` — which `LIST`
 reports at **RC 00**, so it still reads as occupied and still has to go.
 
 1.0.0 and 1.0.1 shipped without a `[distribution]` and were never
@@ -248,7 +248,6 @@ This section was written before 1.5.0, and its runs used the job of 1.4.0. The
 job above names `TZMF150`, so on a system with such a build write `TZMF150` in
 its first `DEL` statements; the other two changes described below are already in
 it. The job above was not run on a system with a development build.
-
 
 The job of 1.4.0 does not clean such a system. On a system that holds `TZMF150`,
 its first statement fails in the target zone:
@@ -424,8 +423,7 @@ development build over it. A missing id in a `UCLIN` block did not stop the
 statements after it (`TZMF120` followed by `TZMF110` on the MVS/CE system).
 
 **What has not been measured.** The install of 1.4.1 or a later release over a
-development build.
- A system with an older history than `TZMF110`. A second
+development build. A system with an older history than `TZMF110`. A second
 development build installed over the first. A development build under another
 throwaway id than `TZMF150`. The removal of the product after a development
 build (sections 2 and 3). A production system.

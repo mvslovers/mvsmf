@@ -408,14 +408,22 @@ message is #cmd("JCL line") #var("n") #cmd("holds a X'00' byte; the job was not 
 It names the first such byte only, and #var("n") counts from~1:
 
 - for inline JCL, it is the line of the body. Empty lines count\;
-- for a data set source, it is the record of the data set.
+- for a data set source, it is the record of the data set. A byte X'15' inside a
+  record ends a line, and the record then counts as two.
 
 The rule covers all of the JCL, also the data of an in-stream #cmd("DD *"), for
 example an object deck. Put binary data into a data set and name the data set in
 a DD statement of the JCL.
 
-In a data set, bytes X'00' at the *end* of a record are padding. They are removed
-when the record is read, and the job is submitted.
+In a data set, bytes X'00' at the *end* of a record that holds other data are
+padding, for every record format. They are removed when the record is read, and
+they do not refuse the submit. A record of X'00' only is treated by the record
+format:
+
+- #cmd("RECFM=F") or #cmd("FB"): the request is refused with the same
+  #cmd("400"), reason~16 and record number\;
+- #cmd("RECFM=V") or #cmd("U"): the record is skipped like an empty one, and the
+  job is submitted without it.
 
 Before mvsMF 1.6.0, mvsMF does not check for the byte. It submits the JCL cut
 short and answers #cmd("200"): inline JCL loses everything behind the first byte

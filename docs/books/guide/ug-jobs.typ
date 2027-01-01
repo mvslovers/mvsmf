@@ -127,8 +127,11 @@ in the body. A data set that cannot be opened is answered with 404
 (@ug-jobs-submit-fail).
 
 A byte X'00' in a record is refused here too, and the number in the message is
-then the record of the data set. Bytes X'00' at the *end* of a record are
-padding: they are removed when the record is read, and the job is submitted.
+then the record of the data set. Bytes X'00' at the *end* of a record that holds
+other data are padding: they are removed when the record is read, and they do not
+refuse the submit. A record of X'00' only is not padding. With #cmd("RECFM=F") or
+#cmd("FB") it is refused in the same way. With #cmd("RECFM=V") or #cmd("U") it is
+skipped like an empty record, and the job runs without it.
 
 === What mvsMF Does to the JOB Statement <ug-jobs-jobcard>
 

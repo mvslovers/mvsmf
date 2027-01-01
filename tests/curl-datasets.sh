@@ -224,7 +224,7 @@ assert_json_field "${RESP%$'\n'*}" '.message' \
 	"The request body is shorter than the Content-Length" "cut body: message"
 LISTED=$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds?dslevel=${SPLIT_DS}" \
 	| jq -r --arg dsn "$SPLIT_DS" '[.items[] | select(.dsname == $dsn)] | length')
-if [ "$LISTED" = "0" ]; then
+if [[ "$LISTED" = "0" ]]; then
 	pass "cut body: nothing allocated"
 else
 	fail "cut body: nothing allocated" "listing returned '${LISTED}'"

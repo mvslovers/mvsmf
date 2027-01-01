@@ -868,7 +868,7 @@ create_split() {	# create_split <name> <type> <mode>
 		"The request body is shorter than the Content-Length" \
 		"${label}: message"
 	got=$(listed_mode "$name")
-	if [[ "$got" = "absent" ]]; then
+	if [[ "$got" = "$GONE" ]]; then
 		pass "${label}: nothing created"
 	else
 		fail "${label}: nothing created" "listed as '$got'"
@@ -876,7 +876,7 @@ create_split() {	# create_split <name> <type> <mode>
 	cleanup "${WORK_DIR}/${name}"
 }
 
-create_split "split-file" "file" "rw-------"
+create_split "split-file" "file" "$PRIVATE"
 create_split "split-dir" "$DIRTYPE" "rwx------"
 
 echo ""

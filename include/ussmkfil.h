@@ -3,16 +3,14 @@
 
 /**
  * @file ussmkfil.h
- * @brief Creating an empty USS file for POST /zosmf/restfiles/fs (issue #599).
+ * @brief The create decisions of POST /zosmf/restfiles/fs (issues #599, #605).
  *
  * ussCreateHandler() made a file by ufs_fopen(path, "w") and read the reason
- * for a NULL from ufs_last_rc(). libufs has NULL returns that never reach the
- * server and so store no code: an open whose request does not fit one request
- * block. With libufs 1.x that is a path of 252 characters or more (the open
- * request carries a 4-byte mode ahead of the path), with libufs 2.0 one of 256.
- * last_rc then still holds what an earlier call left, and 0 after a successful
- * one; the handler mapped 0 to "Success" and answered 200 with rc 8 and no
- * file. Directories were not affected: ufs_mkdir() has no mode and takes 255.
+ * for a NULL from ufs_last_rc(). libufs has NULL returns that store no code: a
+ * path of 256 characters or more, which is not sent at all, and a reply too
+ * short to hold a descriptor. last_rc then still holds what an earlier call
+ * left, and 0 after a successful one; the handler mapped 0 to "Success" and
+ * answered 200 with rc 8 and no file.
  *
  * What the open's answer means is decided here, apart from ussapi.c, so the
  * host test can drive the real decision: ussapi.c pulls in the httpd session
@@ -36,12 +34,9 @@
 /** Longest path UFSD takes, NUL included (UFS_PATH_MAX, one request block). */
 #define USS_MKFIL_PATH_MAX 256
 
-/**
- * Longest path a libufs 1.x ufs_fopen() sends, in characters: the request is
- * 256 bytes, of which 4 are the mode and 1 the NUL. A longer path is not sent
- * and the library stores no code.
- */
-#define USS_MKFIL_OPEN_MAX 251
+/** Longest path that still takes permission bits: libufs sends them in the
+ * same request block, 4 bytes beside the path and its NUL. */
+#define USS_MKFIL_MODE_PATH_MAX 251
 
 /** UFSD return code of "no such file or path" (UFSD_RC_NOFILE). */
 #define USS_MKFIL_RC_NOFILE 28
@@ -84,5 +79,18 @@ typedef struct uss_mkfil_ops {
  */
 int uss_create_file(void *ctx, const USS_MKFIL_OPS *ops, const char *path,
 	int *rc) asm("UMK0001");
+
+/**
+ * @brief Can @p path be created with the "mode" the client asked for?
+ *
+ * Applies to a file and a directory alike. libufs drops the bits of a file at
+ * a longer path without an error, and refuses the directory as an invalid
+ * request, so the caller asks before it creates anything.
+ *
+ * @param path     Absolute path.
+ * @param has_mode Non-zero if a mode is to be applied.
+ * @return 1 if the create may go on, 0 if the mode cannot be applied.
+ */
+int uss_mode_fits(const char *path, int has_mode) asm("UMK0002");
 
 #endif /* USSMKFIL_H */

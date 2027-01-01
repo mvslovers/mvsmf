@@ -11,6 +11,28 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 
 ## [Unreleased]
 
+mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
+
+### Read this first
+
+- **The USS endpoints need UFSD 2.x and HTTPD 4.7.0 or later.** UFSD 1.x is not
+  supported any more. Upgrade UFSD, HTTPD and mvsMF together.
+- **Owner and group in a file listing are numbers** on a UFSD 2.0 disk, for
+  example `"0"`, not names.
+
+### Changed
+
+- The USS endpoints answer 503 `UFSD not reachable or a different level` (was
+  `UFSD subsystem not available`) when no UFSD of the 2.x line can be reached,
+  also behind an HTTPD older than 4.7.0.
+- The `mode` of `POST /zosmf/restfiles/fs/<path>` now takes effect. Without it
+  a file is created `rw-r--r--` and a directory `rwxr-xr-x`. A file path of 252
+  to 255 characters can now be created.
+- A request that sends a `mode` takes a path of at most 251 characters. With 252
+  to 255 characters it answers 400 `Path name too long to set a mode` and
+  creates nothing, also for a directory, which was created before. Leave the
+  `mode` out to create such a path.
+
 ### Fixed
 
 - A data set rename to a name that no RAKF profile covers, outside the caller's

@@ -34,6 +34,9 @@
 #define USS_MSG_ETAG_MISMATCH \
 	"The resource was modified since the supplied ETag was created"
 
+// The answer when no UFSD can be reached, see uss_get_ufs().
+#define USS_MSG_NO_UFSD "UFSD not reachable or a different level"
+
 // Forward declarations
 static int uss_extract_json_string(const char *json, const char *key,
                                    char *out, size_t outlen);
@@ -139,17 +142,13 @@ ufsd_rc_message(int rc)
 // mapping table above was unreachable from an open and every failure came back
 // as 404 "not found" — including ROFS, NOSPACE and NOINODES.
 //
-// ufs_fopen() has two NULL returns that never reach the server and so leave
-// last_rc at whatever an earlier call put there: a path too long for the
-// request block, and a reply too short to hold a descriptor. Neither is
-// distinguishable from here. Only the "nothing was recorded" case is caught —
-// it keeps the 404 this code answered before — so a stale value can still name
-// the wrong error on a request that was failing either way. The path that
-// leads there depends on the libufs the module is built against: with UFSD 1.x
-// the open request carries a 4-byte mode ahead of the path, so a path of 252
-// characters or more cannot be sent; with UFSD 2.0 a longer path goes out in a
-// short form and 255 characters are accepted, which is also all that
-// uss_build_path() lets through, so no length of path reaches it.
+// ufs_fopen() has NULL returns that store nothing and so leave last_rc at
+// whatever an earlier call put there: a path of 256 characters or more, which
+// is not sent (uss_build_path() lets none through), and a reply too short to
+// hold a descriptor. Neither is distinguishable from here. Only the "nothing
+// was recorded" case is caught -- it keeps the 404 this code answered before
+// -- so a stale value can still name the wrong error on a request that was
+// failing either way.
 //
 
 __asm__("\n&FUNC    SETC 'uss_open_rc'");
@@ -164,6 +163,13 @@ uss_open_rc(UFS *ufs)
 //
 // UFS session helper — uses HTTPD-managed session via http_get_ufs()
 //
+// Two answers mean there is no server this module can talk to, and both get
+// the same 503: UFSD not running and a UFSD of the other line look alike from
+// here, so the message names neither. A NULL handle is HTTPD finding none. A
+// negative return of ufs_setuser() is libufs finding none: an HTTPD older
+// than 4.7.0 hands out a handle of libufs 1.x, which this module cannot use
+// although the handle itself looks good.
+//
 
 __asm__("\n&FUNC    SETC 'uss_get_ufs'");
 static UFS *
@@ -172,7 +178,7 @@ uss_get_ufs(Session *session)
 	UFS *ufs = http_get_ufs(session->httpc);
 	if (!ufs) {
 		sendErrorResponse(session, 503, 1, 8, 1,
-			"UFSD subsystem not available", NULL, 0);
+			USS_MSG_NO_UFSD, NULL, 0);
 		return NULL;
 	}
 
@@ -189,7 +195,11 @@ uss_get_ufs(Session *session)
 		memset(group, 0, sizeof(group));
 		memcpy(userid, acee->aceeuser + 1, ulen);
 		memcpy(group, acee->aceegrp + 1, glen);
-		ufs_setuser(ufs, userid, group);
+		if (ufs_setuser(ufs, userid, group) < 0) {
+			sendErrorResponse(session, 503, 1, 8, 1,
+				USS_MSG_NO_UFSD, NULL, 0);
+			return NULL;
+		}
 	}
 
 	return ufs;
@@ -1127,17 +1137,18 @@ quit:
 
 //
 // Parse a Unix permission string like "rwxr-xr-x" into an octal value.
-// Returns the octal permission (e.g. 0755) or 0 on invalid input.
+// Returns 0 with *perm set (0 for "---------"), or -1 when the string is not
+// nine characters long.
 //
 
 __asm__("\n&FUNC    SETC 'uss_parse_mode'");
-static unsigned int
-uss_parse_mode(const char *mode_str)
+static int
+uss_parse_mode(const char *mode_str, unsigned int *out)
 {
 	unsigned int perm = 0;
 	int i;
 
-	if (!mode_str || strlen(mode_str) != 9) return 0;
+	if (!mode_str || strlen(mode_str) != 9) return -1;
 
 	// Each triple: [rwx-][rwx-][rwx-] → owner, group, other
 	for (i = 0; i < 9; i++) {
@@ -1147,7 +1158,8 @@ uss_parse_mode(const char *mode_str)
 		}
 	}
 
-	return perm;
+	*out = perm;
+	return 0;
 }
 
 //
@@ -1247,8 +1259,11 @@ static const USS_MKFIL_OPS uss_mkfil_ops = {
 //
 // - type "directory" or "dir" → ufs_mkdir()
 // - type "file" → uss_create_file(): ufs_fopen("w") + ufs_fclose()
-// - mode is optional (default: 0755)
-// - Permission set via ufs_set_create_perm() before create, restored after
+// - mode is optional; without it UFSD gives a file rw-r--r--, a directory
+//   rwxr-xr-x
+// - A "mode" sent is set with ufs_set_create_perm() before the create
+// - A "mode" with a path longer than 251 characters is refused (400): libufs
+//   has no room for it there, see uss_mode_fits()
 //
 
 __asm__("\n&FUNC    SETC 'UAPI0004'");
@@ -1263,9 +1278,8 @@ int ussCreateHandler(Session *session)
 	size_t body_len = 0;
 	char type_str[16] = {0};
 	char mode_str[16] = {0};
-	unsigned int perm = 0755;
-	unsigned int old_perm;
-	unsigned int parsed;
+	unsigned int perm = 0;
+	int has_mode = 0;
 	UFS *ufs = NULL;
 	UFSDDESC *dd = NULL;
 
@@ -1324,14 +1338,18 @@ int ussCreateHandler(Session *session)
 
 	// Parse optional "mode" field
 	if (uss_extract_json_string(body, "mode", mode_str, sizeof(mode_str)) == 0) {
-		parsed = uss_parse_mode(mode_str);
-		if (parsed != 0) {
-			perm = parsed;
-		}
+		has_mode = (uss_parse_mode(mode_str, &perm) == 0);
 	}
 
 	if (free_body) free(body);
 	body = NULL;
+
+	// Before anything is created: never answer 201 with a mode that was
+	// not applied.
+	if (!uss_mode_fits(abspath, has_mode)) {
+		return sendErrorResponse(session, 400, 2, 8, 1,
+			"Path name too long to set a mode", NULL, 0);
+	}
 
 	// Open UFS session
 	ufs = uss_get_ufs(session);
@@ -1339,8 +1357,13 @@ int ussCreateHandler(Session *session)
 		return -1;
 	}
 
-	// Set create permission and save old value
-	old_perm = ufs_set_create_perm(ufs, perm);
+	// Only a mode the client sent is passed on. Without the call UFSD
+	// creates a file rw-r--r-- and a directory rwxr-xr-x; any value set here,
+	// 0755 included, would apply to files as well. Nothing to restore: the
+	// session ends with the request.
+	if (has_mode) {
+		ufs_set_create_perm(ufs, perm);
+	}
 
 	if (strcmp(type_str, "file") == 0) {
 		// Create the file. What the answers of libufs mean is decided in
@@ -1350,17 +1373,14 @@ int ussCreateHandler(Session *session)
 		case USS_MKFIL_CREATED:
 			break;
 		case USS_MKFIL_EXISTS:
-			ufs_set_create_perm(ufs, old_perm);
 			rc = sendErrorResponse(session, 400, 4, 8, 1,
 				"File or directory already exists", NULL, 0);
 			goto quit;
 		case USS_MKFIL_TOOLONG:
-			ufs_set_create_perm(ufs, old_perm);
 			rc = sendErrorResponse(session, 400, 2, 8, 1,
 				"Path name too long", NULL, 0);
 			goto quit;
 		default:
-			ufs_set_create_perm(ufs, old_perm);
 			rc = sendErrorResponse(session,
 				ufsd_rc_to_http(urc), ufsd_rc_to_category(urc), 8, 1,
 				ufsd_rc_message(urc), NULL, 0);
@@ -1372,7 +1392,6 @@ int ussCreateHandler(Session *session)
 		if (dd) {
 			ufs_dirclose(&dd);
 			dd = NULL;
-			ufs_set_create_perm(ufs, old_perm);
 			rc = sendErrorResponse(session, 400, 4, 8, 1,
 				"File or directory already exists", NULL, 0);
 			goto quit;
@@ -1382,7 +1401,6 @@ int ussCreateHandler(Session *session)
 		rc = ufs_mkdir(ufs, abspath);
 		if (rc != 0) {
 			urc = ufs_last_rc(ufs);
-			ufs_set_create_perm(ufs, old_perm);
 			if (urc == 0) urc = UFSD_RC_NOFILE;
 			rc = sendErrorResponse(session,
 				ufsd_rc_to_http(urc), ufsd_rc_to_category(urc), 8, 1,
@@ -1390,9 +1408,6 @@ int ussCreateHandler(Session *session)
 			goto quit;
 		}
 	}
-
-	// Restore default permission
-	ufs_set_create_perm(ufs, old_perm);
 
 	// Success — 201 Created
 	rc = sendDefaultHeaders(session, 201, HTTP_CONTENT_TYPE_NONE, 0);

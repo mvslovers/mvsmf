@@ -1,29 +1,29 @@
 /*
- * tstussmk.c - #599: POST /zosmf/restfiles/fs/<path> with {"type":"file"} must
- * never answer 2xx for a file it did not create.
+ * tstussmk.c - #599, #605: POST /zosmf/restfiles/fs/<path> must never answer
+ * 2xx for a file it did not create, or with a mode it did not apply.
  *
- * At a path of 252 to 255 characters the handler answered 200 with
- * {"rc":8,"category":10,"message":"Success"} and no file. ufs_fopen() of
- * libufs 1.x does not send a path that does not fit its request (4-byte mode,
- * path, NUL in 256 bytes: 251 characters at most), returns NULL and stores no
- * code; ufs_last_rc() then held 0 and the handler mapped 0 to "Success".
- * libufs 2.0 sends a longer path in a short form and fails the same way from
- * 256 on. Directories were never affected.
+ * ufs_fopen() can return NULL without storing a code: it does not send a path
+ * of 256 characters or more, and it drops a reply too short to hold a
+ * descriptor. ufs_last_rc() then holds what an earlier call left, 0 after a
+ * successful one, and the handler mapped 0 to "Success".
  *
- * The test scripts both libufs generations, each with the stale last_rc a
- * session really carries between calls (0 after a success, 28 after a miss):
+ * The test scripts libufs with the stale last_rc a session really carries
+ * between calls (0 after a success, 28 after a miss):
  *
- *   1. Total path lengths 249, 251, 252, 255 and 256. A file is created or
- *      the answer is "path too long" with no file; a failure never carries
- *      the code 0 ("Success"). libufs 2.0 creates up to 255, libufs 1.x up to
- *      251 and says "too long" above; 256 is refused by both.
- *   2. A file that exists is "exists" at every length, in both generations.
- *      So does a directory of that name.
+ *   1. Total path lengths 249, 251, 252, 255 and 256. Up to 255 the file is
+ *      created; 256 is "path too long" with no file. A failure never carries
+ *      the code 0 ("Success").
+ *   2. A file that exists is "exists" at every length. So does a directory of
+ *      that name.
  *   3. A missing parent is "no such file" (28), a parent that is a file
  *      "not a directory" (36); a long path does not hide either.
  *   4. A failure the server reports (read-only, no space) keeps its code.
  *   5. An open that returns a handle carrying an error closes the handle and
  *      keeps the error.
+ *   6. An open that answers NULL without a code is an I/O error at every
+ *      length, never "path too long" for a path that was sent.
+ *   7. A mode is applicable up to 251 characters; without a mode the path
+ *      length does not matter here (#605).
  *
  * ====================================================================
  * This test drives the REAL decision: src/ussmkfil.c is #included below.
@@ -44,32 +44,29 @@
 #define NENT      8
 #define PATHBUF   400
 
-#define LIBUFS_1X 1
-#define LIBUFS_20 2
-
 /* The simulated server and library. */
 static char ent_path[NENT][PATHBUF];
 static int  ent_isdir[NENT];
 static int  nent;
-static int  libufs;          /* LIBUFS_1X or LIBUFS_20 */
 static int  last_rc;         /* what the library stored last */
 static int  force_rc;        /* a failure the server answers on an open "w" */
 static int  fp_err;          /* error carried by a handle that was opened */
+static int  no_code;         /* the open answers NULL and stores nothing */
 static int  open_handles;    /* handles not yet closed */
 static int  server_calls;
 
 static int  handle;          /* the one handle value */
 
 static void
-reset(int lib, int stale)
+reset(int stale)
 {
 	memset(ent_path, 0, sizeof(ent_path));
 	memset(ent_isdir, 0, sizeof(ent_isdir));
 	nent = 0;
-	libufs = lib;
 	last_rc = stale;
 	force_rc = 0;
 	fp_err = 0;
+	no_code = 0;
 	open_handles = 0;
 	server_calls = 0;
 }
@@ -122,7 +119,7 @@ make_path(char *out, const char *dir, int total)
 	out[total] = '\0';
 }
 
-/* ufs_fopen() of the library generation under test. */
+/* ufs_fopen() of libufs. */
 static void *
 op_fopen(void *ctx, const char *path, const char *mode)
 {
@@ -131,9 +128,8 @@ op_fopen(void *ctx, const char *path, const char *mode)
 
 	(void)ctx;
 
-	/* The NULL returns that never reach the server and store nothing. */
-	if (libufs == LIBUFS_1X && len > (size_t)USS_MKFIL_OPEN_MAX) return NULL;
-	if (libufs == LIBUFS_20 && len > 255) return NULL;
+	/* The NULL returns that store nothing. */
+	if (len > 255 || no_code) return NULL;
 
 	server_calls++;
 	pk = parent_kind(path);
@@ -180,7 +176,7 @@ op_last_rc(void *ctx)
 	return last_rc;
 }
 
-/* ufs_stat(): the path travels alone, up to 255 characters, in both. */
+/* ufs_stat(): the path travels alone, up to 255 characters. */
 static int
 op_stat(void *ctx, const char *path)
 {
@@ -212,124 +208,128 @@ main(void)
 	static const int totals[] = { 249, 251, 252, 255, 256 };
 	static const int stales[] = { 0, RC_NOFILE };
 	char path[PATHBUF];
-	int rc, r, i, s, lib, made, expect_made;
+	int rc;
+	int r;
+	int i;
+	int st;
+	int made;
 
-	/* 1. Lengths, in both generations, with a stale last_rc of 0 and 28. */
-	for (lib = LIBUFS_1X; lib <= LIBUFS_20; lib++) {
-		for (s = 0; s < 2; s++) {
-			for (i = 0; i < 5; i++) {
-				reset(lib, stales[s]);
-				make_path(path, "", totals[i]);
-				CHECK_EQ((int)strlen(path), totals[i], "the path has its length");
-				r = create(path, &rc);
-				made = (find(path) >= 0);
+	/* 1. Lengths, with a stale last_rc of 0 and 28. */
+	for (st = 0; st < 2; st++) {
+		for (i = 0; i < 5; i++) {
+			reset(stales[st]);
+			make_path(path, "", totals[i]);
+			CHECK_EQ((int)strlen(path), totals[i], "the path has its length");
+			r = create(path, &rc);
+			made = (find(path) >= 0);
 
-				CHECK_EQ(r == USS_MKFIL_CREATED, made,
-					"CREATED if and only if the file is there");
-				CHECK(!(r == USS_MKFIL_FAILED && rc == 0),
-					"a failure never carries the code of success");
-				CHECK(r == USS_MKFIL_CREATED || r == USS_MKFIL_TOOLONG,
-					"the answer is created or too long, nothing else");
-				CHECK_EQ(open_handles, 0, "no handle is left open");
-
-				/* libufs 2.0 sends up to 255, 1.x up to 251; 256 never. */
-				expect_made = (totals[i] <= 255) &&
-					(lib == LIBUFS_20 || totals[i] <= USS_MKFIL_OPEN_MAX);
-				CHECK_EQ(made, expect_made,
-					"made exactly where the library can send the path");
-			}
+			CHECK_EQ(r == USS_MKFIL_CREATED, made,
+				"CREATED if and only if the file is there");
+			CHECK(!(r == USS_MKFIL_FAILED && rc == 0),
+				"a failure never carries the code of success");
+			CHECK_EQ(r, totals[i] <= 255 ? USS_MKFIL_CREATED
+				: USS_MKFIL_TOOLONG, "created up to 255, then too long");
+			CHECK_EQ(open_handles, 0, "no handle is left open");
 		}
 	}
 
-	/* The boundary itself, per generation. */
-	reset(LIBUFS_1X, 0);
-	make_path(path, "", 251);
-	CHECK_EQ(create(path, &rc), USS_MKFIL_CREATED, "1.x: 251 is created");
-	reset(LIBUFS_1X, 0);
-	make_path(path, "", 252);
-	CHECK_EQ(create(path, &rc), USS_MKFIL_TOOLONG, "1.x: 252 is too long");
-	CHECK_EQ(rc, 0, "with no UFSD code");
-	CHECK_EQ(nent, 0, "and no file");
-	reset(LIBUFS_20, 0);
-	make_path(path, "", 252);
-	CHECK_EQ(create(path, &rc), USS_MKFIL_CREATED, "2.0: 252 is created");
-	reset(LIBUFS_20, 0);
-	make_path(path, "", 255);
-	CHECK_EQ(create(path, &rc), USS_MKFIL_CREATED, "2.0: 255 is created");
-	reset(LIBUFS_20, 0);
+	/* The boundary itself. */
+	reset(0);
 	make_path(path, "", 256);
-	CHECK_EQ(create(path, &rc), USS_MKFIL_TOOLONG, "2.0: 256 is too long");
+	CHECK_EQ(create(path, &rc), USS_MKFIL_TOOLONG, "256 is too long");
+	CHECK_EQ(rc, 0, "with no UFSD code");
 	CHECK_EQ(nent, 0, "and no file");
 	CHECK_EQ(server_calls, 0, "the server is not asked");
 
 	/* 2. Existing entries. */
-	for (lib = LIBUFS_1X; lib <= LIBUFS_20; lib++) {
-		for (i = 0; i < 4; i++) {
-			reset(lib, 0);
-			make_path(path, "", totals[i]);
-			add(path, 0);
-			r = create(path, &rc);
-			CHECK_EQ(r, USS_MKFIL_EXISTS, "an existing file is reported");
-			CHECK_EQ(rc, 0, "with no code");
-			CHECK_EQ(nent, 1, "and nothing is added");
-			CHECK_EQ(open_handles, 0, "no handle is left open");
+	for (i = 0; i < 4; i++) {
+		reset(0);
+		make_path(path, "", totals[i]);
+		add(path, 0);
+		r = create(path, &rc);
+		CHECK_EQ(r, USS_MKFIL_EXISTS, "an existing file is reported");
+		CHECK_EQ(rc, 0, "with no code");
+		CHECK_EQ(nent, 1, "and nothing is added");
+		CHECK_EQ(open_handles, 0, "no handle is left open");
 
-			reset(lib, 0);
-			make_path(path, "", totals[i]);
-			add(path, 1);
-			r = create(path, &rc);
-			CHECK_EQ(r, USS_MKFIL_EXISTS, "an existing directory is reported");
-		}
+		reset(0);
+		make_path(path, "", totals[i]);
+		add(path, 1);
+		r = create(path, &rc);
+		CHECK_EQ(r, USS_MKFIL_EXISTS, "an existing directory is reported");
 	}
 
 	/* 3. Parents, also at the long end. */
-	for (lib = LIBUFS_1X; lib <= LIBUFS_20; lib++) {
-		for (i = 0; i < 4; i++) {
-			reset(lib, 0);
-			make_path(path, "/nodir", totals[i]);
-			r = create(path, &rc);
-			CHECK_EQ(r, USS_MKFIL_FAILED, "a missing parent fails");
-			CHECK_EQ(rc, RC_NOFILE, "with 'no such file'");
-			CHECK_EQ(nent, 0, "and no file");
+	for (i = 0; i < 4; i++) {
+		reset(0);
+		make_path(path, "/nodir", totals[i]);
+		r = create(path, &rc);
+		CHECK_EQ(r, USS_MKFIL_FAILED, "a missing parent fails");
+		CHECK_EQ(rc, RC_NOFILE, "with 'no such file'");
+		CHECK_EQ(nent, 0, "and no file");
 
-			reset(lib, 0);
-			add("/afile", 0);
-			make_path(path, "/afile", totals[i]);
-			r = create(path, &rc);
-			CHECK(r == USS_MKFIL_FAILED || r == USS_MKFIL_TOOLONG,
-				"a parent that is a file fails");
-			CHECK(!(r == USS_MKFIL_FAILED && rc == 0), "never with code 0");
-			CHECK_EQ(nent, 1, "and no file is made");
-		}
+		reset(0);
+		add("/afile", 0);
+		make_path(path, "/afile", totals[i]);
+		r = create(path, &rc);
+		CHECK(r == USS_MKFIL_FAILED || r == USS_MKFIL_TOOLONG,
+			"a parent that is a file fails");
+		CHECK(!(r == USS_MKFIL_FAILED && rc == 0), "never with code 0");
+		CHECK_EQ(nent, 1, "and no file is made");
 	}
-	reset(LIBUFS_1X, 0);
+
+	reset(0);
 	add("/afile", 0);
 	r = create("/afile/below", &rc);
 	CHECK_EQ(r, USS_MKFIL_FAILED, "a short path below a file fails");
 	CHECK_EQ(rc, RC_NOTDIR, "with 'not a directory'");
 
 	/* 4. Failures the server reports keep their code. */
-	for (lib = LIBUFS_1X; lib <= LIBUFS_20; lib++) {
-		reset(lib, 0);
-		force_rc = RC_ROFS;
-		r = create("/short", &rc);
-		CHECK_EQ(r, USS_MKFIL_FAILED, "a read-only file system fails");
-		CHECK_EQ(rc, RC_ROFS, "and keeps its code");
-		reset(lib, 0);
-		force_rc = RC_NOSPAC;
-		make_path(path, "", 251);
-		r = create(path, &rc);
-		CHECK_EQ(r, USS_MKFIL_FAILED, "no space fails");
-		CHECK_EQ(rc, RC_NOSPAC, "and keeps its code");
-	}
+	reset(0);
+	force_rc = RC_ROFS;
+	r = create("/short", &rc);
+	CHECK_EQ(r, USS_MKFIL_FAILED, "a read-only file system fails");
+	CHECK_EQ(rc, RC_ROFS, "and keeps its code");
+	reset(0);
+	force_rc = RC_NOSPAC;
+	make_path(path, "", 251);
+	r = create(path, &rc);
+	CHECK_EQ(r, USS_MKFIL_FAILED, "no space fails");
+	CHECK_EQ(rc, RC_NOSPAC, "and keeps its code");
 
 	/* 5. An opened handle that carries an error. */
-	reset(LIBUFS_20, 0);
+	reset(0);
 	fp_err = 40;
 	r = create("/short", &rc);
 	CHECK_EQ(r, USS_MKFIL_FAILED, "a handle with an error fails");
 	CHECK_EQ(rc, 40, "and keeps the error");
 	CHECK_EQ(open_handles, 0, "the handle is closed");
+
+	/* 6. NULL without a code: a reply the library could not use. */
+	for (st = 0; st < 2; st++) {
+		for (i = 0; i < 4; i++) {
+			reset(stales[st]);
+			no_code = 1;
+			make_path(path, "", totals[i]);
+			CHECK_EQ(create(path, &rc), USS_MKFIL_FAILED,
+				"an open with no answer fails");
+			CHECK_EQ(rc, USS_MKFIL_RC_IO, "as an I/O error");
+		}
+	}
+
+	/* 7. A mode with a long path: refused before anything is created, since
+	 * libufs would drop it (file) or refuse the request (directory). Without
+	 * a mode the path keeps working up to 255. */
+	make_path(path, "", 251);
+	CHECK_EQ(uss_mode_fits(path, 1), 1, "a mode fits at 251");
+	CHECK_EQ(uss_mode_fits(path, 0), 1, "251 without a mode");
+	for (i = 252; i <= 255; i++) {
+		make_path(path, "", i);
+		CHECK_EQ(uss_mode_fits(path, 1), 0, "no mode from 252 on");
+		CHECK_EQ(uss_mode_fits(path, 0), 1,
+			"without a mode the create goes on");
+	}
+	CHECK_EQ(uss_mode_fits("/short", 1), 1, "a short path takes a mode");
 
 	return mbt_test_summary("TSTUSSMK");
 }

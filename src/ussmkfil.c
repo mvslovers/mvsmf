@@ -1,5 +1,5 @@
 /*
- * ussmkfil.c - create an empty USS file (issue #599).
+ * ussmkfil.c - the create decisions of USS files (issues #599, #605).
  *
  * See include/ussmkfil.h for why this is its own TU.
  *
@@ -89,12 +89,8 @@ uss_create_file(void *ctx, const USS_MKFIL_OPS *ops, const char *path,
 			*rc = urc;
 			return USS_MKFIL_FAILED;
 		}
-		// Nothing came back from the server. A path too long for one
-		// request is the cause that is known; anything else is a reply
-		// the library could not use.
-		if (urc == 0 && plen > USS_MKFIL_OPEN_MAX) {
-			return USS_MKFIL_TOOLONG;
-		}
+		// Nothing came back from the server, or a reply the library
+		// could not use.
 		*rc = USS_MKFIL_RC_IO;
 		return USS_MKFIL_FAILED;
 	}
@@ -105,4 +101,13 @@ uss_create_file(void *ctx, const USS_MKFIL_OPS *ops, const char *path,
 		return USS_MKFIL_FAILED;
 	}
 	return USS_MKFIL_CREATED;
+}
+
+#ifdef __MVS__
+__asm__("\n&FUNC    SETC 'uss_mode_fits'");
+#endif
+int
+uss_mode_fits(const char *path, int has_mode)
+{
+	return !has_mode || strlen(path) <= USS_MKFIL_MODE_PATH_MAX;
 }

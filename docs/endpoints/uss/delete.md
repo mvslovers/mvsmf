@@ -45,7 +45,7 @@ No response body.
 | 404    | File or directory not found |
 | 400    | Read-only file system |
 | 500    | I/O error or other server error |
-| 503    | UFSD subsystem not available |
+| 503    | UFSD not reachable or a different level |
 
 ## Examples
 
@@ -73,7 +73,7 @@ zowe files delete uf "/home/ibmuser/myfile.txt"
 ## Limitations vs Real z/OSMF
 
 - Only `recursive` is supported for `X-IBM-Option` (no other options)
-- No symbolic link handling (UFSD has no symlink support)
+- A symbolic link is removed itself, never its target
 
 ## Handler
 

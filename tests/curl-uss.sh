@@ -734,6 +734,77 @@ HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
 assert_http_status "400" "$HTTP_CODE" "an unsupported utility returns 400"
 
 echo ""
+echo "--- Create: the mode of what is created ---"
+
+# Without "mode" UFSD chooses, and a file must not come out executable. A mode
+# that is sent applies, "---------" included.
+create_mode() {	# create_mode <name> <type> <mode or -> <want> <label>
+	local name="$1" type="$2" mode="$3" want="$4" label="$5"
+	local path="${WORK_DIR}/${name}" body="{\"type\":\"${type}\"}" code got
+
+	[[ "$mode" = "-" ]] || body="{\"type\":\"${type}\",\"mode\":\"${mode}\"}"
+	code=$(curl -s -w '%{http_code}' -o /dev/null \
+		-X POST -K "$MVSMF_CURLRC" \
+		-H "Content-Type: application/json" \
+		-d "$body" "${BASE_URL}/zosmf/restfiles/fs${path}")
+	assert_http_status "201" "$code" "${label}: create"
+	got=$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/fs?path=${WORK_DIR}" \
+		| jq -r --arg n "$name" '.items[] | select(.name == $n) | .mode')
+	if [[ "$got" = "$want" ]]; then
+		pass "${label}: mode $got"
+	else
+		fail "${label}: mode" "want ${want}, got '$got'"
+	fi
+	cleanup "$path"
+}
+
+DIRTYPE="directory"
+
+create_mode "mode-f-none" "file" "-" "-rw-r--r--" "file without mode"
+create_mode "mode-f-600" "file" "rw-------" "-rw-------" "file with rw-------"
+create_mode "mode-f-000" "file" "---------" "----------" "file with ---------"
+create_mode "mode-d-none" "$DIRTYPE" "-" "drwxr-xr-x" "directory without mode"
+create_mode "mode-d-700" "$DIRTYPE" "rwx------" "drwx------" "directory with rwx------"
+
+echo ""
+echo "--- Create: a mode and the path length ---"
+
+# The permission bits travel beside the path, which leaves them no room from 252
+# characters on (#605). Such a request must create nothing; without a mode the
+# path works up to 255.
+create_long() {	# create_long <length> <type> <mode or -> <want status> <want mode>
+	local len="$1" type="$2" mode="$3" status="$4" want="$5"
+	local label="${type} at ${len} characters, mode ${mode}"
+	local body="{\"type\":\"${type}\"}" name code got
+
+	# a name that fills WORK_DIR/<name> up to <length>
+	name=$(printf '%*s' $((len - ${#WORK_DIR} - 1)) '' | tr ' ' l)
+	[[ "$mode" = "-" ]] || body="{\"type\":\"${type}\",\"mode\":\"${mode}\"}"
+	code=$(curl -s -w '%{http_code}' -o /dev/null \
+		-X POST -K "$MVSMF_CURLRC" \
+		-H "Content-Type: application/json" \
+		-d "$body" "${BASE_URL}/zosmf/restfiles/fs${WORK_DIR}/${name}")
+	assert_http_status "$status" "$code" "${label}"
+	got=$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/fs?path=${WORK_DIR}" \
+		| jq -r --arg n "$name" '[.items[] | select(.name == $n) | .mode][0] // "absent"')
+	if [[ "$got" = "$want" ]]; then
+		pass "${label}: listed as $got"
+	else
+		fail "${label}: listing" "want ${want}, got '$got'"
+	fi
+	cleanup "${WORK_DIR}/${name}"
+}
+
+create_long 251 "file" "rw-------" "201" "-rw-------"
+create_long 251 "file" "-" "201" "-rw-r--r--"
+create_long 251 "$DIRTYPE" "rwx------" "201" "drwx------"
+create_long 251 "$DIRTYPE" "-" "201" "drwxr-xr-x"
+create_long 252 "file" "rw-------" "400" "absent"
+create_long 252 "file" "-" "201" "-rw-r--r--"
+create_long 252 "$DIRTYPE" "rwx------" "400" "absent"
+create_long 252 "$DIRTYPE" "-" "201" "drwxr-xr-x"
+
+echo ""
 echo "--- Write file error cases ---"
 
 echo ""

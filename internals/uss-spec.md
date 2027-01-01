@@ -203,7 +203,7 @@ static int uss_with_session(Session *session,
     UFS *ufs = ufsnew();
     if (!ufs) {
         return sendErrorResponse(session, 503, 1, 8, 1,
-            "UFSD subsystem not available", NULL, 0);
+            "UFSD not reachable or a different level", NULL, 0);
     }
     
     /* Pass RACF ACEE for future auth support (Phase 1: ignored by UFSD) */
@@ -746,7 +746,7 @@ int ussXxxHandler(Session *session) {
     UFS *ufs = ufsnew();
     if (!ufs) {
         return sendErrorResponse(session, 503, 1, 8, 1,
-            "UFSD subsystem not available", NULL, 0);
+            "UFSD not reachable or a different level", NULL, 0);
     }
     
     /* Optional: pass RACF ACEE for future auth support */

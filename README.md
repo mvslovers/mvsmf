@@ -74,13 +74,10 @@ explains who may see, read and purge which job.
   relinking the server does nothing for mvsMF and the other way round: both
   sides want to be current.
 
-  Run httpd **4.6.0**. mvsMF 1.5.0 needs UFSD 1.5.x, not UFSD 2.0: with the USS
-  endpoints, do not upgrade to httpd 4.7.0, which works with UFSD 2.0 only. mvsMF does no login check of its own; it takes
-  the identity of every caller from httpd, and from 4.5.1 httpd checks at login
-  that the answer of the security system belongs to the user who logged in.
-  Earlier versions of httpd accept every login on a system with an old RAKF
-  (release 1.2.x, that is, before RAKF 2.0.0) whose user and profile tables are
-  missing or invalid. See [the installation guide](docs/installation.md).
+  Run httpd **4.7.0** or later. The USS endpoints need UFSD 2.x; with UFSD 1.x
+  they answer 503. mvsMF does no login check of its own; it takes
+  the identity of every caller from httpd. See
+  [the installation guide](docs/installation.md).
 - **`DD:HASPCKPT` and `DD:HASPACE1` in the httpd STC procedure** — only when
   `$DSNPRFX` is not `SYS1`, see below
 - JES2 usermod **`SYZJ201`** — required for the jobs API to report `retcode`

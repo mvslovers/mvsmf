@@ -734,6 +734,36 @@ HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
 assert_http_status "400" "$HTTP_CODE" "an unsupported utility returns 400"
 
 echo ""
+echo "--- Create: the mode of what is created ---"
+
+# Without "mode" UFSD chooses, and a file must not come out executable. A mode
+# that is sent applies, "---------" included.
+create_mode() {	# create_mode <name> <type> <mode or -> <want> <label>
+	local path="${WORK_DIR}/$1" body="{\"type\":\"$2\"}" code got
+
+	[ "$3" = "-" ] || body="{\"type\":\"$2\",\"mode\":\"$3\"}"
+	code=$(curl -s -w '%{http_code}' -o /dev/null \
+		-X POST -K "$MVSMF_CURLRC" \
+		-H "Content-Type: application/json" \
+		-d "$body" "${BASE_URL}/zosmf/restfiles/fs${path}")
+	assert_http_status "201" "$code" "$5: create"
+	got=$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/fs?path=${WORK_DIR}" \
+		| jq -r --arg n "$1" '.items[] | select(.name == $n) | .mode')
+	if [ "$got" = "$4" ]; then
+		pass "$5: mode $got"
+	else
+		fail "$5: mode" "want $4, got '$got'"
+	fi
+	cleanup "$path"
+}
+
+create_mode "mode-f-none" "file" "-" "-rw-r--r--" "file without mode"
+create_mode "mode-f-600" "file" "rw-------" "-rw-------" "file with rw-------"
+create_mode "mode-f-000" "file" "---------" "----------" "file with ---------"
+create_mode "mode-d-none" "directory" "-" "drwxr-xr-x" "directory without mode"
+create_mode "mode-d-700" "directory" "rwx------" "drwx------" "directory with rwx------"
+
+echo ""
 echo "--- Write file error cases ---"
 
 echo ""

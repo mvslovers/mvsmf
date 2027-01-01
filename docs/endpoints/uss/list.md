@@ -51,8 +51,8 @@ GET /zosmf/restfiles/fs?path=<filepath>
 | `name`  | UFSDLIST.name     | string | File or directory name (full path for file stat queries) |
 | `mode`  | UFSDLIST.attr     | string | Unix permission string (e.g. `drwxr-xr-x`) |
 | `size`  | UFSDLIST.filesize | number | File size in bytes |
-| `user`  | UFSDLIST.owner    | string | Owner name |
-| `group` | UFSDLIST.group    | string | Group name |
+| `user`  | UFSDLIST.owner    | string | Owner; a number in decimal on a UFSD 2.0 disk (e.g. `"0"`) |
+| `group` | UFSDLIST.group    | string | Group; a number in decimal on a UFSD 2.0 disk |
 | `links` | UFSDLIST.nlink    | number | Hard link count |
 | `mtime` | UFSDLIST.mtime    | string | Last modified time (ISO 8601 UTC) |
 | `inode` | UFSDLIST.inode_number | number | Inode number |
@@ -89,7 +89,7 @@ listed without the header, answers 200 with `moreRows: true`.
 | 400    | The path of a file has 256 characters or more (`Path too long`) |
 | 404    | Path not found |
 | 404    | File not found (the path names no file or directory) |
-| 503    | UFSD subsystem not available |
+| 503    | UFSD not reachable or a different level |
 
 ## Examples
 
@@ -143,7 +143,7 @@ zowe files list uf "/home/ibmuser"
 
 - No `depth` query parameter (lists one level only)
 - No `filesys`, `symlinks`, `group`, `mtime`, `size`, `perm`, `type` filters
-- No `lstat` mode — always follows symlinks (UFSD has no symlink support)
+- No `lstat` mode: a path that is a symbolic link is followed; an entry of a directory listing that is a link has `l` as the first character of `mode`
 - `mode` field returns UFSD `attr` string (e.g. `drwxr-xr-x`), not the numeric z/OSMF format
 
 ## Handler

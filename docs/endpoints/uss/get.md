@@ -137,7 +137,7 @@ with **400**, and so does mvsMF. It used to fall back to text.
 | 400    | Path name too long |
 | 500    | I/O error before the reply starts (the file cannot be opened) |
 | 500    | `fileEncoding` names a code page other than IBM-037 or IBM-1047 (`category` 16, `rc` 121) |
-| 503    | UFSD subsystem not available |
+| 503    | UFSD not reachable or a different level |
 
 ## A read that fails mid-file
 

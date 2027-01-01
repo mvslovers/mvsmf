@@ -25,21 +25,21 @@ POST /zosmf/restfiles/fs/{filepath}
 ```json
 {
   "type": "file",
-  "mode": "rwxr-xr-x"
+  "mode": "rw-r--r--"
 }
 ```
 
 | Field  | Required | Default     | Description |
 |--------|----------|-------------|-------------|
 | `type` | Yes      | —           | `file`, `directory`, or `dir` |
-| `mode` | No       | `rwxr-xr-x` | Unix permission string (9 characters, e.g. `rw-r--r--`) |
+| `mode` | No       | file `rw-r--r--`, directory `rwxr-xr-x` | Unix permission string (9 characters, e.g. `rw-------`); a string of another length is ignored |
 
 ## Behavior
 
 - **`type: "file"`**: Creates an empty file via `ufs_fopen("w")` + `ufs_fclose()`. Returns 400 if an entry of that name already exists, a file or a directory (does not truncate).
-- **Path length**: the whole path, with the leading `/`, is at most 255 characters; 256 or more is `400` "Path name too long". Whether a file can be created at 252 to 255 characters depends on the UFSD the module is built against: with UFSD 2.0 it is created (`201`), with UFSD 1.x the library cannot send that open request and the answer is `400` "Path name too long" with no file made (#599). A directory takes up to 255 characters in both. The answer is never `2xx` without a file.
+- **Path length**: the whole path, with the leading `/`, is at most 255 characters, for a file and a directory alike; 256 or more is `400` "Path name too long". The answer is never `2xx` without a file.
 - **`type: "directory"` or `"dir"`**: Creates a directory via `ufs_mkdir()`. Returns 400 if the directory already exists.
-- **`mode`**: Parsed as a Unix permission string (`rwxr-xr-x` → octal 0755). Applied via `ufs_set_create_perm()` before creation, then restored to the previous default.
+- **`mode`**: Parsed as a Unix permission string (`rwxr-xr-x` → octal 0755) and applied to what is created. Any character other than `-` sets the bit of its position.
 
 ## Response
 
@@ -55,7 +55,7 @@ No response body.
 | 404    | Parent directory not found |
 | 413    | Body longer than 65536 bytes (see [Request body size](../README.md#request-body-size)) |
 | 500    | No storage for the request body (`category` 7, `rc` 16). The body is read to its end first, so the answer reaches the client (#412) |
-| 503    | UFSD subsystem not available |
+| 503    | UFSD not reachable or a different level |
 
 ## Examples
 
@@ -90,7 +90,7 @@ zowe zos-uss issue ssh "mkdir /home/ibmuser/mydir"
 ## Limitations vs Real z/OSMF
 
 - The `mode` field accepts only symbolic permission strings (`rwxr-xr-x`), not octal values
-- No support for creating symbolic links
+- No support for creating symbolic links through this API
 - Maximum path length is limited by `UFS_PATH_MAX`
 
 ## Handler

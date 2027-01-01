@@ -122,7 +122,7 @@ off the UFS session rather than off the (absent) file handle.
 | 400    | The body could not be read: a malformed `Content-Length`, or a client that stopped sending |
 | 413    | File contents of 16 MB or more -- more than 24-bit storage can hold -- or a utility request longer than 65536 bytes (see [Request body size](../README.md#request-body-size)) |
 | 500    | No storage for the request body (`category` 7, `rc` 16). The body is read to its end first, so the answer reaches the client (#412) |
-| 503    | UFSD subsystem not available |
+| 503    | UFSD not reachable or a different level |
 
 ## Max File Size
 

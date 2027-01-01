@@ -357,6 +357,24 @@ main(void)
 		CHECK_EQ(c.giveups, 1, "reported once");
 	}
 
+	printf("\n--- an exact read takes what is there, not a byte at a time ---\n");
+	{
+		static char big[4096];
+		RECV_STATE state = { 0, 0, 0 };
+
+		/* #594: one recv() per byte left the other workers without CPU. */
+		set_client(&c, 4096, 0, 0, 4096);
+		CHECK_EQ(recv_body_all(&c, &ops, &state, big, sizeof(big)), 4096,
+			"all 4096 bytes");
+		CHECK_EQ(c.calls, 4096 / RECV_PIECE_MAX, "in 16 recv() calls");
+
+		/* Never past the length the caller asked for. */
+		set_client(&c, 4096, 0, 0, 4096);
+		CHECK_EQ(recv_body_all(&c, &ops, &state, big, 300), 300,
+			"300 of 4096 bytes");
+		CHECK_EQ(c.taken, 300, "the rest stays on the socket");
+	}
+
 	printf("\n--- no recv() asks for more than 256 bytes ---\n");
 	{
 		static char big[4096];
@@ -371,7 +389,7 @@ main(void)
 		set_client(&c, 4096, 0, 0, 4096);
 		n = recv_body_all(&c, &ops, &state, big, sizeof(big));
 		CHECK_EQ(n, 4096, "an exact read returns all of it");
-		CHECK_EQ(c.largest, 1, "one byte per recv()");
+		CHECK_EQ(c.largest, RECV_PIECE_MAX, "never for more");
 	}
 
 	printf("\n--- close, error, interrupt ---\n");

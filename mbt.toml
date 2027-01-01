@@ -156,8 +156,9 @@ rent = false          # mbtcheck.h keeps file-static counters
 
 # TSTRECL: #233 — framing a text upload into data set records. Blank lines must
 # survive, and a line of exactly LRECL columns must be accepted. The TU
-# #includes src/reclines.c so it drives the real state machine the four write
-# loops in dsapi.c use — do not list reclines.c here.
+# #includes src/reclines.c so it drives the real state machine and read loop the
+# four write paths in dsapi.c use — do not list reclines.c here. It covers
+# #594 as well: the loop never asks for more than is left of the body.
 [test.TSTRECL]
 rent = false          # mbtcheck.h keeps file-static counters
 

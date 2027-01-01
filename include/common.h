@@ -512,7 +512,7 @@ int send_body_error(Session *session, int rc) asm("CMN0024");
  * httpd sets every accepted socket non-blocking, so a recv() that finds
  * the buffer empty returns -1/EWOULDBLOCK at once -- "the client has not
  * sent it yet", not an error. How long a request may wait in total is
- * limited; see bodyrecv.h. One byte per recv().
+ * limited; see bodyrecv.h. At most RECV_PIECE_MAX bytes per recv().
  *
  * @param session Current session context
  * @param buf Destination buffer

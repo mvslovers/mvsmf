@@ -77,7 +77,8 @@ recv_body_all(void *ctx, const RECV_OPS *ops, RECV_STATE *state,
 	int total = 0;
 
 	while (total < len) {
-		int n = recv_body_some(ctx, ops, state, buf + total, 1);
+		int n = recv_body_some(ctx, ops, state, buf + total,
+			len - total);
 
 		if (n < 0) {
 			return -1;

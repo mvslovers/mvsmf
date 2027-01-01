@@ -119,7 +119,10 @@ int recv_body_some(void *ctx, const RECV_OPS *ops, RECV_STATE *state,
 	char *buf, int len) asm("BRV0001");
 
 /**
- * @brief Read exactly @p len bytes, one byte per recv().
+ * @brief Read exactly @p len bytes, in pieces of at most RECV_PIECE_MAX.
+ *
+ * Takes what each recv() has (#594) and never asks for more than what is
+ * still missing of @p len, so nothing behind it is consumed.
  *
  * @return Bytes read -- short only when the client closed -- or -1 on a socket
  *         error or when the request has been given up.

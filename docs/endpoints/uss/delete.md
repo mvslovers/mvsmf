@@ -45,7 +45,10 @@ included. Without the option, and for a file with it, the older UFSD is enough.
 - **Depth:** at most 24 directory levels, the directory of the request counted.
   A deeper tree stops the delete with 400 "Directory tree is too deep for a
   recursive delete". Delete a subtree first, then the rest. The paths in a tree
-  may be longer than the 255 characters a request path can have
+  may be longer than the 255 characters a request path can have. With more than
+  10 HTTPD worker tasks (`MAXTASK`), many deep recursive deletes at the same
+  time can use up the files and directories UFSD can keep open; other requests
+  may fail until they finish
 - **Mounted file systems:** a file system mounted on a directory below the
   target is not entered. The delete stops there with 400 "A file system is
   mounted below the directory" and nothing on that file system is deleted

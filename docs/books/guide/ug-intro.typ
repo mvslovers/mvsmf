@@ -211,6 +211,13 @@ UFSD 2.0:
       2.x. A UFSD 1.x does not work.], [@ug-install-prereq],
     [The recursive delete of a UNIX directory needs UFSD 2.1.0 or a later 2.x
       level. With UFSD 2.0.0 it is refused.], [@ug-uss-delete],
+    [A recursive delete of a UNIX directory takes a tree of at most 24
+      directory levels. A deeper one answers 400. The paths in the tree may be
+      longer than 255 characters. Before, the delete stopped at such a path.],
+      [@ug-uss-delete],
+    [A recursive delete does not enter a file system that is mounted below the
+      directory. It stops there with 400. Before, it deleted what was on that
+      file system.], [@ug-uss-delete],
     [UFSD checks the permission bits and the owner of files and directories,
       for reading as well as for writing. A user without a line in
       #cmd("/etc/passwd") of UFSD is #cmd("nobody").], [@ug-uss-permissions],
@@ -252,10 +259,6 @@ mvsMF 1.5.0 changes these behaviours against 1.4.2:
     [SMP installs the library through the DD name #cmd("ZMFLINK") instead of
       #cmd("LINKLIB"). The data set names and the way to install stay the same.
       An SMP job of your own names #cmd("ZMFLINK").], [@ug-install-ddname],
-    [A recursive delete of a UNIX directory stops with 400
-      #cmd("Path name too long") at a path of 256 characters or more. Before,
-      the path was cut, and the delete could remove another entry.],
-      [@ug-uss-delete],
     [A create request takes only known values for #cmd("dsorg"), #cmd("recfm")
       and #cmd("alcunit"). Another value answers 400.], [@ug-data-create],
     [A body in JSON may have at most 65,536 bytes. A longer one answers 413.],
@@ -266,13 +269,10 @@ mvsMF 1.5.0 changes these behaviours against 1.4.2:
       [@ug-data-create],
     [In the value of #cmd("dslevel"), #cmd("%") is a wildcard for exactly one
       character. Before, it was compared as it stands.], [@ug-data-list],
-    [A recursive delete of a UNIX directory takes a tree of at most 24
-      directory levels. A deeper one answers 400. The paths in the tree may be
-      longer than 255 characters. Before, the delete stopped at such a path.],
+    [A recursive delete of a UNIX directory stops with 400
+      #cmd("Path name too long") at a path of 256 characters or more. Before,
+      the path was cut, and the delete could remove another entry.],
       [@ug-uss-delete],
-    [A recursive delete does not enter a file system that is mounted below the
-      directory. It stops there with 400. Before, it deleted what was on that
-      file system.], [@ug-uss-delete],
     [A UNIX file at a path of 252 to 255 characters is refused with 400. Before,
       the request answered 200 and made no file.], [@ug-uss-make],
     [A list of a path that names a file has no limit of its own for the file

@@ -174,7 +174,9 @@ record that is too long, produces no console message.
        causes: the data set is in use, or the new name exists. The return code
        is 8, or the condition code of IDCAMS in the cases of @ref-ds-idcams.
        Normally nothing has changed. If in doubt, check both names and repair
-       the catalog as in @ref-ds-repair.],
+       the catalog as in @ref-ds-repair. From mvsMF 1.6.0, a new name that no
+       profile covers is refused before the rename and writes no message
+       (@ref-ds-rename).],
     [#cmd("MVSMF105E")], [#cmd("RENAME %s(%s) TO (%s) FAILED RC=%d")],
       [The rename of a member failed after mvsMF had found that the new name is
        free. The text shows the data set, the old member name and the new

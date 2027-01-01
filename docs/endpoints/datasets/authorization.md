@@ -46,7 +46,7 @@ no member-level profile to ask about.
 | `PUT /ds/{dsn}` | write a sequential data set | the data set | UPDATE |
 | `PUT /ds/{dsn}({mbr})` | write a member | the library | UPDATE |
 | `PUT /ds/{dsn}({mbr})` + `request:rename` | rename a member | the library | UPDATE |
-| `PUT /ds/{dsn}` + `request:rename` | rename a data set | **both names** | ALTER |
+| `PUT /ds/{dsn}` + `request:rename` | rename a data set | **both names** ([stricter on the new one](#renaming-a-data-set)) | ALTER |
 | `DELETE /ds/{dsn}({mbr})` | delete a member (STOW) | the library | UPDATE |
 | `DELETE /ds/{dsn}` | uncatalog and scratch | the data set | ALTER |
 | `POST /ds/{dsn}` | create (allocate) a data set | the new name | ALTER |
@@ -54,6 +54,18 @@ no member-level profile to ask about.
 A data set rename checks the **source and the target**. Checking only the source
 would let a caller with ALTER over their own qualifier move a data set into a
 namespace they have no authority over.
+
+## Renaming a data set
+
+The new name is checked more strictly than the old one. mvsMF renames only when
+the security manager answers that the caller is permitted to ALTER it (return
+code 0). A name that **no profile covers** is refused, for every user, an
+administrator included, with the same answer as a name that a profile denies,
+and nothing is changed (#661). Nothing is written to the console. The caller's
+own qualifier needs no profile.
+
+The shipped RAKF profile set has `DATASET *` and therefore no uncovered name. To
+rename a data set to a name refused this way, define a profile that covers it.
 
 ## What RAKF actually grants (measured, both distributions)
 
@@ -115,8 +127,8 @@ inside the allocation. The answer is the same allocation error, no data set is
 left behind, and unlike a refusal by mvsMF's check it is logged: the console
 shows `RAKF0005`, `RAKF000A` naming the master catalog, and `IEC331I`.
 
-**The check on the new name comes first, and it is stricter than the other
-checks.** mvsMF allocates only when the security manager answers that the caller
+**The check on the new name comes first, and it is stricter than most
+checks** (a [rename](#renaming-a-data-set) applies the same rule to its new name). mvsMF allocates only when the security manager answers that the caller
 is permitted (return code 0). The caller's own qualifier and temporary names get
 that answer without a profile. A name that **no profile covers** does not, for
 any user, an administrator included, and it is refused like any other (#656).

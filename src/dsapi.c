@@ -3488,6 +3488,39 @@ extract_json_int(const char *json, const char *key, int *out)
 //
 // PDS members are renamed with __renmem() (STOW change); cataloged data sets
 // with rename() of libc370. Returns 204 on success.
+
+/* ALTER on the new name of a data set rename, and only when RACF permits it
+   outright (#661). require_access() folds SAF rc 4 ("no profile covers the
+   name") into "permitted", which is right for an OPEN and wrong here, as for
+   a create (#656). The caller's own qualifier and temporary names answer 0
+   without a profile.
+
+   The refusal is the one a denying profile gets. Returns 0 when permitted; on
+   refusal the response has been sent. */
+__asm__("\n&FUNC    SETC 'require_cov_alter'");
+static int
+require_covered_alter(Session *session, const char *dsname)
+{
+	ACEE	*acee = http_get_acee(session->httpc);
+	int	saf = acee ? racf_auth(acee, "DATASET", dsname,
+			RACF_ATTR_ALTER) : 0;
+
+	switch (authdec_decide(acee != NULL, saf)) {
+	case AUTHDEC_ALLOW:
+		return 0;
+	case AUTHDEC_NOACEE:
+		sendErrorResponse(session, HTTP_STATUS_UNAUTHORIZED,
+			CATEGORY_AUTHORIZATION, RC_ERROR, REASON_NOT_AUTHORIZED,
+			ERR_MSG_NOT_AUTHORIZED, NULL, 0);
+		break;
+	default:
+		send_not_authorized(session, NULL);
+		break;
+	}
+
+	return -1;
+}
+
 __asm__("\n&FUNC    SETC 'ds_rename'");
 static int
 process_rename(Session *session, const char *target_dsn,
@@ -3633,7 +3666,7 @@ process_rename(Session *session, const char *target_dsn,
 		if (require_access(session, from_dsn, RACF_ATTR_ALTER) != 0) {
 			return 0;
 		}
-		if (require_access(session, target_dsn, RACF_ATTR_ALTER) != 0) {
+		if (require_covered_alter(session, target_dsn) != 0) {
 			return 0;
 		}
 		/* The volume names the data set that exists, the one being renamed. */

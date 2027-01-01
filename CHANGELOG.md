@@ -9,6 +9,17 @@ statically linked C runtime, so the libc370 version named in an entry below is
 the one *this* module was built against. Relinking the server does not change
 it, and `HTTPD005I` reports the server's, not mvsMF's.
 
+## [Unreleased]
+
+### Fixed
+
+- A data set rename to a name that no RAKF profile covers, outside the caller's
+  own qualifier, is now refused before anything is changed, with the answer a
+  new name denied by a profile gets (500, `category` 4). Before, TK5 answered
+  "Rename operation failed" and wrote `MVSMF104E` to the console, and MVS/CE
+  renamed the data set, which its owner could then no longer open. Only systems
+  without a `DATASET *` profile are affected (#661).
+
 ## [1.5.0] - 2027-01-01
 
 A release about requests that run at the same time. Up to 1.4.2, parallel

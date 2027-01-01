@@ -920,6 +920,58 @@ test_chunked_bad(void)
 	CHECK_EQ(e.live, 0L, "nothing leaked");
 }
 
+/*
+ * #738: HTTPD hands a POST body to the module after one recv(). The handlers
+ * check its length against the Content-Length before they act on it, and take
+ * the rest off the socket before they refuse it.
+ */
+static void
+test_held_body(void)
+{
+	static const char rest[] = "\"mode\":\"rw-------\"}NEXT";
+	const size_t missing = sizeof(rest) - 1 - 4;
+	struct env e;
+	char length[16];
+
+	snprintf(length, sizeof(length), "%lu",
+		(unsigned long)(14 + missing));
+
+	env_init(&e, "", 0);
+	CHECK_EQ(check_held_body(&e, &ops, 34, "34"), REQBODY_OK,
+		"a body of the declared length");
+	CHECK_EQ(check_held_body(&e, &ops, 34, NULL), REQBODY_OK,
+		"no Content-Length, nothing to miss");
+	CHECK_EQ(check_held_body(&e, &ops, 34, " 34 "), REQBODY_OK,
+		"blanks around the number");
+	CHECK_EQ(check_held_body(&e, &ops, 35, "34"), REQBODY_OK,
+		"more than declared is not short");
+
+	env_init(&e, rest, sizeof(rest) - 1);
+	CHECK_EQ(check_held_body(&e, &ops, 14, length), REQBODY_BAD,
+		"a shorter one is refused");
+	CHECK(e.pos == missing, "the rest is read, and no byte more");
+	CHECK(e.calls == 0, "without storage");
+
+	env_init(&e, "}", 1);
+	CHECK_EQ(check_held_body(&e, &ops, 33, "34"), REQBODY_BAD,
+		"one byte short is short");
+	CHECK(e.pos == 1, "and that byte is read");
+
+	env_init(&e, "abc", 3);
+	CHECK_EQ(check_held_body(&e, &ops, 0, "34"), REQBODY_BAD,
+		"a client that stops sending is refused as well");
+	CHECK(e.pos == 3, "after reading what it sent");
+
+	env_init(&e, "abc", 3);
+	CHECK_EQ(check_held_body(&e, &ops, 34, "34x"), REQBODY_BAD,
+		"not a number");
+	CHECK_EQ(check_held_body(&e, &ops, 34, ""), REQBODY_BAD,
+		"an empty value");
+	CHECK_EQ(check_held_body(&e, &ops, 34, "99999999999999999999"),
+		REQBODY_BAD, "a length no body can have");
+	CHECK(e.pos == 0, "none of which reads anything");
+}
+
 int
 main(void)
 {
@@ -949,6 +1001,7 @@ main(void)
 	test_limit_chunked();
 	test_drain_bound();
 	test_chunked_bad();
+	test_held_body();
 
 	return mbt_test_summary("TSTBODY");
 }

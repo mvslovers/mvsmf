@@ -114,6 +114,13 @@ On successful completion, this request returns HTTP status code 201 (Created).
       [accepted values](#accepted-values)
     - Dataset or `like` name holds a character outside the MVS name alphabet
       (see [Authorization](authorization.md))
+    - The body arrived shorter than its `Content-Length` ("The request body is
+      shorter than the Content-Length"); nothing is allocated. With a
+      `Content-Type`, HTTPD reads a body of up to 3999 bytes itself, once, and
+      hands on what had arrived by then (mvslovers/httpd#634). mvsMF reads the
+      rest and discards it; a client that does not send it is answered after
+      about 10 seconds. The same request sent again usually arrives in one
+      piece.
 - HTTP 404 (Not Found)
     - The data set named by `like` is not cataloged
 - HTTP 413 (Request Entity Too Large)

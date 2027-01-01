@@ -35,6 +35,10 @@
 #                   /zosmf/info reports ends in "-dev". A suite whose
 #                   assertions need an fn= probe asks first and skips. If the
 #                   version cannot be read at all, it stops the suite.
+#   mvsmf_split_post PATH FIRST REST
+#                   POSTs a JSON body in two pieces 1 s apart, which curl
+#                   cannot do. Prints the response body and, on the last line,
+#                   the status, like `curl -w '\n%{http_code}'`.
 #   mvsmf_on_exit   adds a command to the EXIT trap. Use it instead of `trap
 #                   ... EXIT`, which would replace the cleanup of this file.
 # =========================================================================
@@ -154,4 +158,28 @@ mvsmf_dev_build() {   # INFO_URL, the /zosmf/info URL of the server under test
 		exit 1
 	fi
 	[[ "$v" == *-dev ]]
+}
+
+# --- a body in two pieces ---------------------------------------------------
+# The head and FIRST leave in one write (cat of a file): HTTPD reads the body
+# of a POST with one recv() and drops a request whose body has not started to
+# arrive. REST follows a second later, before anything is read (#738). The
+# request holds the token, so it is a file of the private directory and printf,
+# a builtin, writes it.
+mvsmf_split_post() {   # PATH FIRST REST
+	local req="${MVSMF_CONN_DIR}/split.req"
+
+	(umask 077
+	printf 'POST %s HTTP/1.1\r\nHost: %s\r\nCookie: LtpaToken2=%s\r\nX-CSRF-ZOSMF-HEADER: 1\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s' \
+		"$1" "$MVSMF_HOST" "$MVSMF_TOKEN" "$((${#2} + ${#3}))" "$2" > "$req")
+	(
+		trap '' PIPE
+		exec 3<>"/dev/tcp/${MVSMF_HOST}/${MVSMF_PORT}" || exit 1
+		cat "$req" >&3
+		sleep 1
+		printf '%s' "$3" >&3
+		resp=$(cat <&3)
+		status="${resp#* }"
+		printf '%s\n%s' "${resp#*$'\r\n\r\n'}" "${status%% *}"
+	)
 }

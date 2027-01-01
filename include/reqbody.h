@@ -129,4 +129,28 @@ int read_body(void *ctx, const BODY_OPS *ops, const char *content_length,
 	int chunked, size_t max_len, char **content, size_t *content_size)
 	asm("RBD0001");
 
+/**
+ * @brief Check a body HTTPD has already read against the Content-Length.
+ *
+ * For a POST with a Content-Type HTTPD reads a small body itself, with one
+ * recv(), and hands over what had arrived by then (POST_STRING,
+ * mvslovers/httpd#634). A body that came in pieces is cut there, and what is
+ * left can still look like a valid request -- one without its "mode", for
+ * instance (#738). The request is not completed here: a short body is to be
+ * refused. What is still to come is read and thrown away first, as far as the
+ * client sends it and up to REQBODY_DRAIN_MAX, so the answer is not reset
+ * away.
+ *
+ * @param ctx            Opaque context handed to every op.
+ * @param ops            Service table; only recv is used.
+ * @param received       The length of the body in hand. A NUL byte ends the
+ *                       string HTTPD hands over, so such a body counts as
+ *                       short.
+ * @param content_length The Content-Length header value, or NULL.
+ * @return REQBODY_OK when nothing is missing or no length was declared;
+ *         REQBODY_BAD when the body is shorter, or the header is not a number.
+ */
+int check_held_body(void *ctx, const BODY_OPS *ops, size_t received,
+	const char *content_length) asm("RBD0002");
+
 #endif /* REQBODY_H */

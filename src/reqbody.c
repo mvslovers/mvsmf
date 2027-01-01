@@ -340,3 +340,30 @@ read_body(void *ctx, const BODY_OPS *ops, const char *content_length,
 
 	return REQBODY_BAD;
 }
+
+#ifdef __MVS__
+__asm__("\n&FUNC    SETC 'check_held'");
+#endif
+int
+check_held_body(void *ctx, const BODY_OPS *ops, size_t received,
+	const char *content_length)
+{
+	size_t len = 0;
+	int rc;
+
+	if (!content_length) {
+		return REQBODY_OK;
+	}
+	rc = parse_length(content_length, REQBODY_DRAIN_MAX, &len);
+	if (rc == REQBODY_BAD) {
+		return REQBODY_BAD;
+	}
+	if (received >= len) {
+		return REQBODY_OK;
+	}
+	if (rc == REQBODY_OK) {
+		(void)drain(ctx, ops, len - received);
+	}
+
+	return REQBODY_BAD;
+}

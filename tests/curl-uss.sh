@@ -758,11 +758,13 @@ create_mode() {	# create_mode <name> <type> <mode or -> <want> <label>
 	cleanup "$path"
 }
 
+DIRTYPE="directory"
+
 create_mode "mode-f-none" "file" "-" "-rw-r--r--" "file without mode"
 create_mode "mode-f-600" "file" "rw-------" "-rw-------" "file with rw-------"
 create_mode "mode-f-000" "file" "---------" "----------" "file with ---------"
-create_mode "mode-d-none" "directory" "-" "drwxr-xr-x" "directory without mode"
-create_mode "mode-d-700" "directory" "rwx------" "drwx------" "directory with rwx------"
+create_mode "mode-d-none" "$DIRTYPE" "-" "drwxr-xr-x" "directory without mode"
+create_mode "mode-d-700" "$DIRTYPE" "rwx------" "drwx------" "directory with rwx------"
 
 echo ""
 echo "--- Create: a mode and the path length ---"
@@ -795,12 +797,12 @@ create_long() {	# create_long <length> <type> <mode or -> <want status> <want mo
 
 create_long 251 "file" "rw-------" "201" "-rw-------"
 create_long 251 "file" "-" "201" "-rw-r--r--"
-create_long 251 "directory" "rwx------" "201" "drwx------"
-create_long 251 "directory" "-" "201" "drwxr-xr-x"
+create_long 251 "$DIRTYPE" "rwx------" "201" "drwx------"
+create_long 251 "$DIRTYPE" "-" "201" "drwxr-xr-x"
 create_long 252 "file" "rw-------" "400" "absent"
 create_long 252 "file" "-" "201" "-rw-r--r--"
-create_long 252 "directory" "rwx------" "400" "absent"
-create_long 252 "directory" "-" "201" "drwxr-xr-x"
+create_long 252 "$DIRTYPE" "rwx------" "400" "absent"
+create_long 252 "$DIRTYPE" "-" "201" "drwxr-xr-x"
 
 echo ""
 echo "--- Write file error cases ---"

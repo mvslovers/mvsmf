@@ -671,12 +671,29 @@ profile covers does not work. On TK5 the answer is #cmd("500") with the message
 no longer be opened, by an administrator either, until a profile covers the new
 name.]
 
-#note[*A defect* (mvsmf\#667): if you may not update the catalog of the new name,
-a rename of a data set to a name of another catalog can answer #cmd("204"), and
-the new name is then not found. As delivered, TK5 Update 6 and MVS/CE give an
-ordinary user no update access to the master catalog. So, as an ordinary user, do
-not rename a data set from a user catalog to a name whose first qualifier has no
-catalog alias.]
+#idx("rename", "to another catalog")#idx("catalog alias", "rename")
+The first qualifier of a name decides which catalog holds it: the user catalog
+that it is a catalog alias of, or else the master catalog. A rename can move a
+data set to a name of another catalog. You then need UPDATE access to the
+catalog of the new name. As delivered, TK5 Update 6 and MVS/CE give an ordinary
+user no update access to the master catalog, so such a user cannot rename a data
+set from a user catalog to a name whose first qualifier has no catalog alias.
+From mvsMF 1.6.0, such a rename is refused with #cmd("500") and the message
+#cmd("LMOPEN error"), and the field #cmd("details") says that you are not
+authorized to update the catalog.
+
+Some data sets cannot be moved to another catalog by anyone: for example VSAM
+data sets, data sets with aliases and generations of a generation data group.
+Their rename to another catalog answers #cmd("500") with the message
+#cmd("Rename operation failed"), and #cmd("details") gives the cause. In both
+refusals nothing is changed, and the data set keeps its old name. The
+_mvsMF Reference_ (chapter "Data Set Services", section "A New Name in Another
+Catalog") lists the cases.
+
+#note[*mvsMF 1.5.0* does not make these refusals. There such a rename can answer
+#cmd("204") and leave the data set reachable under neither the old name nor the
+new one. So with 1.5.0, as an ordinary user, do not rename a data set from a
+user catalog to a name whose first qualifier has no catalog alias.]
 
 == Deleting a Member and a Data Set <ug-data-delete>
 
@@ -721,7 +738,7 @@ effect. This applies to
   example through a DD statement of its procedure,
 - catalog entries whose volume is not online, or whose data set is not there,
 - for a rename, generation names (#cmd("GnnnnVnn")),
-- for a rename, a user who may not update the catalog of the new name. As
+- for a rename within one catalog, a user who may not update that catalog. As
   delivered, TK5 Update 6 and MVS/CE give an ordinary user no update access to
   the master catalog.
 

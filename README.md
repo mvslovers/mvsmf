@@ -55,28 +55,17 @@ explains who may see, read and purge which job.
 ### Prerequisites
 
 - An MVS 3.8j system (TK4‑, TK5, MVSCE, or local Hercules)
-- **httpd** ≥ `4.2.0` installed and configured. **This is a hard floor, not a
-  recommendation:** mvsMF reaches the server through the HTTPX function vector
-  and cannot test at run time whether an entry is there
-  ([#363](https://github.com/mvslovers/mvsmf/issues/363)). The token login uses
-  `http_new_session()`, added in 4.2.0; an older server has no entry at that
-  offset, and the login abends the CGI. Below 4.0.1 it is worse:
-  `http_realm`, which builds the `WWW-Authenticate` challenge, is missing too,
-  and **every unauthenticated request abends the CGI with S0C4**. The client
-  sees a truncated 401, and the console fills with `External program MVSMF
-  failed with S0C4 ABEND`. On a server you did not install yourself, the
-  startup message `HTTPD001I HTTPD <version> READY` names the level. From a
-  client, `printf 'GET / HTTP/9.9\r\n\r\n' | nc <host> <port>` answers
-  **505** on a recent build and 500 on a very old one. It cannot tell 4.2.0
-  from 4.1.x.
+- **httpd** `4.7.0` or later, installed and configured. The USS endpoints need
+  it together with UFSD 2.x; behind an older server or with UFSD 1.x they answer
+  503. A server older than 4.2.0 also abends mvsMF at the token login, because
+  mvsMF cannot test at run time which functions the server offers
+  ([#363](https://github.com/mvslovers/mvsmf/issues/363)). The startup message
+  `HTTPD001I HTTPD <version> READY` names the level that runs.
 
   mvsMF is a separate load module with its own statically linked runtime, so
   relinking the server does nothing for mvsMF and the other way round: both
-  sides want to be current.
-
-  Run httpd **4.7.0** or later. The USS endpoints need UFSD 2.x; with UFSD 1.x
-  they answer 503. mvsMF does no login check of its own; it takes
-  the identity of every caller from httpd. See
+  sides want to be current. mvsMF does no login check of its own; it takes the
+  identity of every caller from httpd. See
   [the installation guide](docs/installation.md).
 - **`DD:HASPCKPT` and `DD:HASPACE1` in the httpd STC procedure** — only when
   `$DSNPRFX` is not `SYS1`, see below

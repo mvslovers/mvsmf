@@ -851,6 +851,35 @@ create_lines "lines-ok-n"  "Content-Type:" "$PRIVATE" 201 "$PRIVATE_LISTED" "no 
 create_lines "lines-bad-n" "Content-Type:" "0600"     400 "$GONE"           "no Content-Type, unreadable mode"
 
 echo ""
+echo "--- Create: a body that arrives in two pieces ---"
+
+# HTTPD 4.7.0 passes on what its one recv() got (httpd#634). Cut before "mode",
+# that was a valid request without one: 201, and a file everybody can read
+# (#738).
+create_split() {	# create_split <name> <type> <mode>
+	local name="$1" type="$2" mode="$3" label="${2}, cut before \"mode\""
+	local resp code got
+
+	resp=$(mvsmf_split_post "/zosmf/restfiles/fs${WORK_DIR}/${name}" \
+		"{\"type\":\"${type}\"," "\"mode\":\"${mode}\"}")
+	code="${resp##*$'\n'}"
+	assert_http_status "400" "$code" "${label}"
+	assert_json_field "${resp%$'\n'*}" ".message" \
+		"The request body is shorter than the Content-Length" \
+		"${label}: message"
+	got=$(listed_mode "$name")
+	if [[ "$got" = "$GONE" ]]; then
+		pass "${label}: nothing created"
+	else
+		fail "${label}: nothing created" "listed as '$got'"
+	fi
+	cleanup "${WORK_DIR}/${name}"
+}
+
+create_split "split-file" "file" "$PRIVATE"
+create_split "split-dir" "$DIRTYPE" "rwx------"
+
+echo ""
 echo "--- Create: a mode and the path length ---"
 
 # The permission bits travel beside the path, which leaves them no room from 252

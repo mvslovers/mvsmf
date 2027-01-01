@@ -3741,6 +3741,16 @@ int datasetCreateHandler(Session *session)
 	 */
 	body = (char *) http_get_env(session->httpc,
 		(const UCHAR *) "POST_STRING");
+
+	/* HTTPD fills POST_STRING from one recv(). A body that arrived in
+	   pieces is cut there, and a data set would be allocated without the
+	   fields behind the cut (#738). */
+	if (body && check_post_string(session, body) != REQBODY_OK) {
+		return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
+			CATEGORY_SERVICE, RC_ERROR, REASON_INVALID_ALLOC_PARAMS,
+			ERR_MSG_BODY_SHORT, NULL, 0);
+	}
+
 	if (body && *body) {
 		return create_from_body(session, dsname, body);
 	}

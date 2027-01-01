@@ -1277,6 +1277,14 @@ int ussCreateHandler(Session *session)
 	body = (char *)http_get_env(session->httpc,
 		(const UCHAR *)"POST_STRING");
 
+	// HTTPD fills POST_STRING from one recv(). A body that arrived in pieces
+	// is cut there, and without its "mode" a private file would be created
+	// with the default permissions (issue #738).
+	if (body && check_post_string(session, body) != REQBODY_OK) {
+		return sendErrorResponse(session, 400, 2, 8, 1,
+			ERR_MSG_BODY_SHORT, NULL, 0);
+	}
+
 	if (body && *body) {
 		body_len = strlen(body);
 	} else {

@@ -969,6 +969,19 @@ read_request_content(Session *session, size_t max_len, char **content,
 }
 
 //
+// HTTPD fills POST_STRING from one recv(), so it can be the first piece of a
+// body only (#738). See check_held_body() in include/reqbody.h.
+//
+
+__asm__("\n&FUNC    SETC 'check_postst'");
+int
+check_post_string(Session *session, const char *body)
+{
+	return check_held_body(session, &body_ops, strlen(body),
+		getHeaderParam(session, "Content-Length"));
+}
+
+//
 // Answer a body the server could not hold (#412). Neither is the request's
 // fault, so neither is the caller's 400: no storage is the 500 server-error
 // report, and a body longer than the endpoint accepts is 413, which the

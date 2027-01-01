@@ -208,6 +208,29 @@ HTTP_CODE=$(curl -s -w '%{http_code}' -o /tmp/curl_ds_create.json \
 	"${BASE_URL}/zosmf/restfiles/ds/${TEST_SEQ}")
 assert_http_status "201" "$HTTP_CODE" "create sequential dataset"
 
+# --- Create with a body in two pieces ---
+# Cut before "alcunit" the first piece is a valid request on its own: the data
+# set was allocated in tracks, without the secondary asked for (#738).
+echo ""
+echo "--- Create: a body that arrives in two pieces ---"
+
+SPLIT_DS="${MVSMF_USER}.CURL.SPLITB"
+curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${SPLIT_DS}"
+RESP=$(mvsmf_split_post "/zosmf/restfiles/ds/${SPLIT_DS}" \
+	'{"dsorg":"PS","recfm":"FB","lrecl":80,"blksize":3120,"primary":1' \
+	',"alcunit":"CYL","secondary":1}')
+assert_http_status "400" "${RESP##*$'\n'}" "create with a body cut before alcunit"
+assert_json_field "${RESP%$'\n'*}" '.message' \
+	"The request body is shorter than the Content-Length" "cut body: message"
+LISTED=$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds?dslevel=${SPLIT_DS}" \
+	| jq -r --arg dsn "$SPLIT_DS" '[.items[] | select(.dsname == $dsn)] | length')
+if [[ "$LISTED" = "0" ]]; then
+	pass "cut body: nothing allocated"
+else
+	fail "cut body: nothing allocated" "listing returned '${LISTED}'"
+	curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/ds/${SPLIT_DS}"
+fi
+
 # --- Write to sequential dataset ---
 echo ""
 echo "--- Write Sequential Dataset ---"

@@ -477,6 +477,23 @@ int read_request_content(Session *session, size_t max_len, char **content,
 	"The request body is too large"
 
 /**
+ * @brief Checks a body HTTPD already read (POST_STRING) for missing bytes
+ *
+ * check_held_body() (reqbody.h) on this session's socket: a short body has
+ * its rest read and thrown away, and the caller answers 400 with
+ * ERR_MSG_BODY_SHORT (#738).
+ *
+ * @param session Current session context
+ * @param body    POST_STRING, not NULL
+ * @return REQBODY_OK, or REQBODY_BAD
+ */
+int check_post_string(Session *session, const char *body) asm("CMN0029");
+
+/** @brief Message for a POST_STRING shorter than the Content-Length (#738). */
+#define ERR_MSG_BODY_SHORT \
+	"The request body is shorter than the Content-Length"
+
+/**
  * @brief Answers a request body the server could not hold (#412)
  *
  * REQBODY_TOO_LARGE is 413; REQBODY_NOMEM (and anything else) is the 500

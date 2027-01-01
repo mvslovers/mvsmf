@@ -41,6 +41,7 @@ POST /zosmf/restfiles/fs/{filepath}
 - **Path length with a `mode`**: a request that sends a `mode` takes a path of at most 251 characters. 252 to 255 characters are `400` "Path name too long to set a mode", and nothing is created. Without `mode` the same path is created with the default permissions. The permissions cannot be changed afterwards either: UFSD has no room for them next to a path of that length.
 - **`type: "directory"` or `"dir"`**: Creates a directory via `ufs_mkdir()`. Returns 400 if the directory already exists.
 - **`mode`**: Parsed as a Unix permission string (`rwxr-xr-x` → octal 0755) and applied to what is created. The value is a JSON string of exactly nine characters, three for the owner, three for the group, three for others; each three are `r` or `-`, `w` or `-`, `x` or `-`, in that order. The letters count in either case: `RWXRW-RW-` is the same as `rwxrw-rw-`.
+- **A body that arrives in pieces**: see [Error Responses](#error-responses). With a `Content-Type`, HTTPD reads a body of up to 3999 bytes itself, once, and hands mvsMF what had arrived by then (mvslovers/httpd#634). If that is less than the `Content-Length`, the request is `400` "The request body is shorter than the Content-Length" and nothing is created. mvsMF first reads the rest and discards it; a client that does not send it is answered after about 10 seconds. The same request sent again usually arrives in one piece. A request without a `Content-Type` is read by mvsMF to its declared length and is not affected.
 - **An unreadable `mode`**: a `mode` that is not such a string is `400` "Invalid 'mode': must be a permission string like 'rwxr-xr-x'" (`category` 2), and nothing is created. That includes octal digits (`"0600"`), a leading file type (`"drwx------"`), blanks, a letter at a wrong position, `s` or `t`, a number and `null`. To get the default permissions, leave `mode` out.
 
 ## Response
@@ -53,7 +54,7 @@ No response body.
 
 | Status | Condition |
 |--------|-----------|
-| 400    | Missing filepath, missing or invalid `type`, file/directory already exists, path too long (`category` 2), a `mode` that cannot be read (`category` 2), a `mode` with a path of more than 251 characters (`category` 2), or a path that runs through a file |
+| 400    | Missing filepath, missing or invalid `type`, file/directory already exists, path too long (`category` 2), a `mode` that cannot be read (`category` 2), a `mode` with a path of more than 251 characters (`category` 2), a path that runs through a file, or a body shorter than its `Content-Length` (`category` 2), see [Behavior](#behavior) |
 | 404    | Parent directory not found |
 | 413    | Body longer than 65536 bytes (see [Request body size](../README.md#request-body-size)) |
 | 500    | No storage for the request body (`category` 7, `rc` 16). The body is read to its end first, so the answer reaches the client (#412) |

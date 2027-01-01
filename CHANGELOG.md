@@ -44,6 +44,15 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
 
 ### Fixed
 
+- A create request whose body arrived in pieces is now refused with 400 `The
+  request body is shorter than the Content-Length`, and nothing is created.
+  Before, HTTPD handed on the first piece only and the answer could still be
+  201: a file or directory without its `mode` got the default permissions, so a
+  file asked for as `rw-------` was readable by everyone, and a data set was
+  allocated without the values behind the cut. This affects `POST
+  /zosmf/restfiles/fs/<path>` and `POST /zosmf/restfiles/ds/<dataset>` with a
+  `Content-Type`; the request is not completed from the later pieces, send it
+  again (#738).
 - A data set rename to a name that no RAKF profile covers, outside the caller's
   own qualifier, is now refused before anything is changed, with the answer a
   new name denied by a profile gets (500, `category` 4). Before, TK5 answered

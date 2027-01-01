@@ -41,6 +41,16 @@
 /** The tree is deeper than USS_DEL_MAX_DEPTH. Not a UFSD return code. */
 #define USS_DEL_TOODEEP (-100)
 
+/** The target is the root of a file system. Not a UFSD return code. */
+#define USS_DEL_MOUNTPOINT (-101)
+
+/**
+ * The inode of the root directory of a UFS file system (UFSD_ROOT_INO). A
+ * directory listing and ufs_stat() report it for a mount point, because the
+ * root of what is mounted there covers the directory.
+ */
+#define USS_DEL_ROOT_INODE 2
+
 /**
  * @brief The services the walk needs.
  *
@@ -56,6 +66,12 @@
  */
 typedef struct uss_del_ops {
 	/**
+	 * The inode of @p path in @p *inode, following links. Returns 0, or the
+	 * UFSD return code of the failure.
+	 */
+	int         (*stat)(void *ctx, const char *path, unsigned *inode);
+
+	/**
 	 * Open the directory @p path, the target of the delete. Returns a
 	 * handle, or NULL with the UFSD return code of the failure in @p *rc.
 	 * A link is not followed.
@@ -69,11 +85,11 @@ typedef struct uss_del_ops {
 	/**
 	 * The next entry of an open directory, or NULL at its end. @p *is_dir is
 	 * set to 1 for a directory, 0 for anything else (a file, a link: a link
-	 * is removed, never followed). The name is valid until the next call of
+	 * is removed, never followed), @p *inode to its inode. The name is valid until the next call of
 	 * next() on the same handle. "." and ".." are not skipped here; the walk
 	 * skips them.
 	 */
-	const char *(*next)(void *dir, int *is_dir);
+	const char *(*next)(void *dir, int *is_dir, unsigned *inode);
 
 	/** Close a handle returned by open() or openat(). */
 	void        (*close)(void *dir);
@@ -91,18 +107,32 @@ typedef struct uss_del_ops {
 /**
  * @brief Remove the directory @p path and everything below it.
  *
- * Depth-first: files and links with removeat(), subdirectories by descending
- * and rmdirat() once they are empty, and at last rmdir() of the target. Stops
- * at the first failure and goes no further -- what was removed before it stays
- * removed. An entry that is no longer what the listing said it was fails like
- * any other; it is not looked at a second time.
+ * Nothing on another file system is removed, and nothing at all if a mount
+ * point is in the way (#746). So the tree is gone through twice: the first
+ * pass only reads it, the second removes.
+ *
+ * The first pass ends the delete, with nothing removed, when
+ * - the target is the root of a file system: USS_DEL_MOUNTPOINT, seen at the
+ *   inode of its "." entry, which a listing returns first;
+ * - a file system is mounted below the target: openat() answers
+ *   UFSD_RC_XDEV there;
+ * - a subdirectory lies below level USS_DEL_MAX_DEPTH (the target is level 1):
+ *   USS_DEL_TOODEEP, before it is opened;
+ * - a directory cannot be opened for any other reason than
+ *   USS_DEL_EACCES. One that may not be read is passed over: the second pass
+ *   cannot list it either, so nothing below it is removed.
+ *
+ * The second pass goes depth-first: files and links with removeat(),
+ * subdirectories by descending and rmdirat() once they are empty, and at last
+ * rmdir() of the target. It stops at the first failure and goes no further --
+ * what was removed before it stays removed. An entry that is no longer what
+ * the listing said it was fails like any other; it is not looked at a second
+ * time. It checks the same things as the first pass, so a file system mounted
+ * while the delete runs is not entered either.
  *
  * A directory open() or openat() refuses with USS_DEL_EACCES is tried with
  * rmdir() or rmdirat(): an empty one goes that way. If that fails, the walk
  * returns USS_DEL_EACCES.
- *
- * A subdirectory below level USS_DEL_MAX_DEPTH (the target is level 1) stops
- * the walk with USS_DEL_TOODEEP before it is opened.
  *
  * Stack: one small frame per level, at most USS_DEL_MAX_DEPTH of them.
  *
@@ -110,10 +140,23 @@ typedef struct uss_del_ops {
  * @param ops   Service table.
  * @param path  The directory.
  * @return 0 when the directory is gone, otherwise the UFSD return code of the
- *         failure that stopped the walk, or USS_DEL_TOODEEP.
+ *         failure that stopped the walk, USS_DEL_TOODEEP or
+ *         USS_DEL_MOUNTPOINT.
  */
 int uss_delete_tree(void *ctx, const USS_DEL_OPS *ops, const char *path)
 	asm("USD0001");
+
+/**
+ * @brief Whether @p path is a mount point (or "/").
+ *
+ * For the caller whose remove() was refused before it could be told that the
+ * path is a directory: UFSD answers the remove of a file system's root with
+ * "invalid", not "is a directory".
+ *
+ * @return 1 if it is, 0 if it is not or stat() fails.
+ */
+int uss_delete_is_mount(void *ctx, const USS_DEL_OPS *ops, const char *path)
+	asm("USD0003");
 
 /**
  * @brief Does @p path end in "." or ".."?

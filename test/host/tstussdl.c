@@ -9,7 +9,8 @@
  *      and no directory handle is left open.
  *   5. A server without the directory-relative calls: nothing is removed.
  *   6. An empty directory that cannot be read is removed (#607).
- *   7. Nothing below a mounted file system is removed.
+ *   7. A mounted file system below the target, or as the target: nothing at
+ *      all is removed (#746). The same for a tree that is too deep.
  *   8. An entry that is no longer what the listing said it was fails, and is
  *      not looked at again.
  *   9. A directory that is renamed while the walk runs, with a link taking
@@ -41,7 +42,7 @@
 #define MAXNODE   128
 #define NAMEMAX   256
 #define MAXHANDLE 64    /* what UFSD allows one session */
-#define MAXENTRY  16    /* entries of one directory */
+#define MAXENTRY  16    /* entries of one directory, "." and ".." included */
 
 /*
  * The tree. Node 0 is the root. A directory handle holds the node itself, as
@@ -55,6 +56,7 @@ struct node {
 	int  alive;
 	int  link;        /* 0: not a link, else the node the link leads to */
 	int  mount;       /* a file system is mounted on this directory */
+	int  open_rc;     /* every open of this directory fails with it */
 };
 
 struct mdir {
@@ -62,7 +64,8 @@ struct mdir {
 	int dir;               /* node index of the directory */
 	int count;
 	int pos;
-	int ids[MAXENTRY];
+	int ids[MAXENTRY];     /* node of each entry */
+	int dot[MAXENTRY];     /* 1: ".", 2: "..", 0: the node's name */
 };
 
 static struct node nodes[MAXNODE];
@@ -74,6 +77,8 @@ static int         fail_remove_rc, fail_remove_after;  /* the n-th remove fails 
 static int         fail_open_rc,   fail_open_after;    /* the n-th open fails */
 static int         swap_node, swap_to;     /* rename swap_node, link to swap_to */
 static int         swap_at_remove, swap_at_open;       /* before which call */
+static int         mount_node, mount_at_open;  /* a mount while the walk runs */
+static int         fail_stat_rc;
 
 static void
 reset(void)
@@ -88,6 +93,15 @@ reset(void)
 	fail_remove_rc = fail_remove_after = 0;
 	fail_open_rc = fail_open_after = 0;
 	swap_node = swap_to = swap_at_remove = swap_at_open = 0;
+	mount_node = mount_at_open = fail_stat_rc = 0;
+}
+
+/* What UFSD reports: 2 for the root of a file system, which covers a mount
+** point; any other entry has an inode of its own. */
+static unsigned
+inode_of(int idx)
+{
+	return (idx == 0 || nodes[idx].mount) ? 2U : (unsigned)idx + 2U;
 }
 
 static int
@@ -198,7 +212,13 @@ make_handle(int idx, int *rc)
 	d->used = 1;
 	d->dir = idx;
 	d->pos = 0;
-	d->count = 0;
+	/* "." and ".." first, as libufs sorts a listing */
+	memset(d->dot, 0, sizeof(d->dot));
+	d->ids[0] = idx;
+	d->dot[0] = 1;
+	d->ids[1] = nodes[idx].parent < 0 ? 0 : nodes[idx].parent;
+	d->dot[1] = 2;
+	d->count = 2;
 	for (i = 1; i < nnodes; i++) {
 		if (nodes[i].alive && nodes[i].parent == idx &&
 		    d->count < MAXENTRY) {
@@ -216,7 +236,21 @@ open_fails(void)
 {
 	opens++;
 	if (swap_node && swap_at_open == opens) swap();
+	if (mount_node && mount_at_open == opens) nodes[mount_node].mount = 1;
 	return (fail_open_rc && opens == fail_open_after) ? fail_open_rc : 0;
+}
+
+static int
+op_stat(void *ctx, const char *path, unsigned *inode)
+{
+	int idx;
+
+	(void)ctx;
+	if (fail_stat_rc) return fail_stat_rc;
+	idx = resolve(path);
+	if (idx < 0) return RC_NOFILE;
+	*inode = inode_of(idx);
+	return 0;
 }
 
 static void *
@@ -233,6 +267,10 @@ op_open(void *ctx, const char *path, int *rc)
 	}
 	if (!nodes[idx].is_dir) {
 		*rc = RC_NOTDIR;
+		return NULL;
+	}
+	if (nodes[idx].open_rc) {
+		*rc = nodes[idx].open_rc;
 		return NULL;
 	}
 	return make_handle(idx, rc);
@@ -254,21 +292,30 @@ op_openat(void *ctx, const void *dir, const char *name, int *rc)
 		*rc = RC_NOTDIR;
 		return NULL;
 	}
+	/* UFSD refuses a mount point before it asks for the read right */
 	if (nodes[idx].mount) {
 		*rc = RC_XDEV;
+		return NULL;
+	}
+	if (nodes[idx].open_rc) {
+		*rc = nodes[idx].open_rc;
 		return NULL;
 	}
 	return make_handle(idx, rc);
 }
 
 static const char *
-op_next(void *dir, int *is_dir)
+op_next(void *dir, int *is_dir, unsigned *inode)
 {
 	struct mdir *d = (struct mdir *)dir;
+	int dot, id;
 
 	if (d->pos >= d->count) return NULL;
-	*is_dir = nodes[d->ids[d->pos]].is_dir;
-	return nodes[d->ids[d->pos++]].name;
+	id = d->ids[d->pos];
+	dot = d->dot[d->pos++];
+	*is_dir = nodes[id].is_dir;
+	*inode = inode_of(id);
+	return dot == 1 ? "." : dot == 2 ? ".." : nodes[id].name;
 }
 
 static void
@@ -322,7 +369,7 @@ op_rmdir(void *ctx, const char *path)
 }
 
 static const USS_DEL_OPS ops = {
-	op_open, op_openat, op_next, op_close, op_removeat, op_rmdirat, op_rmdir
+	op_stat, op_open, op_openat, op_next, op_close, op_removeat, op_rmdirat, op_rmdir
 };
 
 static int
@@ -414,8 +461,7 @@ main(void)
 	d = mk(0, "d", 1);
 	x = mk(d, "sub", 1);
 	mk(x, "f", 0);
-	fail_open_rc = RC_IO;
-	fail_open_after = 2;   /* the subdirectory */
+	nodes[x].open_rc = RC_IO;
 	rc = uss_delete_tree(NULL, &ops, "/d");
 	CHECK_EQ(rc, RC_IO, "the return code of a directory that cannot be opened is handed back");
 	CHECK_EQ(removes + rmdirs, 0, "nothing was removed");
@@ -449,19 +495,17 @@ main(void)
 
 	printf("\n--- #607: an empty directory that cannot be read ---\n");
 	reset();
-	mk(0, "d", 1);
-	fail_open_rc = RC_EACCES;
-	fail_open_after = 1;
+	d = mk(0, "d", 1);
+	nodes[d].open_rc = RC_EACCES;
 	rc = uss_delete_tree(NULL, &ops, "/d");
 	CHECK_EQ(rc, 0, "it is removed, as without the recursive option");
 	CHECK_EQ(alive_count(), 0, "and is gone");
 
 	reset();
 	d = mk(0, "d", 1);
-	mk(d, "sub", 1);
+	x = mk(d, "sub", 1);
 	mk(d, "f", 0);
-	fail_open_rc = RC_EACCES;
-	fail_open_after = 2;   /* the empty subdirectory */
+	nodes[x].open_rc = RC_EACCES;   /* the empty subdirectory */
 	rc = uss_delete_tree(NULL, &ops, "/d");
 	CHECK_EQ(rc, 0, "also inside a tree");
 	CHECK_EQ(alive_count(), 0, "which is removed whole");
@@ -469,8 +513,7 @@ main(void)
 	reset();
 	d = mk(0, "d", 1);
 	mk(d, "f", 0);
-	fail_open_rc = RC_EACCES;
-	fail_open_after = 1;
+	nodes[d].open_rc = RC_EACCES;
 	rc = uss_delete_tree(NULL, &ops, "/d");
 	CHECK_EQ(rc, RC_EACCES, "one with entries is refused, not reported as not empty");
 	CHECK_EQ(alive_count(), 2, "and stays whole");
@@ -479,32 +522,107 @@ main(void)
 	d = mk(0, "d", 1);
 	x = mk(d, "sub", 1);
 	mk(x, "f", 0);
-	fail_open_rc = RC_EACCES;
-	fail_open_after = 2;
+	nodes[x].open_rc = RC_EACCES;
 	rc = uss_delete_tree(NULL, &ops, "/d");
 	CHECK_EQ(rc, RC_EACCES, "the same for a subdirectory with entries");
 	CHECK_EQ(alive_count(), 3, "and the tree stays whole");
 	CHECK_EQ(open_now, 0, "no directory handle left open");
 
 	reset();
-	mk(0, "d", 1);
-	fail_open_rc = RC_IO;
-	fail_open_after = 1;
+	d = mk(0, "d", 1);
+	nodes[d].open_rc = RC_IO;
 	rc = uss_delete_tree(NULL, &ops, "/d");
 	CHECK_EQ(rc, RC_IO, "any other failure to open is not followed by a remove");
 	CHECK_EQ(rmdirs, 0, "no rmdir");
 
-	printf("\n--- a mounted file system below the target ---\n");
+	printf("\n--- #746: a mount point directly in the directory ---\n");
+	reset();
+	d = mk(0, "d", 1);
+	mk(d, "a", 0);
+	x = mk(d, "mnt", 1);
+	nodes[x].mount = 1;
+	f = mk(x, "f", 0);
+	mk(d, "z", 0);
+	rc = uss_delete_tree(NULL, &ops, "/d");
+	CHECK_EQ(rc, RC_XDEV, "the delete is refused");
+	CHECK(nodes[f].alive, "what is mounted there stays");
+	CHECK_EQ(removes + rmdirs, 0, "nothing was removed, before or after it");
+	CHECK_EQ(alive_count(), 5, "the tree is intact");
+	CHECK_EQ(open_now, 0, "no directory handle left open");
+
+	printf("\n--- #746: an empty one, deep below, behind files ---\n");
+	reset();
+	d = mk(0, "d", 1);
+	mk(d, "f1", 0);
+	x = mk(d, "before", 1);
+	mk(x, "f2", 0);
+	x = mk(d, "a", 1);
+	mk(x, "f3", 0);
+	x = mk(x, "b", 1);
+	x = mk(x, "mnt", 1);
+	nodes[x].mount = 1;
+	rc = uss_delete_tree(NULL, &ops, "/d");
+	CHECK_EQ(rc, RC_XDEV, "the delete is refused");
+	CHECK_EQ(removes + rmdirs, 0, "nothing listed before it was removed");
+	CHECK_EQ(alive_count(), 8, "the tree is intact");
+	CHECK_EQ(open_now, 0, "no directory handle left open");
+
+	printf("\n--- #746: a mount point nobody may read ---\n");
+	reset();
+	d = mk(0, "d", 1);
+	mk(d, "f", 0);
+	x = mk(d, "mnt", 1);
+	nodes[x].mount = 1;
+	nodes[x].open_rc = RC_EACCES;
+	rc = uss_delete_tree(NULL, &ops, "/d");
+	CHECK_EQ(rc, RC_XDEV, "it is still seen");
+	CHECK_EQ(removes + rmdirs, 0, "nothing was removed");
+
+	printf("\n--- #746: the mount point itself, and \"/\" ---\n");
 	reset();
 	d = mk(0, "d", 1);
 	x = mk(d, "mnt", 1);
 	nodes[x].mount = 1;
-	f = mk(x, "f", 0);
-	rc = uss_delete_tree(NULL, &ops, "/d");
-	CHECK_EQ(rc, RC_XDEV, "the walk stops at the mount point");
-	CHECK(nodes[f].alive, "what is mounted there stays");
-	CHECK_EQ(removes + rmdirs, 0, "nothing was removed");
+	mk(x, "f", 0);
+	rc = uss_delete_tree(NULL, &ops, "/d/mnt");
+	CHECK_EQ(rc, USS_DEL_MOUNTPOINT, "a mounted file system is not emptied");
+	CHECK_EQ(removes + rmdirs, 0, "no delete step at all");
+	rc = uss_delete_tree(NULL, &ops, "/");
+	CHECK_EQ(rc, USS_DEL_MOUNTPOINT, "nor is the root");
+	CHECK_EQ(removes + rmdirs, 0, "no delete step at all");
+	CHECK_EQ(alive_count(), 3, "the tree is intact");
 	CHECK_EQ(open_now, 0, "no directory handle left open");
+
+	printf("\n--- #746: is the path a mount point ---\n");
+	CHECK(uss_delete_is_mount(NULL, &ops, "/d/mnt"), "a mount point");
+	CHECK(uss_delete_is_mount(NULL, &ops, "/"), "the root");
+	CHECK(!uss_delete_is_mount(NULL, &ops, "/d"), "a directory");
+	CHECK(!uss_delete_is_mount(NULL, &ops, "/d/missing"), "nothing");
+	fail_stat_rc = RC_IO;
+	CHECK(!uss_delete_is_mount(NULL, &ops, "/d/mnt"), "a stat that fails");
+
+	printf("\n--- #746: mounted while the delete runs ---\n");
+	reset();
+	d = mk(0, "d", 1);
+	x = mk(d, "sub", 1);
+	f = mk(x, "f", 0);
+	mount_node = x;
+	mount_at_open = 4;   /* the removing pass opens sub */
+	rc = uss_delete_tree(NULL, &ops, "/d");
+	CHECK_EQ(rc, RC_XDEV, "the removing pass does not go in either");
+	CHECK(nodes[f].alive, "what is mounted there stays");
+	CHECK_EQ(open_now, 0, "no directory handle left open");
+
+	printf("\n--- #746: a tree that is too deep behind a file ---\n");
+	reset();
+	d = mk(0, "d", 1);
+	f = mk(d, "f", 0);
+	x = d;
+	for (t = 0; t < USS_DEL_MAX_DEPTH; t++) x = mk(x, "a", 1);
+	rc = uss_delete_tree(NULL, &ops, "/d");
+	CHECK_EQ(rc, USS_DEL_TOODEEP, "refused");
+	CHECK(nodes[f].alive, "the file listed before it is still there");
+	CHECK_EQ(removes + rmdirs, 0, "nothing was removed");
 
 	printf("\n--- an entry that changed after it was listed ---\n");
 	reset();
@@ -529,6 +647,19 @@ main(void)
 	CHECK_EQ(rc, RC_NOTDIR, "a listed directory that is a link by now is not opened");
 	CHECK(nodes[v1].alive, "what the link names stays");
 	CHECK_EQ(opens, 2, "and there is no second attempt");
+
+	reset();
+	t = mk(0, "t", 1);
+	sub = mk(t, "sub", 1);
+	v = mk(0, "v", 1);
+	v1 = mk(v, "f1", 0);
+	swap_node = sub;
+	swap_to = v;
+	swap_at_open = 4;             /* the removing pass opens sub */
+	rc = uss_delete_tree(NULL, &ops, "/t");
+	CHECK_EQ(rc, RC_NOTDIR, "the same while the entries are removed");
+	CHECK(nodes[v1].alive, "what the link names stays");
+	CHECK_EQ(opens, 4, "and there is no second attempt");
 
 	printf("\n--- renamed while the walk runs: the directory itself ---\n");
 	reset();

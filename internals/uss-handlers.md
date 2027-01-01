@@ -243,13 +243,24 @@ test drives the real one; `ussapi.c` supplies the services (`uss_del_*`).
   the open of the target, with `UFSD_RC_NOTIMPL`: 500 "Recursive delete needs
   UFSD 2.1.0 or later", nothing removed. **There is no fallback** to calls by
   path, `ufs_lstat()` and then remove included.
-- The walk stops at the first failure and returns that UFSD return code, which
-  `uss_del_failed()` maps. An entry that is no longer what the listing said
+- **The tree is gone through twice** (#746): the first pass reads and changes
+  nothing, the second removes. A mount point, a tree that is too deep and a
+  directory that cannot be opened therefore end the delete with nothing gone.
+  Skipping a mount point instead would leave the tree half removed.
+- The second pass stops at the first failure and returns that UFSD return code,
+  which `uss_del_failed()` maps. An entry that is no longer what the listing said
   fails like any other and is not looked at a second time. What was removed
   before stays removed: the delete is not atomic.
 - A file system mounted below the target is not entered: `ufs_diropenat()`
   answers `UFSD_RC_XDEV` there (400 "A file system is mounted below the
-  directory").
+  directory"), before it asks for the read right.
+- **The target itself as a mount point** (400 "The directory is a mount point",
+  `USS_DEL_MOUNTPOINT`) is seen in two places. UFSD refuses `ufs_remove()` of a
+  file system's root with INVALID, not ISDIR, so the handler asks
+  `uss_delete_is_mount()` (`ufs_stat()`, inode 2) before it answers that
+  failure. The walk looks at the inode of the "." entry on the handle it opened,
+  which libufs returns first, so a target that leads to a root by another way is
+  refused too.
 - **Depth:** `USS_DEL_MAX_DEPTH` (24), the target counted; a deeper tree stops
   with `USS_DEL_TOODEEP` (400). The limit is there for the handles, not for the
   stack: every level holds its directory open until the levels below are done,
@@ -260,6 +271,8 @@ test drives the real one; `ussapi.c` supplies the services (`uss_del_*`).
 - The 255 characters of a request path do not limit the paths inside a tree.
 - A listing cannot fail half way: libufs reads the whole directory when it is
   opened, and a failed read fails the open.
+- The first pass steps over a directory that may not be read; the second cannot
+  list it either.
 - A directory that may not be read (EACCES on open) is removed with
   `ufs_rmdirat()`, the target with `ufs_rmdir()`, so an empty one goes (#607).
   If that fails, EACCES is returned.

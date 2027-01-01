@@ -37,24 +37,38 @@ DELETE /zosmf/restfiles/fs/{filepath}
 **Needs UFSD 2.1.0 or a later 2.x level.** With an older UFSD the request
 answers 500 "Recursive delete needs UFSD 2.1.0 or later" and deletes nothing.
 This is every `X-IBM-Option: recursive` request for a directory, an empty one
-included. Without the option, and for a file with it, the older UFSD is enough.
+included; only a mount point is refused as with a newer UFSD. Without the
+option, and for a file with it, the older UFSD is enough.
+
+**Refused as a whole.** The tree is read before anything is removed. In these
+cases the request answers 400 and **nothing is deleted**:
+
+| Case | `message` |
+|------|-----------|
+| The directory is a mount point | `The directory is a mount point` |
+| A file system is mounted anywhere below the directory, empty or not | `A file system is mounted below the directory` |
+| The tree has more than 24 directory levels | `Directory tree is too deep for a recursive delete` |
+
+Nothing on a mounted file system is ever deleted by way of the directory above
+it. Unmount it first, or delete below it and beside it.
 
 - A link inside the tree is removed itself; what it names stays
 - A directory the caller may not read is removed when it is empty; with
   entries in it the delete stops there with "Permission denied"
 - **Depth:** at most 24 directory levels, the directory of the request counted.
-  A deeper tree stops the delete with 400 "Directory tree is too deep for a
-  recursive delete". Delete a subtree first, then the rest. The paths in a tree
+  Delete a subtree of a deeper tree first, then the rest. The paths in a tree
   may be longer than the 255 characters a request path can have. With more than
   10 HTTPD worker tasks (`MAXTASK`), many deep recursive deletes at the same
   time can use up the files and directories UFSD can keep open; other requests
   may fail until they finish
-- **Mounted file systems:** a file system mounted on a directory below the
-  target is not entered. The delete stops there with 400 "A file system is
-  mounted below the directory" and nothing on that file system is deleted
-- **A delete that stops is partial.** It stops at the first failure; what was
-  removed before stays removed. This includes an entry that another user of the
-  file system removed, renamed or replaced in the meantime
+- **A delete that stops while removing is partial.** It stops at the first
+  failure; what was removed before stays removed. This happens at a directory
+  the caller may not read or a file the caller may not delete, on a read-only
+  file system, at an entry that another user of the file system removed, renamed
+  or replaced in the meantime, and at a file system mounted while the delete
+  runs, which is not entered either
+- What lies below a directory the caller may not read is not checked before the
+  delete starts. It is not deleted either
 
 ## Response
 
@@ -68,11 +82,11 @@ No response body.
 |--------|-----------|
 | 400    | Missing filepath, path too long, or directory not empty without recursive |
 | 400    | A `.` or `..` part or `//` in the path (answered by HTTPD) |
-| 400    | Recursive: tree deeper than 24 directory levels, or a file system mounted below the directory |
+| 400    | Recursive: the directory is a mount point, a file system is mounted below it, or the tree is deeper than 24 directory levels; nothing is deleted |
 | 404    | File or directory not found |
 | 400    | Read-only file system |
 | 500    | Permission denied (`category` 4), see [Identity and permissions](../README.md#identity-and-permissions) |
-| 500    | The path is a mount point (`Unknown UFSD error`, `category` 10), with or without `recursive`; nothing is deleted |
+| 500    | The path is a mount point and `recursive` is not set (`Unknown UFSD error`, `category` 10); nothing is deleted |
 | 500    | Recursive delete with a UFSD before 2.1.0 |
 | 500    | I/O error or other server error |
 | 503    | UFSD not reachable or a different level |

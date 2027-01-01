@@ -1397,6 +1397,9 @@ quit:
 // UFSD return code the walk hands back -- ufs_last_rc() names it, and a failure
 // that left none behind is an I/O error rather than a success.
 //
+// The walk reads the whole tree before it removes anything, so a mount point
+// or a tree that is too deep refuses the delete as a whole (#746).
+//
 // They need libufs 2.1.0 and a UFSD of that level. An older UFSD answers the
 // first of them, the open of the target, with UFSD_RC_NOTIMPL: nothing is
 // removed, and there is no second way to do it.
@@ -1413,6 +1416,21 @@ uss_del_rc(UFS *ufs)
 	int urc = ufs_last_rc(ufs);
 
 	return (urc == UFSD_RC_OK) ? UFSD_RC_IO : urc;
+}
+
+__asm__("\n&FUNC    SETC 'uss_del_stat'");
+static int
+uss_del_stat(void *ctx, const char *path, unsigned *inode)
+{
+	UFSDLIST st;
+	int urc;
+
+	memset(&st, 0, sizeof(st));
+	urc = ufs_stat((UFS *) ctx, path, &st);
+	if (urc == UFSD_RC_OK) {
+		*inode = st.inode_number;
+	}
+	return urc;
 }
 
 __asm__("\n&FUNC    SETC 'uss_del_open'");
@@ -1443,12 +1461,13 @@ uss_del_openat(void *ctx, const void *dir, const char *name, int *rc)
 // when it is opened, and a read that fails then fails the open.
 __asm__("\n&FUNC    SETC 'uss_del_next'");
 static const char *
-uss_del_next(void *dir, int *is_dir)
+uss_del_next(void *dir, int *is_dir, unsigned *inode)
 {
 	UFSDLIST *entry = ufs_dirread((UFSDDESC *) dir);
 
 	if (!entry) return NULL;
 	*is_dir = (entry->attr[0] == 'd');
+	*inode = entry->inode_number;
 	return entry->name;
 }
 
@@ -1485,11 +1504,11 @@ uss_del_rmdir(void *ctx, const char *path)
 }
 
 static const USS_DEL_OPS uss_del_ops = {
-	uss_del_open, uss_del_openat, uss_del_next, uss_del_close,
-	uss_del_removeat, uss_del_rmdirat, uss_del_rmdir
+	uss_del_stat, uss_del_open, uss_del_openat, uss_del_next,
+	uss_del_close, uss_del_removeat, uss_del_rmdirat, uss_del_rmdir
 };
 
-// The answer to a walk that stopped. Three of its failures need words of
+// The answer to a walk that stopped. Four of its failures need words of
 // their own; the others are the ones of any USS request.
 __asm__("\n&FUNC    SETC 'uss_del_failed'");
 static int
@@ -1500,6 +1519,9 @@ uss_del_failed(Session *session, int urc)
 		return sendErrorResponse(session, 400, 2, 8, 1,
 			"Directory tree is too deep for a recursive delete",
 			NULL, 0);
+	case USS_DEL_MOUNTPOINT:
+		return sendErrorResponse(session, 400, 2, 8, 1,
+			"The directory is a mount point", NULL, 0);
 	case UFSD_RC_NOTIMPL:
 		return sendErrorResponse(session, 500, 10, 8, 1,
 			"Recursive delete needs UFSD 2.1.0 or later", NULL, 0);
@@ -1577,6 +1599,12 @@ int ussDeleteHandler(Session *session)
 
 	urc = ufs_last_rc(ufs);
 	if (urc != UFSD_RC_ISDIR) {
+		// A mount point or "/" is the root of a file system: UFSD refuses
+		// its remove as invalid, so the walk below is not reached (#746).
+		if (is_recursive &&
+		    uss_delete_is_mount(ufs, &uss_del_ops, abspath)) {
+			return uss_del_failed(session, USS_DEL_MOUNTPOINT);
+		}
 		return sendErrorResponse(session,
 			ufsd_rc_to_http(urc), ufsd_rc_to_category(urc), 8, 1,
 			ufsd_rc_message(urc), NULL, 0);

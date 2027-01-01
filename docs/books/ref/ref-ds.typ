@@ -947,10 +947,20 @@ needs ALTER access to both names, checked before the catalog. A member rename
 needs UPDATE access to the library, and it takes the write lock of the library
 (@ref-ds-lock). A data set rename takes no lock.
 
-#note[*A defect* (mvsmf\#661): the new name of a data set rename needs a profile
-that covers it and gives ALTER, unless its first qualifier is the ID of the
-user. mvsMF 1.5.0 does not itself refuse a new name that no profile covers, and
-the rename does not work:
+#idx("rename", "new name without a profile")
+From mvsMF 1.6.0, the check of the new name of a data set rename is stricter than
+that of the old name: mvsMF renames only when RAKF permits ALTER access to the
+new name outright. A name that no profile covers is refused, for every user, an
+administrator included, unless its first qualifier is the ID of the user. The
+answer is that of a refusal (@ref-ds-denied): #cmd("500"), category 4, rc 8,
+reason 0, #cmd("LMOPEN error"). Nothing is changed, and nothing is written to the
+console. The check comes before the catalog lookup, so the answer is the same
+when the old name is not cataloged. A member rename is not affected. As
+delivered, TK5 Update 6 and MVS/CE have the profile #cmd("*") in the class
+#cmd("DATASET"), which covers every name.
+
+#note[*mvsMF 1.5.0* does not make this refusal, and a rename to a name that no
+profile covers does not work:
 
 - On TK5 the answer is #cmd("500") (reason 8), nothing is changed, and mvsMF
   writes #cmd("MVSMF104E").
@@ -958,10 +968,7 @@ the rename does not work:
   ordinary data set can then no longer be opened, by an administrator either: a
   read ends in #cmd("500") after an abend S913. The data set can be read again
   once a profile covers the new name. For a new name of another catalog, see
-  also the defect mvsmf\#667 below.
-
-As delivered, TK5 Update 6 and MVS/CE have the profile #cmd("*") in the class
-#cmd("DATASET"), which covers every name, so this does not happen there.]
+  also the defect mvsmf\#667 below.]
 
 #tab(caption: [Statuses of the rename request])[
   #table(columns: (0.6in, 0.5in, 1fr),
@@ -970,6 +977,7 @@ As delivered, TK5 Update 6 and MVS/CE have the profile #cmd("*") in the class
     [404], [4], [Data set rename: the old name is not cataloged.],
     [404], [5], [Member rename: the old member does not exist.],
     [400], [7], [Member rename: the new member exists: #cmd("Rename target already exists").],
+    [500], [0], [Access is refused: category 4, #cmd("LMOPEN error") (@ref-ds-denied). From mvsMF 1.6.0 also a data set rename to a new name that no profile covers.],
     [500], [8], [Any other failure: #cmd("Rename operation failed"). Writes #cmd("MVSMF104E") for a data set and #cmd("MVSMF105E") for a member.],
   )
 ]
@@ -1080,9 +1088,9 @@ permits a name that no profile covers. That is not access to the data set
 (@ref-ds-uncovered). A create is permitted only when RAKF allows the name: a
 name that no profile covers is refused, unless its first qualifier is the ID of
 the user. A create also passes a second check, at the master catalog
-(@ref-ds-create-rakf). The new name of a data set rename needs a profile too
-(@ref-ds-rename). The profiles themselves are described in “Setting Up Security”
-in the _mvsMF User's Guide_.
+(@ref-ds-create-rakf). From mvsMF 1.6.0, a name that no profile covers is also
+refused as the new name of a data set rename (@ref-ds-rename). The profiles
+themselves are described in “Setting Up Security” in the _mvsMF User's Guide_.
 
 === A Data Set That No Profile Covers <ref-ds-uncovered>
 
@@ -1096,7 +1104,7 @@ profile #cmd("*") in the class #cmd("DATASET"), which covers every name.
   #table(columns: (1.8in, 1fr),
     [Request], [Answer],
     [Read or write a data set or a member, list the members, delete a member], [#cmd("500"), category 4, rc 8, reason 0, #cmd("LMOPEN error"). The detail ends with #cmd("Open 913 abend").],
-    [Rename the data set or a member], [#cmd("500"), category 6, rc 8, reason 8, #cmd("Rename operation failed").],
+    [Rename a member, or rename the data set to a new name that mvsMF accepts (@ref-ds-rename)], [#cmd("500"), category 6, rc 8, reason 8, #cmd("Rename operation failed").],
     [Delete the data set, ordinary user], [#cmd("500"), category 6, rc 8, reason 11, #cmd("Dataset delete failed").],
     [Delete the data set, #cmd("HERC01") on TK5 or #cmd("IBMUSER") on MVS/CE], [#cmd("204"). The data set is deleted.],
   )

@@ -580,16 +580,22 @@ is renamed in the same way: the address names the new name, and the field
 with the message #cmd("Dataset not found"). Any other failure of the rename of a
 data set answers #cmd("500") with the message #cmd("Rename operation failed").
 
-#note[*A defect* (mvsmf\#661): the new name in a data set rename needs a profile that
-covers it and gives the caller ALTER access, unless its first qualifier is the
-user ID of the caller. mvsMF 1.5.0 does not itself refuse a new name that no
-profile covers, and the rename does not work. On TK5 the answer is #cmd("500")
-with the message #cmd("Rename operation failed"), and nothing is changed. On
-MVS/CE the answer is #cmd("204") and the data set has the new name, but an
-ordinary data set can then no longer be opened, by an administrator either,
-until a profile covers the new name. As delivered, TK5 Update 6 and MVS/CE have
-the profile #cmd("*"), which covers every name (@ug-data-denied), so this does
-not happen there.]
+#idx("rename", "new name without a profile")
+From mvsMF 1.6.0, the new name of a data set rename must be permitted by RAKF
+outright. A name that no profile covers is refused, for an administrator too,
+unless its first qualifier is the user ID of the caller. The answer is the one of
+any refusal (@ug-data-denied): #cmd("500") with the message
+#cmd("LMOPEN error"). Nothing is changed, and nothing is written to the console.
+To rename a data set to such a name, define a profile that covers it and gives
+the caller ALTER (@ug-security). As delivered, TK5 Update 6 and MVS/CE have the
+profile #cmd("*"), which covers every name.
+
+#note[*mvsMF 1.5.0* does not make this refusal, and a rename to a name that no
+profile covers does not work. On TK5 the answer is #cmd("500") with the message
+#cmd("Rename operation failed"), and nothing is changed. On MVS/CE the answer is
+#cmd("204") and the data set has the new name, but an ordinary data set can then
+no longer be opened, by an administrator either, until a profile covers the new
+name.]
 
 #note[*A defect* (mvsmf\#667): if you may not update the catalog of the new name,
 a rename of a data set to a name of another catalog can answer #cmd("204"), and
@@ -671,8 +677,9 @@ set, for an administrator too:
 - A read, a write, a list of members and a delete of a member answer
   #cmd("500") with #cmd("LMOPEN error"), and the detail ends with
   #cmd("Open 913 abend").
-- A rename of the data set or of a member answers #cmd("500") with
-  #cmd("Rename operation failed").
+- A rename of a member answers #cmd("500") with
+  #cmd("Rename operation failed"). So does a rename of the data set, when mvsMF
+  accepts the new name (@ug-data-rename).
 - A delete of the data set answers #cmd("500") with
   #cmd("Dataset delete failed") for an ordinary user. For the administrator of
   the system as delivered, #cmd("HERC01") or #cmd("IBMUSER"), it succeeds, and
@@ -681,8 +688,8 @@ set, for an administrator too:
 To use data sets outside your own qualifier, define a profile that covers them
 (@ug-security). For a create, mvsMF 1.5.0 and later refuse such a name
 themselves, and the answer is #cmd("Dynamic allocation Error")
-(@ug-data-create). The new name of a data set rename needs a profile too
-(@ug-data-rename).
+(@ug-data-create). As the new name of a data set rename, mvsMF 1.6.0 and later
+refuse it too, and the answer is the report below (@ug-data-rename).
 
 A refusal is not a #cmd("403").
 It is a #cmd("500") with the message #cmd("LMOPEN error") and the detail

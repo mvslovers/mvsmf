@@ -24,6 +24,7 @@
 #include "dsextent.h"
 #include "datatype.h"
 #include "etag.h"
+#include "volmnt.h"
 #include "volser.h"
 #include "httpcgi.h"
 #include "reclines.h"
@@ -71,6 +72,7 @@ static int dataset_etag(Session *session, const char *dataset,
 static int check_if_match(Session *session, const char *dataset,
                           long max_records);
 static int volume_gate(Session *session, const char *dsname);
+static int mounted_gate(Session *session, const char *dsname);
 static int refuse_write(Session *session, int reason, const char *message);
 static int normalize_dsn(const char *value, char *out, size_t outlen);
 static size_t dsn44_len(const char *dsname);
@@ -866,7 +868,10 @@ dataset_cataloged(const char *dsname)
     return __locate(dsn44, &locwork) == 0;
 }
 
-/* The -({volume-serial}) routes (#336).
+/* The volumes of the data set, before a request goes on to its first
+ * allocation.
+ *
+ * First the -({volume-serial}) routes (#336).
  *
  * Reads HTTP_volume-serial, which the router fills only on those seven routes,
  * and decides whether the request may go on as the cataloged form: only when
@@ -876,10 +881,11 @@ dataset_cataloged(const char *dsname)
  * an answer from the cataloged data set the client did not ask for.
  * Reaching an uncataloged data set by volume is not implemented.
  *
+ * Then, with or without a volume in the request, mounted_gate() (#707).
+ *
  * Called right after require_access(), so the answer is no existence oracle
  * for a caller without authority; dsname has been folded. Returns 0 when the
- * caller may go ahead (also when the request names no volume); otherwise the
- * response has already been sent. */
+ * caller may go ahead; otherwise the response has already been sent. */
 __asm__("\n&FUNC    SETC 'volume_gate'");
 static int
 volume_gate(Session *session, const char *dsname)
@@ -892,7 +898,7 @@ volume_gate(Session *session, const char *dsname)
     volser = (const char *) http_get_env(session->httpc,
         (const UCHAR *) "HTTP_volume-serial");
     if (!volser) {
-        return 0;
+        return mounted_gate(session, dsname);
     }
 
     memset(dsn44, ' ', sizeof(dsn44));
@@ -902,7 +908,7 @@ volume_gate(Session *session, const char *dsname)
 
     switch (volser_verdict(volser, located, locwork.volser)) {
     case VOLSER_ON_VOLUME:
-        return 0;
+        return mounted_gate(session, dsname);
     case VOLSER_BAD:
         handle_error(session, ERR_INVALID_PARAM, ERR_MSG_INVALID_VOLSER);
         return -1;
@@ -916,6 +922,23 @@ volume_gate(Session *session, const char *dsname)
     sendErrorResponse(session, HTTP_STATUS_NOT_FOUND, CATEGORY_SERVICE,
         RC_ERROR, REASON_DATASET_NOT_FOUND,
         ERR_MSG_DATASET_NOT_FOUND, NULL, 0);
+    return -1;
+}
+
+/* An allocation through the catalog waits for the operator when a volume of
+ * the data set is not mounted, and every other request waits with it (#707).
+ * IDCAMS DELETE and ALTER wait the same way. Such a request is refused here. */
+__asm__("\n&FUNC    SETC 'mounted_gate'");
+static int
+mounted_gate(Session *session, const char *dsname)
+{
+    if (!volmnt_dataset_missing(dsname)) {
+        return 0;
+    }
+
+    sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,
+        CATEGORY_SERVICE, RC_ERROR, REASON_VOLUME_NOT_MOUNTED,
+        ERR_MSG_VOLUME_NOT_MOUNTED, NULL, 0);
     return -1;
 }
 

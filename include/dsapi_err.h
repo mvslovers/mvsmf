@@ -30,6 +30,7 @@
 #define REASON_DATASET_LOCK_FAILED		15	// the write lock cannot be taken (issue #674)
 #define REASON_RECORD_MODE_WRITE		16	// X-IBM-Data-Type: record on a write (issue #758)
 #define REASON_DIRECT_ACCESS_WRITE		17	// write to a DSORG=DA data set (issue #758)
+#define REASON_VOLUME_NOT_MOUNTED		18	// a volume of the data set is not mounted (issue #707)
 
 /* Dynamic allocation failure -- the reference's own report, measured (#317).
  *
@@ -79,6 +80,7 @@
 #define ERR_MSG_DIRECT_ACCESS_WRITE	"Writing to a direct access data set (DSORG=DA) is not supported"
 #define ERR_MSG_DATASET_NOT_ON_VOLUME	"Dataset not found on the requested volume"
 #define ERR_MSG_INVALID_VOLSER		"Invalid volume serial"
+#define ERR_MSG_VOLUME_NOT_MOUNTED	"A volume of the data set is not mounted"
 #define ERR_MSG_ETAG_MISMATCH		"The resource was modified since the supplied ETag was created"
 #define ERR_MSG_DATASET_BUSY		"Data set %s is in use by another write request; try again later"
 #define ERR_MSG_DATASET_LOCK_FAILED	"The data set could not be locked for writing; nothing was changed"

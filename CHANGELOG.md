@@ -116,7 +116,7 @@ levels to run.
   UFSD 2.0 server, and HTTPD 4.7.0 works with UFSD 2.0 only: if you use these
   endpoints, do not upgrade to either yet. Run HTTPD 4.6.0 and the UFSD 1.5.4
   server or a later 1.5 level. Details are in [What you need
-  first](docs/installation.md#what-you-need-first).
+  first](https://github.com/mvslovers/mvsmf/blob/v1.5.0/docs/installation.md#what-you-need-first).
 - **After an upgrade there is no way back through SMP `RESTORE`.** Before you
   install, copy the libraries of the product and the SMP data sets, and keep the
   package of the release you run now: [Upgrading](docs/installation.md#upgrading).
@@ -128,7 +128,7 @@ levels to run.
   over 1.3.0: every step of the install job ends RC 00, SMP prints the module as
   `NOT SEL` and the old module keeps running. The way out is in [Do not install
   1.5.0 straight over
-  1.3.0](docs/installation.md#do-not-install-150-straight-over-130).
+  1.3.0](https://github.com/mvslovers/mvsmf/blob/v1.5.0/docs/installation.md#do-not-install-150-straight-over-130).
 - **TK5 carries mvsMF without an entry in SMP.** Stop HTTPD and rename or
   scratch its `MVSMF.LINKLIB` before you install: [TK5: mvsMF is already
   there](docs/installation.md#tk5-mvsmf-is-already-there).

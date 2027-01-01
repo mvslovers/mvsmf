@@ -123,6 +123,12 @@ Some answers have no body at all.
     Nothing was made. Send the request again.], [@ug-uss-make],
   [#cmd("400"), “Directory not empty”], [A delete request named a directory
     that still has entries.], [@ug-uss],
+  [#cmd("400"), “Directory tree is too deep for a recursive delete”], [The tree
+    has more than 24 directory levels.], [@ug-uss-delete],
+  [#cmd("400"), “A file system is mounted below the directory”], [A recursive
+    delete reached a mount point in the tree.], [@ug-uss-delete],
+  [#cmd("500"), “Recursive delete needs UFSD 2.1.0 or later”], [The UFSD that
+    runs is older. Nothing was deleted.], [@ug-uss-delete],
   [#cmd("412"), “The resource was modified since the supplied ETag was
     created”], [A conditional request found that the file had changed.],
     [@ug-uss],

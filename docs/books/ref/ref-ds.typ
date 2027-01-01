@@ -670,6 +670,14 @@ matches: #cmd("If-Match") with it answers 412 (@ref-ds-etag).
 A client that closes the connection gets no answer, and mvsMF writes no
 #cmd("MVSMF007W"). The data set or member is left in the same way.
 
+#idx("upload", "aborted")#idx("upload", "repeated after an abort")
+#note[*A defect* (mvsmf\#761): after a client has closed the connection, the
+server can still be working on the aborted write. A repeat that is sent at once
+can answer #cmd("204") and then be overwritten by the aborted write. The data set
+or member is incomplete, and nothing reports it. Wait some seconds before you
+send the body again, and check the content afterwards. Waiting alone is no
+guarantee.]
+
 === The Response <ref-ds-write-resp>
 
 The success is #cmd("204") with the content type #cmd("application/json") and no

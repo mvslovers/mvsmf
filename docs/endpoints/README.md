@@ -258,8 +258,8 @@ What the client gets:
   [messages](../messages.md)).
 - Nothing is created from a body that did not arrive: no data set, USS file or
   job. For what a data set or member keeps, see
-  [Write Dataset](datasets/put.md#slow-uploads) and
-  [Write Member](datasets/members-put.md#one-writer-per-library).
+  [Write Dataset](datasets/put.md#what-is-left-after-an-upload-that-did-not-finish)
+  and [Write Member](datasets/members-put.md#limitations).
 
 These limits cover the body. The request line and the headers are read by
 HTTPD, under its own `CLIENT_TIMEOUT`.

@@ -217,7 +217,8 @@ The old line is gone. The member holds the lines that had arrived:
   behind empty.
 - *The same happens when an upload is aborted,* because the client ends or the
   connection is closed in the middle of the body. The client gets no answer, and
-  the console shows no message. Send the upload again.
+  the console shows no message. Send the upload again, but not at once (see
+  the note below).
 - *With #cmd("If-Match"),* the #cmd("ETag") from before the upload no longer
   matches once a record has been written, and the next attempt answers 412. Read
   the data set or member again first (@ug-data-etag).
@@ -226,6 +227,14 @@ The old line is gone. The member holds the lines that had arrived:
 - *On a line slower than 4 KB/s,* a large upload does not get through, but a
   small one can. At 2000 bytes a second, about 100 KB arrive before the
   cut-off.
+
+#idx("upload", "aborted")#idx("upload", "repeated after an abort")
+#note[*A defect* (mvsmf\#761): after an upload was aborted by closing the
+connection, the server can still be working on it. A repeat that you send at once
+can answer #cmd("204") and then be overwritten by the aborted upload. The data
+set or member is incomplete, and nothing reports it. Wait some seconds before you
+send the content again, and check the content afterwards. Waiting alone is no
+guarantee.]
 
 The _mvsMF Reference_ gives the exact limits and the answer of every request,
 under "Waiting for the Request Body".

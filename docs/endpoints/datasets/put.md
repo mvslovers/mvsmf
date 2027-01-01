@@ -119,6 +119,13 @@ the body; the latter gets no answer and causes no console message.
 
 This applies to text and binary uploads, with `Content-Length` or chunked.
 
+**After a closed connection, do not send again at once** (issue #761). The
+server can still be working on the aborted upload. A repeat that is sent right
+away can be answered **204** and then be overwritten by the aborted upload: the
+data set holds the incomplete content, and nothing reports it. Wait some seconds
+before you send the body again, and check the content afterwards. Waiting alone
+is no guarantee.
+
 ## One writer per data set
 
 Two requests that write one sequential data set at the same time would

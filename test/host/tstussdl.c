@@ -381,7 +381,7 @@ main(void)
 
 	reset();
 	d = mk(0, "d", 1);
-	x = mk(d, "sub", 1);
+	mk(d, "sub", 1);
 	mk(d, "f", 0);
 	fail_open_rc = RC_EACCES;
 	fail_open_after = 2;   /* the empty subdirectory */

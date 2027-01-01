@@ -32,15 +32,33 @@ op_setuser(void *ctx, const char *userid, const char *group)
 
 static const USS_IDENT_OPS ops = { op_setuser };
 
+// A name field as the ACEE has it: 9 bytes, the length and the characters.
+static const unsigned char *
+field(unsigned char *out, const char *text)
+{
+	unsigned i;
+
+	if (!text) return NULL;
+	memset(out, 0, USS_IDENT_NAME);
+	for (i = 0; i < USS_IDENT_NAME && text[i] != '\0'; i++) {
+		out[i] = (unsigned char)text[i];
+	}
+	return out;
+}
+
 static int
 set(int setuser_rc, const char *user, const char *group, char *userid,
 	int *rc)
 {
+	unsigned char u[USS_IDENT_NAME];
+	unsigned char g[USS_IDENT_NAME];
+
 	answer_rc = setuser_rc;
 	calls = 0;
-	got_user[0] = got_group[0] = '\0';
-	return uss_set_identity(NULL, &ops, (const unsigned char *)user,
-		(const unsigned char *)group, userid, rc);
+	got_user[0] = '\0';
+	got_group[0] = '\0';
+	return uss_set_identity(NULL, &ops, field(u, user), field(g, group),
+		userid, rc);
 }
 
 int

@@ -44,8 +44,8 @@ typedef struct uss_ident_ops {
  *
  * @param ctx    Opaque context handed to the op.
  * @param ops    Service table.
- * @param user   The ACEE's user field, a length byte and the characters; NULL
- *               when there is no ACEE.
+ * @param user   The ACEE's user field of USS_IDENT_NAME bytes, a length byte
+ *               and the characters; NULL when there is no ACEE.
  * @param group  The ACEE's group field, the same form; may be NULL.
  * @param userid Out, USS_IDENT_NAME bytes: the user ID, empty if none.
  * @param rc     Out: what ufs_setuser() answered, 0 if it was not asked.

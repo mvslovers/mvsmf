@@ -201,6 +201,9 @@ UFSD 2.0:
 #tab(caption: [Changes in mvsMF 1.6.0])[
   #table(columns: (3.4in, 1fr),
     [Change], [Where],
+    [A job submit whose JCL holds a byte X'00' answers 400, and no job is
+      created. This includes binary data in an in-stream #cmd("DD *"). Before,
+      the answer was 200 and the JCL ran cut short.], [@ug-jobs-submit],
     [A slow upload is cut off: a client that stays below about 4 KB/s, after
       about 30 seconds if it sends next to nothing, and later the closer it
       comes to 4 KB/s. No request waits more than about 30 minutes for its

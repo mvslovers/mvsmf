@@ -451,6 +451,7 @@ The job routes use these reasons, mostly with category 6:
     [14], [The job is on the output queue and cannot be cancelled.],
     [15], [The job request #cmd("hold") or #cmd("release") is not
       implemented.],
+    [16], [The JCL of a submit holds a byte X'00'.],
   )
 ] <ref-conv-jobreasons>
 

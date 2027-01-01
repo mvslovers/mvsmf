@@ -105,6 +105,14 @@ alike. A request that sends a #cmd("mode") takes at most 251 characters: with
 #cmd("Path name too long to set a mode"), and nothing is made. Without
 #cmd("mode"), such a path is made with the default permissions.
 
+#idx("request body", "in pieces")#idx("short body")
+*A body that arrives in pieces.* A create request can reach the server in
+pieces, for example over a slow connection. From mvsMF 1.6.0, when only part of
+the body has arrived at the moment HTTPD reads it, the answer is #cmd("400")
+with the message #cmd("The request body is shorter than the Content-Length"),
+and nothing is made. Send the request again. The _mvsMF Reference_ says which
+requests this concerns.
+
 == Writing a File <ug-uss-write>
 
 #idx("file", "write")#idx("PUT")

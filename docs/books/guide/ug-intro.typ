@@ -217,6 +217,10 @@ UFSD 2.0:
     [A UNIX file is no longer limited to 4,259,840 bytes.], [@ug-uss-errors],
     [A rename of a data set to a name that no RAKF profile covers, outside the
       user ID of the caller, is refused.], [@ug-data-rename],
+    [A create request for a data set, a file or a directory whose body has
+      arrived only in part answers 400 and creates nothing. Before, mvsMF used
+      the part that had arrived, and could answer 201.],
+      [@ug-data-create, @ug-uss-make],
   )
 ]
 

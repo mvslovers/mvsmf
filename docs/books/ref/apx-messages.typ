@@ -117,7 +117,9 @@ this appendix. They are in the chapters of the routes (@ref-ds, @ref-uss,
        number in the message is the count of retries that the shipped build
        reaches, 201. The worker was tied up for the whole wait. A single
        message is a problem of the client or the network. A steady stream
-       means that clients consume the workers of HTTPD.],
+       means that clients consume the workers of HTTPD. From mvsMF 1.6.0 the
+       message also appears when only part of the body of a create request has
+       arrived and the rest does not come (@ref-conv-shortbody).],
     [#cmd("MVSMF008W")], [#cmd("SEND TIMED OUT AFTER %d RETRIES")],
       [A client stopped reading in the middle of a response. The send buffer of
        the socket stayed full for the whole waiting time (100 steps of

@@ -117,6 +117,12 @@ An HTTPD before 4.5.0 itself answers a create request with a
 #cmd("Content-Length") of 4000 bytes or more with #cmd("413") and the plain text
 #cmd("413 Payload Too Large").
 
+#idx("request body", "in pieces")#idx("short body")
+From mvsMF 1.6.0, a create whose body has arrived only in part, for example
+over a slow connection, answers #cmd("400") with the message
+#cmd("The request body is shorter than the Content-Length"), and nothing is
+allocated. Send the request again.
+
 The field #cmd("like") names an existing data set as a model. The other fields
 then override the model, and none is required. The _mvsMF Reference_ describes
 what mvsMF takes from the model.

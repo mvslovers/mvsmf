@@ -535,6 +535,13 @@ so no ACEE decides anything on that path; #345 is a policy vacuum.
 
 ## Recently closed
 
+**A X'00' in the JCL of a submit (#699), in its PR**: the request is refused
+with 400, reason 16, inline and from a data set, instead of submitting the JCL
+cut at that byte. X'00' padding at the end of a record is still accepted; a
+RECFM=F record of X'00' only is refused, on V and U it is still skipped (it
+reads like an empty record). Not covered: several JOB cards (#684), a X'00' in a
+JSON body (#742).
+
 **Concurrent writes into one PDS (#674), PR #692 merged**: member PUT, DELETE and
 rename take turns per data set through the ENQ `MVSLDSW` + real data set name;
 503 after 10 s; `tests/load-674.sh`. Open afterwards: FTPD takes the same ENQ

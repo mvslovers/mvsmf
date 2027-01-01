@@ -189,6 +189,8 @@ rent = false          # mbtcheck.h keeps file-static counters
 # the lines[] array and the line buffer consistent. Portable C (`mbt test`); the
 # TU #includes src/jclines.c with a fault-injecting realloc, so it exercises the
 # real grow_lines_arrays() rather than a copy — do not list jclines.c here.
+# #699: also jcl_nul_line() and jcl_fgets_len(), with which the submit paths
+# refuse a X'00' in the JCL.
 [test.TSTJCLN]
 rent = false          # mbtcheck.h keeps file-static counters
 

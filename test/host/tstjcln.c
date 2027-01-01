@@ -113,13 +113,58 @@ static int grow_with_failure_at(int nth, int required)
 	return grow_lines_arrays(&g_lines, &g_buf, &g_cap, required);
 }
 
+/* #699: the submit paths refuse a X'00' instead of cutting the JCL there. The
+ * length is the caller's, never strlen(): that stops at the byte in question. */
+static void
+test_nul_line(void)
+{
+	CHECK_EQ(jcl_nul_line("//A\n//B\n", 8, '\n'), 0, "nul: none");
+	CHECK_EQ(jcl_nul_line("", 0, '\n'), 0, "nul: empty body");
+	CHECK_EQ(jcl_nul_line("\0//A\n//B\n", 9, '\n'), 1, "nul: first byte");
+	CHECK_EQ(jcl_nul_line("//A\n//\0B\n//C\n", 13, '\n'), 2, "nul: in the middle");
+	CHECK_EQ(jcl_nul_line("//A\n//B\0", 8, '\n'), 2, "nul: last byte");
+	CHECK_EQ(jcl_nul_line("//A\n\n\n//\0\n", 10, '\n'), 4, "nul: empty lines count");
+	CHECK_EQ(jcl_nul_line("//A\0", 3, '\n'), 0, "nul: byte behind len is not read");
+}
+
+/* What fgets() leaves in the buffer: the bytes and a terminator. The rest
+ * keeps whatever the records before put there. */
+static size_t
+fgets_result(char *buf, size_t size, const char *stored, size_t n)
+{
+	memcpy(buf, stored, n);
+	buf[n] = '\0';
+
+	return jcl_fgets_len(buf, size);
+}
+
+static void
+test_fgets_len(void)
+{
+	char buf[16] = {0};
+
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "//A\n", 4), 4, "fgets: plain record");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "//\0A\n", 5), 5, "fgets: X'00' in the middle");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "\0//A\n", 5), 5, "fgets: X'00' first");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "//A\0\n", 5), 5, "fgets: X'00' last before the newline");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "//\xFF\n", 4), 4, "fgets: X'FF' in the data");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "123456789012345", 15), 15, "fgets: buffer full");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "12345678901234\xFF", 15), 15, "fgets: buffer full, X'FF' last");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "//LONG RECORD\n", 14), 14, "fgets: long record");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "//B\n", 4), 4, "fgets: shorter record behind a longer one");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "\n", 1), 1, "fgets: empty record behind a longer one");
+}
+
 int main(void)
 {
 	int   rc;
 	char *saved_buf;
 	int   saved_cap;
 
-	printf("=== TSTJCLN: #220 atomic JCL line table growth ===\n");
+	printf("=== TSTJCLN: #220 atomic JCL line table growth, #699 X'00' ===\n");
+
+	test_nul_line();
+	test_fgets_len();
 
 	/* 1. baseline -- an uninterrupted grow commits all three out-params */
 	table_new();

@@ -71,8 +71,8 @@ Some answers have no body at all.
     obtained”], [The server had no storage for the body.], [@ug-data],
   [#cmd("500"), #cmd("reason") 3, “Error reading data”, “Error reading chunk
     data” and similar], [The upload of a data set or member did not arrive: the
-    client was too slow, or the connection was lost. A part of the new content
-    may have been written.], [@ug-data-slow],
+    client was too slow, or the connection was lost. The new content may be
+    incomplete and the old content gone. Send the upload again.], [@ug-data-slow],
   [#cmd("400"), “Failed to read request body” or “Failed to read request
     content”], [The body of a file upload or of a job submit did not arrive, for
     example because the client was too slow.], [@ug-data-slow],

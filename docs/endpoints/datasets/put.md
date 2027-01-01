@@ -100,10 +100,24 @@ count the waiting for the client only. The last one still sets the
 slowest speed for a very large upload: at 50 KB/s, about 92 MB fit into the
 30 minutes even if the server does nothing but wait.
 
-A request that is cut off answers **500** and closes the connection. If not one
-record had arrived, the data set is as it was. Otherwise it holds the records
-written so far, and the previous content is gone, as after any lost
-connection. The write lock is free again.
+A request that is cut off answers **500** and closes the connection. The write
+lock is free again.
+
+### What is left after an upload that did not finish
+
+Nothing is rolled back. The same holds for an upload that is given up for one of
+the limits above and for one whose client closes the connection in the middle of
+the body; the latter gets no answer and causes no console message.
+
+- If not one record had arrived, the data set is as it was.
+- Otherwise it holds the records that had arrived in full, and the previous
+  content is gone. A line, or in binary mode a record, that had arrived only in
+  part is not written.
+- **The client has to send the whole body again.** With `If-Match`, the `ETag`
+  from before the attempt no longer matches once a record has been written: read
+  the data set again first, or the retry answers **412**.
+
+This applies to text and binary uploads, with `Content-Length` or chunked.
 
 ## One writer per data set
 

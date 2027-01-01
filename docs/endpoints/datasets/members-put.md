@@ -120,9 +120,8 @@ library take turns: **member PUT, member DELETE and member rename**.
   a member upload has no upper limit on its size or its total duration, and an upload that keeps the server busy can hold the library
   longer. At 50 KB/s, about 92 MB fit into those 30 minutes even if the server
   does nothing but wait. A request that is cut off answers **500**, and the
-  library is free. If not one record had arrived, the member is as it was;
-  otherwise the records written so far replace it. A member that did not exist
-  yet can be left behind empty.
+  library is free. What the member holds then is described under
+  [Limitations](#limitations).
 - A lost connection or an abend of the writing request frees the library.
 - A waiting request occupies one of the server's workers. When all of them are
   busy, further requests of any kind wait for a free one.
@@ -193,6 +192,20 @@ Details that matter in practice:
   record; a chunk boundary is a transport boundary, not a record boundary.
 
 ## Limitations
+- **An upload that did not finish is not rolled back.** This is the case when
+  the request is cut off (see [Slow uploads](../README.md#slow-uploads)) and
+  when the client closes the connection in the middle of the body; the latter
+  gets no answer and causes no console message.
+    - If not one record had arrived, an existing member is as it was. A member
+      that did not exist yet is left behind, empty.
+    - Otherwise the member holds the records that had arrived in full, and the
+      previous content is gone. A line, or in binary mode a record, that had
+      arrived only in part is not written.
+    - **The client has to send the whole body again.** With `If-Match`, the
+      `ETag` from before the attempt no longer matches once a record has been
+      written: read the member again first, or the retry answers **412**.
+
+  This applies to text and binary uploads, with `Content-Length` or chunked.
 - **Spanned libraries** (RECFM=VBS, or RECFM=VB with `BLKSIZE` smaller than
   `LRECL`+4, which the open makes spanned): a record that does not fit in the
   space left in the current block is split over two blocks and read back whole.
@@ -207,7 +220,8 @@ Details that matter in practice:
   padding goes to LRECL-8. Measured on VBS 255: a body of 250 bytes reads back
   as 494 bytes, the 250 bytes and 244 zeros, two pieces of 247.
 - A request that produces **no record at all** leaves the member exactly as it
-  was — a dropped connection, a body that never arrives. The member is not
+  was — a dropped connection, a body that never arrives. (A member that did not
+  exist yet is created before the body is read and stays, empty.) The member is not
   opened for output until there is a record to put in it, and it is CLOSE that
   stows the new directory entry over the old one, so an unopened member is an
   untouched member (issue #246). An over-long first line is no longer such a

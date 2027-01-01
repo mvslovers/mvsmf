@@ -211,8 +211,16 @@ The old line is gone. The member holds the lines that had arrived:
 #screen(raw(read("../ex/ug-data/d-put-slow-get.txt"), block: true))
 
 - *Check the status of every upload.* After a cut-off, send the whole content
-  again. When not one record had arrived, the data set is as it was. A new
-  member can be left behind empty.
+  again. Until then the data set or member is incomplete: it holds the records
+  that had arrived in full, and mvsMF does not restore the old content. When not
+  one record had arrived, the data set is as it was, and a new member is left
+  behind empty.
+- *The same happens when an upload is aborted,* because the client ends or the
+  connection is closed in the middle of the body. The client gets no answer, and
+  the console shows no message. Send the upload again.
+- *With #cmd("If-Match"),* the #cmd("ETag") from before the upload no longer
+  matches once a record has been written, and the next attempt answers 412. Read
+  the data set or member again first (@ug-data-etag).
 - *Send a file, not a slow pipe.* When a program produces the content slowly,
   write its output to a file first, and upload that file.
 - *On a line slower than 4 KB/s,* a large upload does not get through, but a

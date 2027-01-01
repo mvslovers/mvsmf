@@ -117,7 +117,7 @@ off the UFS session rather than off the (absent) file handle.
 | 412    | `If-Match` was supplied and the file no longer matches it — including a file that no longer exists |
 | 400    | Path name too long |
 | 500    | Permission denied (`category` 4), see [Identity and permissions](../README.md#identity-and-permissions) |
-| 500    | No space left on device (also: the file would exceed UFSD's maximum file size, see below) or I/O error |
+| 500    | No space left on device (an empty or incomplete file can stay behind, see [Full File System](#full-file-system)) or I/O error |
 | 500    | `fileEncoding` names a code page other than IBM-037 or IBM-1047 (`category` 16, `rc` 121); nothing is written |
 | 400    | Unsupported USS utility (Content-Type: application/json with unknown request) |
 | 400    | The body could not be read: a malformed `Content-Length`, or a client that stopped sending or sends too slowly (see [Slow uploads](../README.md#slow-uploads)) |
@@ -130,18 +130,27 @@ off the UFS session rather than off the (absent) file handle.
 `If-Match` needs the current content of the file. A caller without read
 permission gets **412** for a request with `If-Match`, and nothing is written.
 
+## Full File System
+
+A write that finds no free space is answered **500** "No space left on device"
+(`category` 8). The file has already been opened for output at that point:
+
+- The previous content is gone.
+- The file holds the bytes that fitted. **It can be empty**, also when it is a
+  new file.
+- mvsMF does not remove it. A file that exists is therefore no proof that an
+  upload succeeded; the status is.
+- The answer carries no `ETag`. With `If-Match`, a retry with the `ETag` from
+  before a file that had content answers **412**.
+
+The client frees space and sends the whole content again, or deletes the file.
+Deleting it frees only the space that it holds itself, and the previous content
+may not fit any more while the file system is full.
+
 ## Max File Size
 
-UFSD stores a file in 16 direct blocks plus one single-indirect block;
-double and triple indirect blocks are not implemented. That is 1040
-blocks, 4,259,840 bytes (4.06 MB), at the default block size of 4096 --
-in general `(16 + blksize/4) × blksize` bytes for the block size the file
-system was formatted with.
-
-A write past that point fails in UFSD with `UFSD_RC_NOSPACE`, which
-mvsMF answers 500 "No space left on device" (`category` 8). The file has
-already been truncated by the open and holds the part that fit, so the
-previous content is gone.
+UFSD 2.x limits a file by the free space of its file system, and to less than
+4 GB. A write through mvsMF is limited by the request body:
 
 mvsMF itself reads the whole request body into one buffer of the
 `Content-Length` before writing it, so a large upload needs that much

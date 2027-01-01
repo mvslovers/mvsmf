@@ -1,0 +1,22 @@
+$ curl -s -w ' HTTP %{http_code}\n' \
+  -u "$MVSMF_USER:$MVSMF_PASS" -X PUT --data-binary 'A new note' \
+  "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-demo/new.txt"
+{"rc":8,"category":8,"reason":1,"message":"No space left on device"} HTTP 500
+$ curl -s -u "$MVSMF_USER:$MVSMF_PASS" \
+  "$MVSMF_URL/zosmf/restfiles/fs?path=/tmp/mvsmf-demo/new.txt" |
+  grep -E '"(name|size)"'
+      "name": "/tmp/mvsmf-demo/new.txt",
+      "size": 0,
+$ curl -s -w 'HTTP %{http_code}\n' \
+  -u "$MVSMF_USER:$MVSMF_PASS" -X DELETE \
+  "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-demo/big.txt"
+HTTP 204
+$ curl -s -w 'HTTP %{http_code}\n' \
+  -u "$MVSMF_USER:$MVSMF_PASS" -X PUT --data-binary 'A new note' \
+  "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-demo/new.txt"
+HTTP 204
+$ curl -s -u "$MVSMF_USER:$MVSMF_PASS" \
+  "$MVSMF_URL/zosmf/restfiles/fs?path=/tmp/mvsmf-demo/new.txt" |
+  grep -E '"(name|size)"'
+      "name": "/tmp/mvsmf-demo/new.txt",
+      "size": 10,

@@ -112,15 +112,16 @@ library take turns: **member PUT, member DELETE and member rename**.
   The message names the data set as the request did. No console message is
   written.
 - The lock is held while the body is received, so a slow upload holds up every
-  other writer of the library. How long it can do that is limited (see
-  [Slow uploads](../README.md#slow-uploads)): a client that stops sending is
-  given up after about 10 seconds, one that stays below about 4 KB/s after
-  about 30 seconds, and no request waits more than 30 minutes for its body. At
-  50 KB/s, about 92 MB fit into those 30 minutes even if the server does
-  nothing but wait. The request answers **500**, and the library is free. If
-  not one record had arrived, the member is as it was; otherwise the records
-  written so far replace it. A member that did not exist yet can be left behind
-  empty.
+  other writer of the library. A client that is too slow is cut off (see
+  [Slow uploads](../README.md#slow-uploads)): one that stops sending after
+  about 10 seconds, one that stays below about 4 KB/s after about 30 seconds of
+  waiting, and no request waits more than 30 minutes for its body. The limits
+  count waiting only; an upload that keeps the server busy can hold the library
+  longer. At 50 KB/s, about 92 MB fit into those 30 minutes even if the server
+  does nothing but wait. A request that is cut off answers **500**, and the
+  library is free. If not one record had arrived, the member is as it was;
+  otherwise the records written so far replace it. A member that did not exist
+  yet can be left behind empty.
 - A lost connection or an abend of the writing request frees the library.
 - A waiting request occupies one of the server's workers. When all of them are
   busy, further requests of any kind wait for a free one.

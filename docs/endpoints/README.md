@@ -240,9 +240,9 @@ For a large upload over a slow line this means:
 - A client that keeps sending faster than about 4 KB/s is not cut off by the
   rate limit, however long the upload takes, and a pause of a few seconds is
   made up by the data that follows it.
-- The 30 minutes are the end for any upload. At 50 KB/s, up to about 92 MB fit
-  into them even if the server does nothing but wait; a larger upload at that
-  speed can be cut off.
+- The 30 minutes count waiting only; an upload that keeps the server busy can
+  take longer. At 50 KB/s, up to about 92 MB fit into them even if the server
+  does nothing but wait; a larger upload at that speed can be cut off.
 
 What the client gets:
 

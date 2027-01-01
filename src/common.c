@@ -623,7 +623,7 @@ send_op_pause(void *ctx)
 	// The ECB is zeroed here, on this frame, every single time. A posted
 	// ECB that outlives one wait makes every later wait return at once --
 	// the 100% CPU spin this whole file exists to remove, back again and
-	// invisible. receive_raw_data() re-zeros for the same reason.
+	// invisible. recv_op_pause() re-zeros for the same reason.
 	(void)cthread_timed_wait((void *)&ecb, SEND_STALL_PAUSE, 0);
 }
 
@@ -749,123 +749,91 @@ abort_response(Session *session)
 }
 
 //
-// Read raw data from socket, one byte at a time.
-// Works around the MVS 3.8j TCP/IP ring buffer bug that corrupts data
-// when a multi-byte recv() spans the internal buffer wrap-around point.
-// DO NOT change to multi-byte recv().
+// Read the request body from the socket.
 //
-// The EWOULDBLOCK arm below is not a nicety, it is what makes a slow client
-// work at all. httpd puts every accepted socket in non-blocking mode
-// (FIONBIO, httpd.c), so a recv() that finds the receive buffer empty
-// returns -1/EWOULDBLOCK immediately -- and an empty buffer mid-body means
-// "the client has not sent the next byte yet", not "the client is gone".
-// mvsMF consumes a text body at roughly 130 KB/s, so ANY client sending
-// slower than that drains the buffer within the first second; measured on
-// mvsdev, a 240 KB PUT throttled to 100 KB/s ran the buffer dry after
-// 0.6 s. A bare recv() there fails a perfectly healthy upload -- and, with
-// the target already open for output, replaces the resource with whatever
-// arrived first (#247, and the destruction half of #246).
+// httpd puts every accepted socket in non-blocking mode (FIONBIO, httpd.c), so
+// a recv() that finds the receive buffer empty returns -1/EWOULDBLOCK at once.
+// Mid-body that means "the client has not sent the next byte yet", not "the
+// client is gone": mvsMF takes a text body faster than most clients send it,
+// and with `Expect: 100-continue` even the first read finds nothing. A bare
+// recv() fails a healthy upload there and, with the target already open for
+// output, replaces it with whatever arrived first (#247, #246).
 //
-// A client sending `Expect: 100-continue` is the same failure at byte zero:
-// it holds the body back until an interim response arrives, so the very
-// first read finds nothing. Answering that expectation is httpd's job
-// (httpd#207) -- but even once it does, the interim response and the
-// client's first data segment are a round trip apart, so waiting here is
-// still what carries the read across the gap.
+// So the reader waits, and how long a whole request may wait is limited
+// (#741): the loop and its limits are in src/bodyrecv.c and
+// include/bodyrecv.h. httpd's client timeout is no second guard: it covers
+// httpd's own reading of the request line and the headers, not the body a
+// module reads.
 //
-// 200 retries x 50 ms = 10 s without a single byte before giving up, the
-// same budget send_all() spends on a stalled send. Note the shape: retries
-// resets on every byte received, so the budget is per stall, not per
-// request. A client dribbling one byte every 9 s holds its worker -- and,
-// mid-body, an open DCB on the target -- for as long as it keeps dribbling.
-// That is the unavoidable price of waiting for slow clients; the guard
-// against it is httpd's client timeout, not this loop.
+// No recv() asks for more than 256 bytes (mvslovers/libc370#154).
 //
-// MSG_RECV_TIMEOUT stays even though #247 widened its reach from the four
-// read_request_content() callers to every data set PUT. A ten second silence
-// mid-request is an operator-visible symptom -- a held worker is precisely
-// what #217 taught us to look for -- and it cannot flood the console the way
-// a client-caused 404 can, because one stuck request emits at most one WTO
-// per 10 s. MSG_SEND_TIMEOUT is the same policy on the send side; having one
-// direction report a stall and the other stay silent would be worse than
-// either choice made consistently.
+// Giving up clears keepalive. Bytes of the body are still to come, and httpd
+// would read them as the next request.
+//
+// MSG_RECV_TIMEOUT is written once per request. A worker held that long is
+// what an operator has to see, and one request cannot flood the console with
+// it.
 //
 
-#define RAW_RECV_MAX_RETRIES 200
+__asm__("\n&FUNC    SETC 'recv_op_recv'");
+static int
+recv_op_recv(void *ctx, char *buf, int len)
+{
+	Session *session = (Session *)ctx;
+	int n = recv(session->httpc->socket, buf, len, 0);
+
+	if (n >= 0) {
+		return n;
+	}
+	if (errno == EINTR) {
+		return RECV_AGAIN;
+	}
+	return errno == EWOULDBLOCK ? RECV_WAIT : RECV_ERROR;
+}
+
+__asm__("\n&FUNC    SETC 'recv_op_pause'");
+static void
+recv_op_pause(void *ctx)
+{
+	// Zeroed on this frame every time -- an ECB that outlives one wait
+	// returns at once from every later one, which is the busy spin this
+	// wait exists to avoid. Same reason as send_op_pause().
+	unsigned ecb = 0;
+
+	(void)ctx;
+
+	(void)cthread_timed_wait((void *)&ecb, RECV_PAUSE, 0);
+}
+
+__asm__("\n&FUNC    SETC 'recv_op_gvup'");
+static void
+recv_op_giveup(void *ctx, int waits)
+{
+	Session *session = (Session *)ctx;
+
+	wtof(MSG_RECV_TIMEOUT, waits);
+	session->httpc->keepalive = 0;
+}
+
+// RENT: read-only, so it may be static. A writable static would S0C4.
+static const RECV_OPS recv_ops = {
+	recv_op_recv,
+	recv_op_pause,
+	recv_op_giveup
+};
 
 __asm__("\n&FUNC    SETC 'recv_raw_data'");
 int
-receive_raw_data(HTTPC *httpc, char *buf, int len)
+receive_raw_data(Session *session, char *buf, int len)
 {
-	int total = 0;
-	int n = 0;
-	int retries = 0;
-	unsigned ecb = 0;
-	int sockfd = httpc->socket;
-
-	while (total < len) {
-		n = recv(sockfd, buf + total, 1, 0);
-		if (n < 0) {
-			if (errno == EINTR) continue;
-			if (errno == EWOULDBLOCK) {
-				if (++retries > RAW_RECV_MAX_RETRIES) {
-					wtof(MSG_RECV_TIMEOUT, retries);
-					return -1;
-				}
-				ecb = 0;
-				cthread_timed_wait((void *)&ecb, 5, 0);
-				continue;
-			}
-			return -1;
-		}
-		if (n == 0) break;
-		retries = 0;
-		total += n;
-	}
-
-	return total;
+	return recv_body_all(session, &recv_ops, &session->recv_state, buf, len);
 }
-
-//
-// The bulk counterpart: one recv() of up to len bytes, retried on
-// EWOULDBLOCK against the same budget.
-//
-// Read granularity is deliberately left alone. The binary record paths in
-// dsapi.c have always read up to one LRECL per call, and turning them into
-// byte-at-a-time reads would be a throughput change dressed up as a bug fix.
-// What they were missing is only the wait -- so that is all this adds. The
-// caller already handles a short read; every one of them loops until the
-// declared length is in.
-//
 
 __asm__("\n&FUNC    SETC 'recv_raw_some'");
 int
-receive_raw_some(HTTPC *httpc, char *buf, int len)
+receive_raw_some(Session *session, char *buf, int len)
 {
-	int n = 0;
-	int retries = 0;
-	unsigned ecb = 0;
-	int sockfd = httpc->socket;
-
-	while (1) {
-		n = recv(sockfd, buf, len, 0);
-		if (n >= 0) {
-			return n;
-		}
-		if (errno == EINTR) continue;
-		if (errno != EWOULDBLOCK) {
-			return -1;
-		}
-		if (++retries > RAW_RECV_MAX_RETRIES) {
-			wtof(MSG_RECV_TIMEOUT, retries);
-			return -1;
-		}
-		// Zeroed on this frame every time -- an ECB that outlives one
-		// wait returns instantly from every later one, which is the busy
-		// spin this wait exists to avoid. Same reason as send_op_pause().
-		ecb = 0;
-		cthread_timed_wait((void *)&ecb, 5, 0);
-	}
+	return recv_body_some(session, &recv_ops, &session->recv_state, buf, len);
 }
 
 //
@@ -878,9 +846,7 @@ __asm__("\n&FUNC    SETC 'body_op_recv'");
 static int
 body_op_recv(void *ctx, char *buf, int len)
 {
-	Session *session = (Session *)ctx;
-
-	return receive_raw_data(session->httpc, buf, len);
+	return receive_raw_data((Session *)ctx, buf, len);
 }
 
 __asm__("\n&FUNC    SETC 'body_op_alloc'");

@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <ibm/mvs/ihaacee.h>
 #include "httpcgi.h"
+#include "bodyrecv.h"
 
 /** @brief Memory alignment for half word */
 #define HALF_WORD_ALIGNMENT 16
@@ -120,6 +121,9 @@ struct session {
        set is open, CLOSE frees the DD; an abend inside OPEN leaves it to
        recovery. */
     char write_dd[9];                     /**< DD allocated for output, or "" */
+    /* Waiting used up reading the request body (#741). init_session() zeroes
+       it; one state for every read of the request. */
+    RECV_STATE recv_state;
 } __attribute__((aligned(FULL_WORD_ALIGNMENT)));
 
 /**

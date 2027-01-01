@@ -256,6 +256,13 @@ rent = false          # mbtcheck.h keeps file-static counters
 [test.TSTJSON]
 rent = false          # mbtcheck.h keeps file-static counters
 
+# TSTBRECV: #741 — how long a request may wait for its body. Every byte received
+# used to restart the 10 s count, so a dribbling client held its worker for as
+# long as it liked. Portable C (`mbt test`); the TU #includes src/bodyrecv.c and
+# src/reqbody.c so it drives the real loop — do not list them here.
+[test.TSTBRECV]
+rent = false          # mbtcheck.h keeps file-static counters
+
 # TSTSEND: #298 — the send loop must never advance by the return value without
 # checking it. A 0 from http_send() means "socket send buffer full, retry", and
 # `pos += rc` on it spins a worker at 100% CPU forever. Portable C (`mbt test`);

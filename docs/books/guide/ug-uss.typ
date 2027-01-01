@@ -17,12 +17,19 @@ Services") lists every parameter, header, field, status code and error report.
 #idx("UFSD")
 mvsMF keeps no files of its own. Every request of this chapter goes to UFSD,
 which must be running, and HTTPD must run with its UFS support on. That is the
-default, and the HTTPD parameter #cmd("UFS=0") turns it off. When mvsMF cannot get a UFS session, every request of this
-chapter answers 503 with the message #cmd("UFSD subsystem not available").
-The data sets of @ug-data do not depend on UFSD.
+default, and the HTTPD parameter #cmd("UFS=0") turns it off.
 
-mvsMF 1.5.0 needs UFSD 1.5.x, not UFSD 2.0. HTTPD 4.7.0 works with UFSD 2.0
-only, so do not upgrade to it while you use these services (@ug-install-prereq).
+mvsMF 1.6.0 needs a UFSD of the 2.x line and HTTPD 4.7.0 or later
+(@ug-install-prereq). This chapter describes that level, and its sessions ran
+on UFSD 2.0.0 with HTTPD 4.7.0. When mvsMF cannot get a UFS session, every
+request of this chapter answers 503 with the message
+#cmd("UFSD not reachable or a different level"): UFSD is not running or is a
+1.x server, HTTPD is older than 4.7.0, or its UFS support is off. The data sets
+of @ug-data do not depend on UFSD.
+
+#note[*mvsMF 1.5.0* needs UFSD 1.5.x instead. It answers 503 with
+#cmd("UFSD subsystem not available"), and the #cmd("mode") of a create request
+has no effect there. The books of the release 1.5.0 describe it.]
 
 == The URLs and the Demo Directory <ug-uss-urls>
 
@@ -49,8 +56,11 @@ section "Path decoding") has the rules.]
 
 The sessions work in the directory #cmd("/tmp/mvsmf-demo"). Before the
 sessions, the directory #cmd("/tmp") must be on a UFSD file system that is
-mounted for reading and writing, and the user must be allowed to write to it
-(@ug-uss-permissions). The sessions use curl with Basic authentication and
+mounted for reading and writing, and the user must be allowed to write to it,
+by the mount and by the permissions of the directory (@ug-uss-permissions). On
+the system of these sessions the user of the requests has a line in
+#cmd("/etc/passwd") of UFSD and owns the root directory of the file system at
+#cmd("/tmp"). The sessions use curl with Basic authentication and
 the variables #var("MVSMF_URL"), #var("MVSMF_USER") and #var("MVSMF_PASS").
 
 == Making a Directory and a File <ug-uss-make>
@@ -71,15 +81,22 @@ directory inside the demo directory, and an empty file:
 #screen(raw(read("../ex/ug-uss/u-mksub.txt"), block: true))
 #screen(raw(read("../ex/ug-uss/u-mkfile.txt"), block: true))
 
-#note[The field #cmd("mode") is accepted, and it has no effect. UFSD makes every
-new file with the mode #cmd("rw-r--r--") and every new directory with
-#cmd("rwxr-xr-x"). The second session asked for #cmd("rwxr-x---"), and the
-listing in @ug-uss-list shows #cmd("drwxr-xr-x") for that directory.]
+#idx("mode")#idx("permissions", "at create")
+The field #cmd("mode") is optional. It is a string of nine characters: the
+permissions for the owner, the group and the others, each written with
+#cmd("r"), #cmd("w"), #cmd("x") and #cmd("-"). UFSD applies it to what the
+request makes. Without #cmd("mode"), a new file gets #cmd("rw-r--r--") and a
+new directory #cmd("rwxr-xr-x"). The second session asked for
+#cmd("rwxr-x---"), and the listing in @ug-uss-list shows #cmd("drwxr-x---") for
+that directory. mvsMF has no request that changes the permissions later.
 
 Making a file or directory that exists answers 400 (@ug-uss-errors).
-From mvsMF 1.5.0 a file at a path of 252 to 255 characters is not made: the
-answer is 400 with the message #cmd("Path name too long"). Releases before it
-answered 200 and made no file. A directory takes up to 255 characters.
+
+*Long paths.* A path has at most 255 characters, for a file and a directory
+alike. A request that sends a #cmd("mode") takes at most 251 characters: with
+252 to 255 it answers 400 with the message
+#cmd("Path name too long to set a mode"), and nothing is made. Without
+#cmd("mode"), such a path is made with the default permissions.
 
 == Writing a File <ug-uss-write>
 
@@ -135,11 +152,13 @@ directory, without the entries #cmd(".") and #cmd(".."):
   #table(columns: (1.15in, 1fr),
     [Field], [Content],
     [#cmd("name")], [The name of the entry.],
-    [#cmd("mode")], [Ten characters: #cmd("d") for a directory or #cmd("-")
-      for a file, then the permissions as three triples of #cmd("r"),
-      #cmd("w"), #cmd("x") and #cmd("-").],
+    [#cmd("mode")], [Ten characters: #cmd("d") for a directory, #cmd("l") for
+      a symbolic link or #cmd("-") for a file, then the permissions as three
+      triples of #cmd("r"), #cmd("w"), #cmd("x") and #cmd("-").],
     [#cmd("size")], [The size in bytes.],
-    [#cmd("user"), #cmd("group")], [The owner and the group of the entry.],
+    [#cmd("user"), #cmd("group")], [The owner and the group of the entry, as
+      numbers in a string, such as #cmd("\"1001\""). UFSD 2.0 stores numbers, not
+      names (@ug-uss-permissions).],
     [#cmd("links")], [The number of links.],
     [#cmd("mtime")], [The time of the last change in UTC, as
       #cmd("YYYY-MM-DDTHH:MM:SSZ").],
@@ -161,6 +180,11 @@ When #cmd("path") names a file, the answer has one item, and its #cmd("name") is
 the whole path:
 
 #screen(raw(read("../ex/ug-uss/u-list-file.txt"), block: true))
+
+#note[*A defect* (mvsmf\#607): a listing of a directory that you may not read
+answers #cmd("200") with one item, the directory itself with its whole path as
+the name, as for a file. It does not say that you may not read the
+directory.]
 
 A path that does not exist answers 404 (@ug-uss-errors). From mvsMF 1.5.0 the
 message is #cmd("File not found"), also when the directory above the name is
@@ -351,10 +375,15 @@ the message #cmd("File or directory already exists"):
 
 #screen(raw(read("../ex/ug-uss/u-exists.txt"), block: true))
 
+*Not allowed.* A request that UFSD refuses because of the permissions or the
+owner of a mount answers 500 with the category 10 and the message
+#cmd("Unknown UFSD error"). @ug-uss-permissions shows it.
+
 *No space.* When UFSD has no free block for a write, the answer is 500 with
 the category 8 and the message #cmd("No space left on device"). The next
-session writes 5,000,000 bytes. The empty header #cmd("Expect:") keeps curl from
-sending #cmd("Expect: 100-continue"):
+session writes 5,000,000 bytes into a file system that has less room than
+that. The empty header #cmd("Expect:") keeps curl from sending
+#cmd("Expect: 100-continue"):
 
 #screen(raw(read("../ex/ug-uss/u-toolarge.txt"), block: true))
 
@@ -363,25 +392,18 @@ before the error. The listing shows how many:
 
 #screen(raw(read("../ex/ug-uss/u-big-size.txt"), block: true))
 
-The file #cmd("big.txt") holds 2,056,192 bytes, not 5,000,000. On the system of
-this session the UFS file system was full: the write stopped because no block
-was free, and that is what the 500 reports. A client that gets this error
-frees space, or deletes the file, and writes it again. The sessions do not show
-the limit of a single file.
+The file #cmd("big.txt") holds 4,681,728 bytes, not 5,000,000. The write stopped
+because no block was free, and that is what the 500 reports. A client that gets
+this error frees space, or deletes the file, and writes it again.
 
-UFSD has such a limit, and it gives the same answer for it. A file holds
-16 blocks that the inode addresses directly, plus the blocks that one indirect
-block addresses, which is the block size divided by 4. With a block size of
-4096 bytes that is 1040 blocks, or 4,259,840 bytes. A write that goes beyond
-that is refused with #cmd("No space left on device") as well, so the message
-does not tell a full file system from a file that is too long. A file that
-stopped well below the limit points to a full file system.
-
-The body of a request has a limit of its own, before UFSD is asked: mvsMF reads
-the whole body into memory, and a file content of 16,777,216 bytes (16 MiB) or
-more is refused with 413 and the message #cmd("The request body is too large").
-When mvsMF cannot get the storage for a smaller body, it answers 500. A body in
-JSON, as the create and the chtag requests send it, has at most 65,536 bytes.
+UFSD 2.0 limits a single file only by the disk and to less than 4 GB, so a
+write through mvsMF meets the limit of the request first. mvsMF reads the whole
+body into memory. A file content of 16,777,216 bytes (16 MiB) or more is refused
+with 413 and the message #cmd("The request body is too large"). When mvsMF
+cannot get the storage for a smaller body, it answers 500. That is always so
+from 6,291,456 bytes (6 MiB) on, because the C library hands out no larger block.
+A body in JSON, as the create and the chtag requests send it, has at most
+65,536 bytes.
 
 == Deleting Files and Directories <ug-uss-delete>
 
@@ -406,23 +428,52 @@ no header. A path that does not exist answers 404.
 A recursive delete stops at the first entry it cannot remove, and what it
 removed before stays removed. One such entry is a path of 256 characters or
 more inside the tree. The answer is 400 with the message
-#cmd("Path name too long"). The directory in the request is then not removed.
+#cmd("Path name too long"). Another is an entry that the permissions do not let
+you remove\; the answer is then 500 (@ug-uss-permissions). In both cases the
+directory in the request is not removed.
 
 == Permissions <ug-uss-permissions>
 
-#idx("permissions", "UFS")#idx("read-only mount")
+#idx("permissions", "UFS")#idx("read-only mount")#idx("nobody")#idx("/etc/passwd")#idx("Unknown UFSD error")
 For each request mvsMF tells UFSD who the caller is: the user ID and the group
-of the authenticated user. UFSD decides about writing at the level of the
-mount, not of the file:
+of the authenticated user. UFSD takes the user number and the group numbers of
+that user ID from its files #cmd("/etc/passwd") and #cmd("/etc/group"). A user
+ID without a line in #cmd("/etc/passwd") is #cmd("nobody"), with the number
+65534, and nothing says so: that user gets only what the permissions allow to
+#cmd("nobody"), which is usually what they allow to others. How to enter users
+is in the _UFSD User's Guide_, section “Who a Program Is”.
+
+UFSD then checks three things:
 
 - A mount that is read-only (#cmd("MODE(RO)")) refuses every change with 400,
   the category 4 and the message #cmd("Read-only file system").
-- A mount with an #cmd("OWNER()") accepts changes from that user only. The
-  change of another user fails with 500, the category 10 and the message
-  #cmd("Unknown UFSD error").
-- UFSD does not check the permission bits and the owner of a file when it reads,
-  lists or writes it. The fields #cmd("mode"), #cmd("user") and #cmd("group") of
-  a listing report what the file system stores.
+- A mount with an #cmd("OWNER()") accepts changes from that user ID only.
+- Each file and directory has an owner, a group and permission bits, and they
+  are checked for reading as well as for writing, as on Unix.
 
-A file that a user makes belongs to that user. A file that exists keeps its owner
-when another user writes it.
+A refusal by the second or the third check answers 500 with the category 10 and
+the message #cmd("Unknown UFSD error"). The next sessions show it with a second
+user ID, in the variables #var("MVSMF_USER2") and #var("MVSMF_PASS2"), that has
+no line in #cmd("/etc/passwd"). The first user made the directory
+#cmd("/tmp/mvsmf-perm") without #cmd("mode"), so it is #cmd("rwxr-xr-x"), and
+now makes a file in it that only the owner may read and write:
+
+#screen(raw(read("../ex/ug-uss/u-perm-make.txt"), block: true))
+
+The second user cannot read the file:
+
+#screen(raw(read("../ex/ug-uss/u-perm-read.txt"), block: true))
+
+Nor can the second user make a file in the directory of the first:
+
+#screen(raw(read("../ex/ug-uss/u-perm-new.txt"), block: true))
+
+#note[*A defect* (mvsmf\#607): a refusal is reported as
+#cmd("Unknown UFSD error") with the status 500. The answer does not say that the
+permissions are the reason.]
+
+A file that a user makes belongs to the user number of that user. A file that
+exists keeps its owner when another user writes it. The root directory of a new
+file system belongs to one user, and only that user and the user number 0 can
+make files in it, until its permissions are changed. mvsMF cannot change them.
+See the _UFSD User's Guide_, section “Permissions of Files and Directories”.

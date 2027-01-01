@@ -300,8 +300,13 @@ limitation in @ug-data-twocpu.
       and other data sets are not affected. Restart HTTPD.],
     [A user sees only the jobs of their own], [The class #cmd("JESSPOOL") has no
       profile that gives them READ access to the others (@ug-security).],
-    [A request for a UFS file fails with 503], [UFSD is not running, or HTTPD
-      started without UFS (@ug-uss).],
+    [A request for a UFS file fails with 503], [UFSD is not running, HTTPD
+      started without UFS, or the levels do not fit: mvsMF 1.6.0 needs UFSD 2.x
+      and HTTPD 4.7.0 or later (@ug-uss-ufsd).],
+    [A request for a UFS file fails with 500 and #cmd("Unknown UFSD error")],
+      [Often UFSD refused it: the permissions of the file or a directory, or the
+      #cmd("OWNER()") of the mount. Look for the line of the user in
+      #cmd("/etc/passwd") of UFSD (@ug-uss-permissions).],
     [The download of a UFS file ends in the middle, and curl exits with 18;
       #cmd("MVSMF301E") on the console], [UFSD failed while mvsMF read the file,
       after the answer had started. The client got the bytes up to the failure

@@ -1399,8 +1399,9 @@ surfaces reach the system without them:
   #cmd("fn=job"), #cmd("fn=spool") and #cmd("fn=syslog") do follow the
   JESSPOOL rules. A release answers 404 for the endpoint.
 - *USS files.* RAKF profiles do not protect the files of the UFS. mvsMF hands
-  the user ID and the group of the caller to UFSD, and UFSD decides by the
-  permission bits of the file (@ug-uss).
+  the user ID and the group of the caller to UFSD. UFSD 2.0 maps the user ID
+  with its file #cmd("/etc/passwd") and decides by the permission bits of the
+  file and its directories (@ug-uss-permissions).
 - *The list of data set names.* The listing is not checked
   (@ug-security-dsn-match).
 - *TSO, SDSF and FTP.* They are separate interfaces. The profiles of this

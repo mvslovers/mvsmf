@@ -89,24 +89,24 @@ are the rules of HTTPD and of the security product. They are described in
 == What mvsMF Needs <ug-intro-needs>
 
 #idx("requirements")
-mvsMF runs on MVS 3.8j as a module of HTTPD. The build file of mvsMF 1.5.0
+mvsMF runs on MVS 3.8j as a module of HTTPD. The build file of mvsMF 1.6.0
 names these products as dependencies:
 
-#tab(caption: [Products that mvsMF 1.5.0 is built with])[
+#tab(caption: [Products that mvsMF 1.6.0 is built with])[
   #table(columns: (1.2in, 1.1in, 1fr),
     [Product], [Version], [Used for],
-    [HTTPD (httpd)], [4.2.0 or later], [The web server that runs mvsMF. The
-      login service needs a function that HTTPD has from 4.2.0. HTTPD 4.6.0 is
-      advised (@ug-install-httpd-login). With the UNIX file services, not
-      HTTPD 4.7.0 (@ug-install-prereq).],
+    [HTTPD (httpd)], [4.7.0 or later], [The web server that runs mvsMF. mvsMF
+      and HTTPD must be built for the same UFSD, and HTTPD 4.7.0 is the first
+      HTTPD for UFSD 2.0 (@ug-install-prereq).],
     [crypto370], [1.0.0 or later], [A library of cryptographic functions. mvsMF
       uses its base64 coding for the token of the login.],
-    [UFSD (ufsd)], [built against 1.5.1 (client library)], [The file systems
-      behind the UNIX file services. mvsMF 1.5.0 needs UFSD 1.5.x, not
-      UFSD 2.0. Run the UFSD 1.5.4 server or a later
-      1.5 level with it (@ug-install-prereq).],
+    [UFSD (ufsd)], [2.0.0 or a later 2.x level], [The file systems behind the
+      UNIX file services. A UFSD 1.x does not work (@ug-install-prereq).],
   )
 ]
+
+mvsMF 1.5.0 needs other levels: HTTPD 4.2.0 or later and UFSD 1.5.x
+(@ug-install-prereq).
 
 UFSD is needed only for the UNIX file services. If UFSD is not available, a
 request for a UNIX file is answered with the status 503, and the other services
@@ -151,9 +151,11 @@ text and numbers between a client and MVS.
   differ in a few characters, such as the square brackets, the circumflex and
   the not sign. A client can ask for the other code page of a data set
   or a file. @ug-data and @ug-uss describe how.
-- *Size of a UNIX file.* A file in a file system of UFSD cannot be larger than
-  4.06 MB: 4,259,840 bytes with the usual block size of 4096 bytes. That is a
-  limit of UFSD, not of mvsMF.
+- *Size of a UNIX file.* A file of UFSD 2.0 is limited by the room on its disk
+  and stays below 4 GB. A write through mvsMF carries the whole content in one
+  request, so the size of a request limits it first (next point). With mvsMF
+  1.5.0 and UFSD 1.5 a file cannot be larger than 4,259,840 bytes at the usual
+  block size of 4096 bytes.
 - *Size of a request.* mvsMF refuses with the status 413 a body in JSON, such as
   a create request or a console command, of more than 65,536 bytes. JCL and the
   content of a UNIX file must be less than 16 MB (16,777,216 bytes). For them the
@@ -182,6 +184,36 @@ that were typed with #cmd("curl"):
     [start it, stop it, find a problem], [@ug-ops],
     [remove mvsMF], [@ug-remove],
     [look up a word], [@ug-glossary],
+  )
+]
+
+== What Is New in mvsMF 1.6.0 <ug-intro-new-160>
+
+#idx("mvsMF 1.6", "changes")
+mvsMF 1.6.0 changes these behaviours against 1.5.0. Several of them come with
+UFSD 2.0:
+
+#tab(caption: [Changes in mvsMF 1.6.0])[
+  #table(columns: (3.4in, 1fr),
+    [Change], [Where],
+    [mvsMF needs HTTPD 4.7.0 or later, and the UNIX file services need UFSD
+      2.x. A UFSD 1.x does not work.], [@ug-install-prereq],
+    [UFSD checks the permission bits and the owner of files and directories,
+      for reading as well as for writing. A user without a line in
+      #cmd("/etc/passwd") of UFSD is #cmd("nobody").], [@ug-uss-permissions],
+    [The #cmd("mode") of a create request takes effect. Before, it had none. A
+      request with #cmd("mode") takes a path of at most 251 characters.],
+      [@ug-uss-make],
+    [A UNIX file at a path of 252 to 255 characters can be made.],
+      [@ug-uss-make],
+    [The #cmd("user") and #cmd("group") of a listing are numbers, not names.],
+      [@ug-uss-list],
+    [Without a UFSD that mvsMF can use, the UNIX file services answer 503 with
+      #cmd("UFSD not reachable or a different level"). Before, the message was
+      #cmd("UFSD subsystem not available").], [@ug-uss-ufsd],
+    [A UNIX file is no longer limited to 4,259,840 bytes.], [@ug-uss-errors],
+    [A rename of a data set to a name that no RAKF profile covers, outside the
+      user ID of the caller, is refused.], [@ug-data-rename],
   )
 ]
 

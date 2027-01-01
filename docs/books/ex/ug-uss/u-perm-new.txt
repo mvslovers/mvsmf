@@ -1,0 +1,18 @@
+$ curl -si -X POST -u "$MVSMF_USER2:$MVSMF_PASS2" \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"file"}' \
+  "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-perm/other.txt"
+HTTP/1.1 500 Internal Server Error
+Date: Fri, 01 Jan 2027 07:45:29 GMT
+Server: HTTPD Server
+X-Powered-By: MVSLOVERS
+Connection: close
+Content-Type: application/json
+Content-Length: 64
+Cache-Control: no-store
+Pragma: no-cache
+X-Content-Type-Options: nosniff
+Content-Language: en
+Set-Cookie: LtpaToken2=<token>; Path=/; HttpOnly; SameSite=Strict
+
+{"rc":8,"category":10,"reason":1,"message":"Unknown UFSD error"}

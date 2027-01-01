@@ -5,12 +5,12 @@ $ curl -s -u "$MVSMF_USER:$MVSMF_PASS" \
     {
       "name": "/tmp/mvsmf-demo/big.txt",
       "mode": "-rw-r--r--",
-      "size": 2056192,
-      "user": "SMITH",
-      "group": "USER",
+      "size": 4681728,
+      "user": "1001",
+      "group": "100",
       "links": 1,
-      "mtime": "2026-10-23T07:45:46Z",
-      "inode": 58
+      "mtime": "2027-01-01T07:45:28Z",
+      "inode": 17
     }
   ],
   "returnedRows": 1,

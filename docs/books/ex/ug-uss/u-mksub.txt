@@ -3,7 +3,7 @@ $ curl -si -X POST -u "$MVSMF_USER:$MVSMF_PASS" \
   -d '{"type":"directory","mode":"rwxr-x---"}' \
   "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-demo/notes"
 HTTP/1.1 201 Created
-Date: Fri, 23 Oct 2026 07:45:15 GMT
+Date: Fri, 01 Jan 2027 07:44:52 GMT
 Server: HTTPD Server
 X-Powered-By: MVSLOVERS
 Connection: close

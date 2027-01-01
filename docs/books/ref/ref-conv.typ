@@ -250,8 +250,8 @@ file or of a directory.
     [429], [Console: another command holds the correlation lock.],
     [500], [An error in the server, an I/O error, an abend, a denial by the
       security product, a full volume or a full file system.],
-    [503], [Console: the server is quiescing. UFS routes: the UFSD subsystem is
-      not available. Data sets, from mvsMF 1.5.0: another request kept writing
+    [503], [Console: the server is quiescing. UFS routes: UFSD is not reachable
+      or of a different level (@ref-uss-session). Data sets, from mvsMF 1.5.0: another request kept writing
       the data set, or HTTPD is stopping (@ref-ds-lock).],
   )
 ] <ref-conv-statustab>
@@ -383,7 +383,7 @@ numbers. Read #cmd("category") together with the route that sent the report.
   #table(columns: (0.55in, 1fr),
     [No.], [Use],
     [1], [UFS: a bad value of #cmd("X-IBM-Data-Type") (rc 4, reason 12), and the
-      503 for a missing UFSD subsystem.],
+      503 when UFSD is not reachable or of a different level.],
     [2], [UFS: a bad request, such as a parameter that does not fit, a name that
       is too long, a path that is not a directory or is a directory.],
     [4], [Authorization, in the data set routes. In the UFS routes: a failed
@@ -592,8 +592,9 @@ area are in its chapter.
       abandoned after 100 tries of 100 ms, that is after 10 seconds. The
       operator gets MVSMF008W.],
     [Stack of the module], [64 KB.],
-    [Size of a UFS file], [About 4.06 MB (4,259,840 bytes). This is the limit
-      of UFSD for a block size of 4096 bytes. mvsMF has no check of its own.],
+    [Size of a UFS file], [Limited by UFSD, not by mvsMF: the room on the disk,
+      and less than 4 GB (@ref-uss-limits). A write through mvsMF meets the limit
+      of the request body first.],
   )
 ] <ref-conv-limtab>
 

@@ -1,7 +1,7 @@
 $ curl -si -u "$MVSMF_USER:$MVSMF_PASS" \
   "$MVSMF_URL/zosmf/restfiles/fs?path=/tmp/mvsmf-demo/hello.txt"
 HTTP/1.1 200 OK
-Date: Fri, 23 Oct 2026 07:45:16 GMT
+Date: Fri, 01 Jan 2027 07:44:53 GMT
 Server: HTTPD Server
 X-Powered-By: MVSLOVERS
 Connection: keep-alive
@@ -19,11 +19,11 @@ Transfer-Encoding: chunked
       "name": "/tmp/mvsmf-demo/hello.txt",
       "mode": "-rw-r--r--",
       "size": 29,
-      "user": "SMITH",
-      "group": "USER",
+      "user": "1001",
+      "group": "100",
       "links": 1,
-      "mtime": "2026-10-23T07:45:15Z",
-      "inode": 61
+      "mtime": "2027-01-01T07:44:52Z",
+      "inode": 14
     }
   ],
   "returnedRows": 1,

@@ -1,11 +1,11 @@
 $ curl -si "$MVSMF_URL/zosmf/info"
 HTTP/1.1 401 Unauthorized
-Date: Fri, 23 Oct 2026 07:43:34 GMT
+Date: Fri, 01 Jan 2027 11:00:32 GMT
 Server: HTTPD Server
 X-Powered-By: MVSLOVERS
 Connection: keep-alive
 Content-Length: 0
-WWW-Authenticate: Basic realm="MVSC"
+WWW-Authenticate: Basic realm="TK5R"
 Cache-Control: no-store
 Pragma: no-cache
 X-Content-Type-Options: nosniff

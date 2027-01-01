@@ -12,7 +12,8 @@ conventions of requests and error reports are in @ref-auth and @ref-conv. The
 data set services have their own chapter, @ref-ds.
 
 The text describes mvsMF 1.6.0. The file services need UFSD 2.x (not 1.x) and
-HTTPD 4.7.0 or later. mvsMF 1.5.0 needs UFSD 1.5.x and does not work with
+HTTPD 4.7.0 or later. The recursive delete of a directory needs UFSD 2.1.0 or
+a later 2.x level. mvsMF 1.5.0 needs UFSD 1.5.x and does not work with
 UFSD 2.0\; the book of the release 1.5.0 describes it.
 
 == Endpoints <ref-uss-summary>
@@ -309,6 +310,8 @@ answer is 204 without a body.
   #cmd("Directory not empty").
 - A path that does not exist: 404, category 6,
   #cmd("File or directory not found").
+- The recursive delete needs UFSD 2.1.0 or a later 2.x level. With UFSD 2.0.0
+  it is refused.
 - The recursive delete removes the files and directories one by one, the
   content of a directory before the directory. When one removal fails, the
   delete stops with the error of UFSD, and what it removed before stays

@@ -438,9 +438,13 @@ with the message #cmd("Directory not empty"):
 #screen(raw(read("../ex/ug-uss/u-delete-busy.txt"), block: true))
 
 The header #cmd("X-IBM-Option: recursive") deletes the directory with everything
-in it. The value is exactly #cmd("recursive"):
+in it. The value is exactly #cmd("recursive"). The recursive delete needs UFSD
+2.1.0 or a later 2.x level\; with UFSD 2.0.0 it is refused. The request is:
 
 #screen(raw(read("../ex/ug-uss/u-delete-dir.txt"), block: true))
+
+A successful recursive delete answers 204 without a body, as the delete of a
+file does.
 
 The recursive delete has no confirmation and no undo. An empty directory needs
 no header. A path that does not exist answers 404.

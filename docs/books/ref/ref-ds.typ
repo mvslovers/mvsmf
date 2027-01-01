@@ -13,7 +13,7 @@ and the operator messages that these requests write are in @ref-ds-msgs. The
 _mvsMF User's Guide_ shows each task with a session.
 
 mvsMF is a clone of the z/OSMF data set service. This chapter describes what
-mvsMF 1.5.0 does.
+mvsMF 1.6.0 does.
 
 #idx("two CPUs")#idx("CPUs, two")#idx("server", "stops answering")
 #note[*A defect* (mvsmf\#709): Known limitation: on a system with two CPUs the

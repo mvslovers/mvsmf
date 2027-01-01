@@ -105,7 +105,7 @@ come in this order:
     [#cmd("zosmf_version")], [string], [#cmd("1"). The major version of mvsMF.
       Real z/OSMF sends its own level here, such as #cmd("29").],
     [#cmd("zosmf_full_version")], [string], [The version of the build of mvsMF,
-      for example #cmd("1.5.0"). It has the version only, no commit and no
+      for example #cmd("1.6.0"). It has the version only, no commit and no
       profile is needed. A development build ends in #cmd("-dev"). This
       field is the check of a release that has been deployed.],
     [#cmd("plugins")], [array], [Always empty: #cmd("[]").],

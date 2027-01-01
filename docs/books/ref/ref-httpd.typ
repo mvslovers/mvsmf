@@ -11,7 +11,8 @@ by which HTTPD picks a route, the gate in front of the route, the procedure and
 its STEPLIB, and the HTTPD messages that concern mvsMF. The text describes
 HTTPD 4.3.0. Where a function comes only with HTTPD 4.4.0, the text says so.
 mvsMF 1.6.0 needs HTTPD 4.7.0 or later, and for the UNIX file services UFSD
-2.x. mvsMF 1.5.0 needs HTTPD 4.2.0 or later\; with the UNIX file services it
+2.x. The recursive delete of a UNIX directory needs UFSD 2.1.0 or a later 2.x
+level. mvsMF 1.5.0 needs HTTPD 4.2.0 or later\; with the UNIX file services it
 needs UFSD 1.5.x and no HTTPD 4.7.0.
 
 The steps that put the lines in place are in the chapter “Installing mvsMF” of
@@ -362,7 +363,7 @@ inherited identity.
 
 #idx("HASPCKPT")#idx("HASPACE1")#idx("JES2", "checkpoint and spool")
 The jobs service opens the JES2 checkpoint and spool data sets through the C
-library (libc370 2.30.6 in mvsMF 1.5.0). The C library uses the data
+library (libc370 2.30.6 in mvsMF 1.6.0). The C library uses the data
 definitions #cmd("HASPCKPT") and #cmd("HASPACE1") when the address space has
 them. When it has not, the C library allocates the data sets
 #cmd("SYS1.HASPCKPT") and #cmd("SYS1.HASPACE") by name. A JES2 with another

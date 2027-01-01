@@ -11,8 +11,8 @@
   edition: [
     #text(font: head-font, weight: "bold", size: 11pt)[First Edition (October 2026)]
 
-    This edition applies to Version 1 Release 5 of mvsMF, the z/OSMF REST API
-    for MVS 3.8j (mvsmf 1.5.0), and to all subsequent releases and
+    This edition applies to Version 1 Release 6 of mvsMF, the z/OSMF REST API
+    for MVS 3.8j (mvsmf 1.6.0), and to all subsequent releases and
     modifications until otherwise indicated in new editions.
 
     Comments on this book may be addressed to the issue tracker of the
@@ -38,7 +38,7 @@ mvsMF needs, the diagnostic endpoint and the messages. It does not teach: the
 tasks, with sessions typed at a real mvsMF, are the subject of the companion
 volume, the _mvsMF User's Guide_.
 
-The book describes mvsMF 1.5. mvsMF is a clone of the REST interface of IBM's
+The book describes mvsMF 1.6. mvsMF is a clone of the REST interface of IBM's
 z/OSMF. It is not z/OSMF, and where it differs the text says so.
 
 == How This Book Is Organized

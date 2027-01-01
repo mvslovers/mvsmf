@@ -187,7 +187,7 @@ that mvsMF does not know gives the same answer.
 #idx("fn", "version")
 The function exists on a development build only. The answer is
 
-#screen(raw("{ \"fn\": \"version\", \"version\": \"1.5.0-dev\", \"build\": \"a1b2c3d\" }"))
+#screen(raw("{ \"fn\": \"version\", \"version\": \"1.6.0-dev\", \"build\": \"a1b2c3d\" }"))
 
 The #cmd("version") is the version of the build, with the suffix #cmd("-dev"). The #cmd("build") is the short
 identifier of the source commit that the module was built from. It ends with

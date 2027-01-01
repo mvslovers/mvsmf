@@ -772,8 +772,10 @@ echo "--- Create: a mode that cannot be read ---"
 # A "mode" mvsMF cannot read must create nothing (#731): until then "0600" and
 # 600 made a file rw-r--r-- and nine blanks one rwxrwxrwx, all with 201.
 listed_mode() {	# listed_mode <name>: the mode in WORK_DIR, or "absent"
+	local name="$1"
+
 	curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restfiles/fs?path=${WORK_DIR}" \
-		| jq -r --arg n "$1" '[.items[] | select(.name == $n) | .mode][0] // "absent"'
+		| jq -r --arg n "$name" '[.items[] | select(.name == $n) | .mode][0] // "absent"'
 }
 
 create_bad() {	# create_bad <name> <type> <"mode" as JSON> <label>
@@ -834,10 +836,15 @@ create_lines() {	# create_lines <name> <Content-Type header> <mode> <status> <wa
 	cleanup "$path"
 }
 
-create_lines "lines-ok"    "Content-Type: application/json" "rw-------" 201 "-rw-------" "mode after a line break"
-create_lines "lines-bad"   "Content-Type: application/json" "0600"      400 "absent"     "unreadable mode after a line break"
-create_lines "lines-ok-n"  "Content-Type:"                  "rw-------" 201 "-rw-------" "no Content-Type, line break"
-create_lines "lines-bad-n" "Content-Type:"                  "0600"      400 "absent"     "no Content-Type, unreadable mode"
+PRIVATE="rw-------"
+PRIVATE_LISTED="-rw-------"
+GONE="absent"
+JSON_TYPE="Content-Type: application/json"
+
+create_lines "lines-ok"    "$JSON_TYPE"    "$PRIVATE" 201 "$PRIVATE_LISTED" "mode after a line break"
+create_lines "lines-bad"   "$JSON_TYPE"    "0600"     400 "$GONE"           "unreadable mode after a line break"
+create_lines "lines-ok-n"  "Content-Type:" "$PRIVATE" 201 "$PRIVATE_LISTED" "no Content-Type, line break"
+create_lines "lines-bad-n" "Content-Type:" "0600"     400 "$GONE"           "no Content-Type, unreadable mode"
 
 echo ""
 echo "--- Create: a mode and the path length ---"

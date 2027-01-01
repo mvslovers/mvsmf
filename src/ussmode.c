@@ -41,9 +41,8 @@ read_perm(const char *value, unsigned int *out)
 {
 	static const char given[] = "rwxrwxrwx";
 	unsigned int perm = 0;
-	int i;
 
-	for (i = 0; i < 9; i++) {
+	for (int i = 0; i < 9; i++) {
 		perm <<= 1;
 		if (value[i] == given[i]) {
 			perm |= 1;

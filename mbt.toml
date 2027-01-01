@@ -410,6 +410,13 @@ rent = false          # mbtcheck.h keeps file-static counters
 [test.TSTDSLK]
 rent = false          # mbtcheck.h keeps file-static counters
 
+# TSTUSSRC: #607 — the return codes UFSD 2.0 added (permission refused above
+# all) were answered "500 Unknown UFSD error". Portable C (`mbt test`); the TU
+# #includes src/ussrc.c so it drives the real table ussapi.c answers with -- do
+# not list ussrc.c here.
+[test.TSTUSSRC]
+rent = false          # mbtcheck.h keeps file-static counters
+
 # ── SMP4 distribution ────────────────────────────────────
 # `mbt package` renders the install package from this; `mbt dist` alone
 # re-renders it. ufsd is the reference implementation -- this block follows it

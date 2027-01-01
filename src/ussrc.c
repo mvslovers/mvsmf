@@ -31,11 +31,24 @@
 // the reference has no equivalent state to provoke -- so it followed the rule
 // the other rows follow rather than becoming a second exception. Category 4
 // still separates it from the other bad requests. The row is reachable: a UFSD
-// mount is read-only unless MODE=RW is given (ufsd#cmd.c, ufsd#cfg.c), and every
-// write on it (mkdir, rmdir, remove, open for write, write) answers 68 from
-// ufsd_check_write() (ufsd#fil.c). The same function answers 72, an owner
-// mismatch on a RW mount, which this table does not know: it takes the default
-// row, 500.
+// mount is read-only unless MODE=RW is given, and every write on it (mkdir,
+// rmdir, remove, open for write, write) answers 68.
+//
+// A refused access (#607) is UFSD_RC_EACCES -- the permission bits of a file or
+// directory, or a mount with OWNER() that belongs to somebody else -- or
+// UFSD_RC_PERM, an operation only the owner or uid 0 may do. Both answer 500
+// with category 4, what a data set the caller may not open answers: measured
+// on the reference for data sets (#228, see CATEGORY_AUTHORIZATION), not for
+// USS files. 403 is not a z/OSMF status (#250), and 401 would make a client ask
+// for a password it already has right.
+//
+// The other codes of UFSD 2.0, most of which no request of mvsMF can provoke
+// today:
+//   BUSY        a mount point cannot be removed: like NOTEMPTY, 400, conflict
+//   LOOP        more than 8 symbolic links in one path: the path is at fault
+//   XDEV        rename or link across two file systems: the request is at fault
+//   MLINK       a file system limit, answered like NOINODES
+//   WOULDBLOCK  a lock held by another: 503, the one status that says "later"
 //
 
 #ifdef __MVS__
@@ -57,6 +70,13 @@ ufsd_rc_to_http(int rc)
 	case UFSD_RC_NOTEMPTY:    return 400;  /* not 409: not a z/OSMF status */
 	case UFSD_RC_NAMETOOLONG: return 400;  /* not 414: not a z/OSMF status */
 	case UFSD_RC_ROFS:        return 400;  /* not 403: not a z/OSMF status */
+	case UFSD_RC_EACCES:      return 500;  /* not 403: not a z/OSMF status */
+	case UFSD_RC_PERM:        return 500;  /* not 403: not a z/OSMF status */
+	case UFSD_RC_BUSY:        return 400;  /* not 409: not a z/OSMF status */
+	case UFSD_RC_LOOP:        return 400;
+	case UFSD_RC_XDEV:        return 400;
+	case UFSD_RC_MLINK:       return 500;
+	case UFSD_RC_WOULDBLOCK:  return 503;
 	default:                  return 500;
 	}
 }
@@ -79,6 +99,13 @@ ufsd_rc_to_category(int rc)
 	case UFSD_RC_NOTEMPTY:    return 4;  /* conflict  */
 	case UFSD_RC_NAMETOOLONG: return 2;  /* bad request */
 	case UFSD_RC_ROFS:        return 4;  /* forbidden */
+	case UFSD_RC_EACCES:      return 4;  /* authorization */
+	case UFSD_RC_PERM:        return 4;  /* authorization */
+	case UFSD_RC_BUSY:        return 4;  /* conflict  */
+	case UFSD_RC_LOOP:        return 2;  /* bad request */
+	case UFSD_RC_XDEV:        return 2;  /* bad request */
+	case UFSD_RC_MLINK:       return 8;  /* resource  */
+	case UFSD_RC_WOULDBLOCK:  return 8;  /* resource  */
 	default:                  return 10; /* server    */
 	}
 }
@@ -102,6 +129,13 @@ ufsd_rc_message(int rc)
 	case UFSD_RC_NOTEMPTY:    return "Directory not empty";
 	case UFSD_RC_NAMETOOLONG: return "Path name too long";
 	case UFSD_RC_ROFS:        return "Read-only file system";
+	case UFSD_RC_EACCES:      return "Permission denied";
+	case UFSD_RC_PERM:        return "Operation not permitted";
+	case UFSD_RC_BUSY:        return "Resource is in use";
+	case UFSD_RC_LOOP:        return "Too many levels of symbolic links";
+	case UFSD_RC_XDEV:        return "Not the same file system";
+	case UFSD_RC_MLINK:       return "Too many links";
+	case UFSD_RC_WOULDBLOCK:  return "Resource is locked";
 	default:                  return "Unknown UFSD error";
 	}
 }

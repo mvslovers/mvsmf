@@ -1,0 +1,26 @@
+$ printf 'OLD CONTENT\n' |
+  curl -s -u "$MVSMF_USER:$MVSMF_PASS" -X PUT \
+  -H 'Content-Type: text/plain' --data-binary @- \
+  -w 'HTTP %{http_code}\n' \
+  "$MVSMF_URL/zosmf/restfiles/ds/$MVSMF_USER.DEMO.PDS(BIG)"
+HTTP 204
+$ for i in $(seq 1 60); do echo "LINE $i"; sleep 2; done |
+  curl -si -u "$MVSMF_USER:$MVSMF_PASS" -X PUT \
+  -H 'Content-Type: text/plain' -H 'Expect:' -T - \
+  -w '\n%{time_total} seconds\n' \
+  "$MVSMF_URL/zosmf/restfiles/ds/$MVSMF_USER.DEMO.PDS(BIG)"
+HTTP/1.1 500 Internal Server Error
+Date: Fri, 01 Jan 2027 13:36:51 GMT
+Server: HTTPD Server
+X-Powered-By: MVSLOVERS
+Connection: close
+Content-Type: application/json
+Content-Length: 69
+Cache-Control: no-store
+Pragma: no-cache
+X-Content-Type-Options: nosniff
+Content-Language: en
+Set-Cookie: LtpaToken2=<token>; Path=/; HttpOnly; SameSite=Strict
+
+{"rc":8,"category":6,"reason":3,"message":"Error reading chunk size"}
+31.996685 seconds

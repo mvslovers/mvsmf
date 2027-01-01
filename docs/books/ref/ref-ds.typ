@@ -652,6 +652,15 @@ writing gives the same answers, with #cmd("MVSMF114E") (@ref-ds-lock). Other fai
 #cmd("Error writing the last block"). A failure to get storage answers
 #cmd("500") (reason 2, #cmd("Memory allocation failed")).
 
+=== A Body That Is Cut Off <ref-ds-write-cut>
+
+#idx("upload", "cut off")#idx("upload", "slow")
+A write whose body does not arrive, because the connection is lost or a limit of
+@ref-conv-bodywait is reached, answers #cmd("500") (reason 3). If not one record
+had arrived, the data set or member is as it was. Otherwise it holds the records
+written so far, and the previous content is gone. A member that did not exist
+before can be left behind empty. Send the whole body again.
+
 === The Response <ref-ds-write-resp>
 
 The success is #cmd("204") with the content type #cmd("application/json") and no
@@ -681,9 +690,11 @@ of a member.
   which they arrived\; mvsMF keeps this order for up to 32 waiting writers over
   all data sets. There is no order between mvsMF and another program.
 - A waiting request occupies a worker of HTTPD.
-- A client that stops sending is given up after 10 seconds (#cmd("MVSMF007W")).
-  A client that keeps sending, however slowly, holds the lock until its upload
-  is complete.
+- A slow upload holds up every other writer of the data set. A client that is
+  too slow is cut off (@ref-conv-bodywait, #cmd("MVSMF007W")), and the lock is
+  free then.
+- mvsMF sets no upper limit on the size of a data set or member upload or on its
+  total duration. The lock is held as long as the upload runs.
 - A lost connection or an abend of the request releases the lock
   (#cmd("MVSMF917I") after an abend).
 

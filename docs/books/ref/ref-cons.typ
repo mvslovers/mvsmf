@@ -718,8 +718,8 @@ not the shape of the data set and job requests.
     [#cmd("400")], [1], [14], [issue],
       [Incorrect console name. The length must be greater than 1 and less than 9.],
     [#cmd("400")], [1], [12], [issue],
-      [The body of the request is not in JSON format. Cause: the body is missing or
-       could not be read.],
+      [The body of the request is not in JSON format. Cause: the body is missing,
+       could not be read, or did not arrive in time (@ref-conv-bodywait).],
     [#cmd("413")], [1], [12], [issue],
       [The request body is too large.],
     [#cmd("500")], [8], [1], [issue],

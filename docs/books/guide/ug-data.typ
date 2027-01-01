@@ -173,6 +173,55 @@ exist, and replaced if it does. The library must exist.
 A #cmd("PUT") to the name of a PDS without a member is refused with the status
 #cmd("400"). The message tells to use the form with the member.
 
+== A Slow Upload <ug-data-slow>
+
+#idx("upload", "slow")#idx("slow upload")#idx("timeout", "upload")#idx("MVSMF007W")
+From mvsMF 1.6.0, the time that a request waits for its body is limited. This
+applies to every upload, also to a UNIX file and to a job. A request is given up
+when one of three limits is reached:
+
+- the client sends nothing for about 10 seconds,
+- the client stays below about 4 KB/s and has used up about 30 seconds of
+  waiting (at 2000 bytes a second that takes about a minute),
+- the waiting of the request adds up to about 30 minutes.
+
+Before mvsMF 1.6.0, only the first limit existed. Only the waiting for the
+client counts, not the time that the server needs for the data. On a busy system
+a cut-off can come later by the clock.
+
+#idx("upload", "size and duration")
+*mvsMF sets no upper limit on the size of a data set or member upload or on its
+total duration.* The limits bound the waiting for the client only. An upload
+that keeps the server busy can run longer than 30 minutes.
+
+In the next session, the member #cmd("BIG") first gets one line. Then a loop
+sends one short line every two seconds, far below 4 KB/s. The option
+#cmd("-T -") makes curl send what the loop writes:
+
+#screen(raw(read("../ex/ug-data/d-put-slow.txt"), block: true))
+
+The answer comes after 32 seconds with the status #cmd("500"), and the server
+closes the connection. curl sends the body of a pipe in chunks, and the message
+says that mvsMF was waiting for the next one. For a file that is sent with its
+length, the message is #cmd("Error reading data"). The console shows
+#cmd("MVSMF007W RECEIVE TIMED OUT AFTER 601 RETRIES").
+
+The old line is gone. The member holds the lines that had arrived:
+
+#screen(raw(read("../ex/ug-data/d-put-slow-get.txt"), block: true))
+
+- *Check the status of every upload.* After a cut-off, send the whole content
+  again. When not one record had arrived, the data set is as it was. A new
+  member can be left behind empty.
+- *Send a file, not a slow pipe.* When a program produces the content slowly,
+  write its output to a file first, and upload that file.
+- *On a line slower than 4 KB/s,* a large upload does not get through, but a
+  small one can. At 2000 bytes a second, about 100 KB arrive before the
+  cut-off.
+
+The _mvsMF Reference_ gives the exact limits and the answer of every request,
+under "Waiting for the Request Body".
+
 == When Another Request Is Writing <ug-data-busy>
 
 #idx("503", "data set in use")#idx("upload", "concurrent")#idx("concurrent uploads")
@@ -189,7 +238,8 @@ again when the other write has ended.
 
 In the next session, a first terminal uploads the member #cmd("BIG") slowly. The
 loop sends one line a second for 25 seconds, and #cmd("-T -") makes curl send
-what the loop writes. The session shows the answer, which arrives at the end:
+what the loop writes. That stays within the limits of @ug-data-slow. The session
+shows the answer, which arrives at the end:
 
 #screen(raw(read("../ex/ug-data/d-busy-slow.txt"), block: true))
 
@@ -208,9 +258,10 @@ When the first upload has ended, the same write goes through:
 #screen(raw(read("../ex/ug-data/d-busy-again.txt"), block: true))
 
 - *The data set is taken as long as the write lasts*, also while the body is
-  still on its way. A client that stops sending is given up after 10 seconds. A
-  client that keeps sending, however slowly, keeps the data set until its upload
-  is complete.
+  still on its way. A client that is too slow is cut off (@ug-data-slow), and
+  the data set is free then. mvsMF sets no upper limit on the size of such an
+  upload or on its total duration, and the data set stays taken as long as it
+  runs.
 - *Send many members of one library one after the other.* A script that sends
   them in parallel has to repeat the requests that get #cmd("503"). Uploads
   into different data sets do not wait for each other.

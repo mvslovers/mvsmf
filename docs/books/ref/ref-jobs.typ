@@ -512,7 +512,8 @@ although JES2 has taken the job.
     [An #cmd("X-IBM-Intrdr-") header has another value], [400], [6], [8], [3],
       [#cmd("Invalid internal reader parameters")],
     [The body cannot be read: the request has no #cmd("Content-Length") and is
-      not chunked, the length is malformed, or the client stops sending],
+      not chunked, the length is malformed, or the client stops sending or sends
+      too slowly (@ref-conv-bodywait)],
       [400], [6], [8], [4], [#cmd("Failed to read request content")],
     [A body in JSON has more than 65,536 bytes], [413], [6], [8], [0],
       [#cmd("The request body is too large")],

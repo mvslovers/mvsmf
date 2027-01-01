@@ -164,7 +164,9 @@ text and numbers between a client and MVS.
   content of a UNIX file must be less than 16 MB (16,777,216 bytes). For them the
   free storage of the address space of HTTPD is the more likely limit: a body
   that does not fit is answered with the status 500. The content of a data set
-  is written record by record and has no such limit.
+  is written record by record: mvsMF sets no upper limit on the size of a data
+  set or member upload or on its total duration. It limits only how long it
+  waits for a slow client (@ug-data-slow).
 
 == Finding a Task <ug-intro-tasks>
 
@@ -199,6 +201,12 @@ UFSD 2.0:
 #tab(caption: [Changes in mvsMF 1.6.0])[
   #table(columns: (3.4in, 1fr),
     [Change], [Where],
+    [A slow upload is cut off: a client that stays below about 4 KB/s, after
+      about 30 seconds if it sends next to nothing, and later the closer it
+      comes to 4 KB/s. No request waits more than about 30 minutes for its
+      body. Before, only 10 seconds without a byte ended it. Data set and member
+      uploads have no upper limit on their size or total duration.],
+      [@ug-data-slow],
     [mvsMF needs HTTPD 4.7.0 or later, and the UNIX file services need UFSD
       2.x. A UFSD 1.x does not work.], [@ug-install-prereq],
     [The recursive delete of a UNIX directory needs UFSD 2.1.0 or a later 2.x

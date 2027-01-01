@@ -136,22 +136,22 @@ drive(struct client *c, int piece, int *gave_up)
 	char buf[256];
 	long got = 0;
 
+	int n = 1;
+
 	*gave_up = 0;
-	while (got < c->total) {
+	/* ends at the last byte, on a close (0) or on a give-up (-1) */
+	while (n > 0 && got < c->total) {
 		long left = c->total - got;
 		int want = left < piece ? (int)left : piece;
-		int n = piece == 1
+
+		n = piece == 1
 			? recv_body_all(c, &ops, &state, buf, 1)
 			: recv_body_some(c, &ops, &state, buf, want);
-
 		if (n < 0) {
 			*gave_up = 1;
-			break;
+		} else {
+			got += n;
 		}
-		if (n == 0) {
-			break;
-		}
-		got += n;
 	}
 
 	return got;
@@ -165,13 +165,13 @@ expect_cut(struct client *c, int piece, long after_sec, long within_sec,
 
 	(void)drive(c, piece, &gave_up);
 
-	sprintf(msg, "%s: given up", what);
+	snprintf(msg, sizeof(msg), "%s: given up", what);
 	CHECK(gave_up, msg);
-	sprintf(msg, "%s: after %ld s, expected %ld..%ld s", what,
+	snprintf(msg, sizeof(msg), "%s: after %ld s, expected %ld..%ld s", what,
 		c->now / WAITS_PER_SEC, after_sec, within_sec);
 	CHECK(c->now >= after_sec * WAITS_PER_SEC &&
 		c->now <= within_sec * WAITS_PER_SEC, msg);
-	sprintf(msg, "%s: reported once", what);
+	snprintf(msg, sizeof(msg), "%s: reported once", what);
 	CHECK_EQ(c->giveups, 1, msg);
 }
 
@@ -181,10 +181,10 @@ expect_through(struct client *c, int piece, const char *what)
 	int gave_up;
 	long got = drive(c, piece, &gave_up);
 
-	sprintf(msg, "%s: %ld of %ld bytes, %ld s", what, got, c->total,
+	snprintf(msg, sizeof(msg), "%s: %ld of %ld bytes, %ld s", what, got, c->total,
 		c->now / WAITS_PER_SEC);
 	CHECK(!gave_up && got == c->total, msg);
-	sprintf(msg, "%s: nothing reported", what);
+	snprintf(msg, sizeof(msg), "%s: nothing reported", what);
 	CHECK_EQ(c->giveups, 0, msg);
 }
 

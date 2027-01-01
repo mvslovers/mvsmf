@@ -299,6 +299,13 @@ rent = false          # mbtcheck.h keeps file-static counters
 [test.TSTUSSMK]
 rent = false          # mbtcheck.h keeps file-static counters
 
+# TSTUSSMD: #731 — a "mode" of POST /zosmf/restfiles/fs/<path> that cannot be read
+# was answered like no "mode" at all, so "0600" created a world-readable file with
+# 201. Portable C (`mbt test`); the TU #includes src/ussmode.c so it drives the
+# real reader ussCreateHandler runs — do not list ussmode.c here.
+[test.TSTUSSMD]
+rent = false          # mbtcheck.h keeps file-static counters
+
 # TSTBODY: #412 — a request body with a Content-Length is allocated once, at
 # its size; doubling asked a fragmented region for 128 KB to hold 72 KB. And a
 # failure the server caused drains the body, or TCP resets the answer away.

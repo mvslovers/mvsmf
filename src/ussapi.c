@@ -16,6 +16,7 @@
 #include "ussstat.h"
 #include "ussrdel.h"
 #include "ussmkfil.h"
+#include "ussmode.h"
 #include "httpcgi.h"
 
 /* The reference refuses X-IBM-Data-Type: record on /restfiles/fs (measured,
@@ -1136,33 +1137,6 @@ quit:
 }
 
 //
-// Parse a Unix permission string like "rwxr-xr-x" into an octal value.
-// Returns 0 with *perm set (0 for "---------"), or -1 when the string is not
-// nine characters long.
-//
-
-__asm__("\n&FUNC    SETC 'uss_parse_mode'");
-static int
-uss_parse_mode(const char *mode_str, unsigned int *out)
-{
-	unsigned int perm = 0;
-	int i;
-
-	if (!mode_str || strlen(mode_str) != 9) return -1;
-
-	// Each triple: [rwx-][rwx-][rwx-] → owner, group, other
-	for (i = 0; i < 9; i++) {
-		perm <<= 1;
-		if (mode_str[i] != '-') {
-			perm |= 1;
-		}
-	}
-
-	*out = perm;
-	return 0;
-}
-
-//
 // Simple JSON string extraction for ussCreateHandler.
 // Operates on EBCDIC string (body already converted).
 // Returns 0 on success, -1 if key not found.
@@ -1261,6 +1235,8 @@ static const USS_MKFIL_OPS uss_mkfil_ops = {
 // - type "file" → uss_create_file(): ufs_fopen("w") + ufs_fclose()
 // - mode is optional; without it UFSD gives a file rw-r--r--, a directory
 //   rwxr-xr-x
+// - A "mode" that cannot be read is refused (400) before anything is created,
+//   see uss_body_mode()
 // - A "mode" sent is set with ufs_set_create_perm() before the create
 // - A "mode" with a path longer than 251 characters is refused (400): libufs
 //   has no room for it there, see uss_mode_fits()
@@ -1277,8 +1253,8 @@ int ussCreateHandler(Session *session)
 	char *body = NULL;
 	size_t body_len = 0;
 	char type_str[16] = {0};
-	char mode_str[16] = {0};
 	unsigned int perm = 0;
+	int mode_rc = USS_MODE_NONE;
 	int has_mode = 0;
 	UFS *ufs = NULL;
 	UFSDDESC *dd = NULL;
@@ -1337,15 +1313,20 @@ int ussCreateHandler(Session *session)
 	}
 
 	// Parse optional "mode" field
-	if (uss_extract_json_string(body, "mode", mode_str, sizeof(mode_str)) == 0) {
-		has_mode = (uss_parse_mode(mode_str, &perm) == 0);
-	}
+	mode_rc = uss_body_mode(body, &perm);
+	has_mode = (mode_rc == USS_MODE_SET);
 
 	if (free_body) free(body);
 	body = NULL;
 
 	// Before anything is created: never answer 201 with a mode that was
 	// not applied.
+	if (mode_rc == USS_MODE_BAD) {
+		return sendErrorResponse(session, 400, 2, 8, 1,
+			"Invalid 'mode': must be a permission string like 'rwxr-xr-x'",
+			NULL, 0);
+	}
+
 	if (!uss_mode_fits(abspath, has_mode)) {
 		return sendErrorResponse(session, 400, 2, 8, 1,
 			"Path name too long to set a mode", NULL, 0);

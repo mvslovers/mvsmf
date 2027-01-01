@@ -22,6 +22,10 @@ GET /zosmf/restfiles/fs?path=<filepath>
 |-------------------|----------|---------|-------------|
 | `X-IBM-Max-Items` | No       | 1000    | Maximum items to return. 0 = unlimited |
 
+A directory the caller may not read is refused (500, `category` 4); it is not
+answered as a file. The attributes of a file can be listed without read
+permission on the file itself.
+
 ## Response (200 OK)
 
 ```json
@@ -89,6 +93,7 @@ listed without the header, answers 200 with `moreRows: true`.
 | 400    | The path of a file has 256 characters or more (`Path too long`) |
 | 404    | Path not found |
 | 404    | File not found (the path names no file or directory) |
+| 500    | Permission denied (`category` 4), see [Identity and permissions](../README.md#identity-and-permissions) |
 | 503    | UFSD not reachable or a different level |
 
 ## Examples

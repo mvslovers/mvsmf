@@ -135,6 +135,7 @@ with **400**, and so does mvsMF. It used to fall back to text.
 | 400    | `X-IBM-Data-Type: record` (`category` 1, `reason` 12) |
 | 404    | File not found |
 | 400    | Path name too long |
+| 500    | Permission denied (`category` 4), see [Identity and permissions](../README.md#identity-and-permissions) |
 | 500    | I/O error before the reply starts (the file cannot be opened) |
 | 500    | `fileEncoding` names a code page other than IBM-037 or IBM-1047 (`category` 16, `rc` 121) |
 | 503    | UFSD not reachable or a different level |

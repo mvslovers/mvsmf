@@ -163,6 +163,27 @@ USS paths.
 | POST | [`/zosmf/restfiles/fs/{filepath}`](uss/create.md) | Create file or directory |
 | DELETE | [`/zosmf/restfiles/fs/{filepath}`](uss/delete.md) | Delete file or directory |
 
+### Identity and permissions
+
+A USS request acts as the user it was authenticated as. UFSD maps that user ID
+to a uid and gid through `/etc/passwd` and `/etc/group` of its root file
+system; a user without a line there is `nobody`. What the permission bits of
+files and directories, and the `OWNER()` of a mount, allow is decided by UFSD.
+
+A request UFSD refuses answers **500** with `category` 4 and the message
+`Permission denied` (or `Operation not permitted`, for what only the owner or
+uid 0 may do):
+
+```json
+{"rc":8,"category":4,"reason":1,"message":"Permission denied"}
+```
+
+500 is what a data set the caller may not open answers too; z/OSMF has no 403.
+
+If the session cannot be set to the user of the request, nothing in the file
+system is touched and the answer is 500 `The UFS user of the request could not
+be set` (`category` 10, operator message `MVSMF302E`).
+
 ## Console Services (`/zosmf/restconsoles`)
 
 | Method | Path | Description |

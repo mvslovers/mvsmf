@@ -608,7 +608,8 @@ bytes comes with mvsMF 1.5.0.
 
 Before it answers 413, mvsMF reads a body of up to 1 MB (1,048,576 bytes) to its
 end. A longer body it may not read to the end. The client can then see the
-connection reset instead of the 413.
+connection reset instead of the 413. The same holds for the body of a data set
+or member write that mvsMF refuses with 400 (@ref-ds-refused).
 
 #note[*HTTPD before 4.5.0* answers a POST with a #cmd("Content-Length") of 4000
 bytes or more itself, before mvsMF gets the request: status 413,

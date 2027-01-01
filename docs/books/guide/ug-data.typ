@@ -173,6 +173,23 @@ exist, and replaced if it does. The library must exist.
 A #cmd("PUT") to the name of a PDS without a member is refused with the status
 #cmd("400"). The message tells to use the form with the member.
 
+#idx("write", "refused")#idx("record mode", "write")#idx("direct access data set")
+From mvsMF 1.6.0, two more writes are refused with #cmd("400"), and nothing is
+changed:
+
+- A write with the header #cmd("X-IBM-Data-Type: record"), on a data set or a
+  member. The message is
+  #cmd("Record mode (X-IBM-Data-Type: record) is not supported for writing; use X-IBM-Data-Type: binary or text").
+  Send the data as text, or in binary mode (@ug-data-binary).
+- A write to a direct access data set (#cmd("DSORG=DA") or #cmd("DAU")), in any
+  mode. The message is
+  #cmd("Writing to a direct access data set (DSORG=DA) is not supported").
+
+Up to mvsMF 1.5.0 both were accepted. A write in record mode stored something
+else than was sent, or left the data set empty. A write to a direct access data
+set replaced its records. The _mvsMF Reference_ lists the details under
+“Refused Writes”.
+
 == A Slow Upload <ug-data-slow>
 
 #idx("upload", "slow")#idx("slow upload")#idx("timeout", "upload")#idx("MVSMF007W")
@@ -503,7 +520,7 @@ padding of the record. The command pipes the answer to #cmd("od") and keeps its
 first two lines, 32 bytes, because the bytes are not text. The answer has the
 content type #cmd("application/octet-stream"). The _mvsMF Reference_ describes
 the third type, #cmd("record"), which puts a length of four bytes before each
-record.
+record. It is for reading only (@ug-data-write).
 
 *Change from mvsMF 1.3.0:* a read with the type #cmd("record") of a data set or
 member of the record format V, VB, VS or VBS is refused with #cmd("400"). Version

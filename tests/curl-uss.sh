@@ -765,6 +765,9 @@ create_mode "mode-f-600" "file" "rw-------" "-rw-------" "file with rw-------"
 create_mode "mode-f-000" "file" "---------" "----------" "file with ---------"
 create_mode "mode-d-none" "$DIRTYPE" "-" "drwxr-xr-x" "directory without mode"
 create_mode "mode-d-700" "$DIRTYPE" "rwx------" "drwx------" "directory with rwx------"
+# The letters count in either case: IBM's file example is uppercase.
+create_mode "mode-f-upper" "file" "RWXRW-RW-" "-rwxrw-rw-" "file with RWXRW-RW-"
+create_mode "mode-d-upper" "$DIRTYPE" "RWXRW-RW-" "drwxrw-rw-" "directory with RWXRW-RW-"
 
 echo ""
 echo "--- Create: a mode that cannot be read ---"
@@ -806,6 +809,7 @@ for t in file "$DIRTYPE"; do
 	create_bad "bad-type"  "$t" '"drwx------"'  "drwx------"
 	create_bad "bad-blank" "$t" '"         "'   "nine blanks"
 	create_bad "bad-chars" "$t" '"rwsr-xr-x"'   "rwsr-xr-x"
+	create_bad "bad-upper" "$t" '"WR-------"'   "WR-------"
 	create_bad "bad-short" "$t" '"rw------"'    "of eight characters"
 	create_bad "bad-long"  "$t" '"rw-------x"'  "of ten characters"
 	create_bad "bad-huge"  "$t" '"rw-------rw-------"' "of 18 characters"

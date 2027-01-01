@@ -64,6 +64,11 @@ main(void)
 	readable("{ \"mode\" :\t\"rw-r-----\" }", 0640);
 	readable("{\"mode\"\r\n:\r\n\"rw-------\"}", 0600);
 
+	/* The letters count in either case: IBM's file example is uppercase. */
+	readable("{\"type\":\"file\",\"mode\":\"RWXRW-RW-\"}", 0766);
+	readable("{\"mode\":\"RW-------\"}", 0600);
+	readable("{\"mode\":\"rWxR-xr-X\"}", 0755);
+
 	/* The strings of the issue. */
 	refused("{\"type\":\"file\",\"mode\":\"0600\"}");
 	refused("{\"type\":\"file\",\"mode\":\"drwx------\"}");
@@ -80,7 +85,9 @@ main(void)
 	refused("{\"mode\":\"rrr------\"}");
 	refused("{\"mode\":\"rws------\"}");
 	refused("{\"mode\":\"rwxrwxrwt\"}");
-	refused("{\"mode\":\"RWXRW-RW-\"}");
+	refused("{\"mode\":\"WR-------\"}");
+	refused("{\"mode\":\"--R------\"}");
+	refused("{\"mode\":\"RWXRWXRWT\"}");
 	refused("{\"mode\":\"rw- --- -\"}");
 	refused("{\"mode\":\"rw-----\\\"\"}");
 

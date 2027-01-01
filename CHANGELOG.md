@@ -38,8 +38,9 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
   ignored the value (`"0600"` and `600` gave the default permissions) or took
   every character other than `-` as a permission (nine blanks gave
   `rwxrwxrwx`). The value must be a string of nine characters, three times `r`,
-  `w` and `x` in this order with `-` for a permission that is not given;
-  uppercase letters are refused too. A request without `mode` is unchanged.
+  `w` and `x` in this order with `-` for a permission that is not given. The
+  letters count in either case (`RWXRW-RW-`). A request without `mode` is
+  unchanged.
 
 ### Fixed
 

@@ -25,7 +25,8 @@
  * @brief Read the "mode" of a create request.
  *
  * Readable is a JSON string of nine characters, three times "rwx" with "-"
- * for each permission that is not given, for example "rwxr-x---".
+ * for each permission that is not given, for example "rwxr-x---". The letters
+ * count in either case.
  *
  * @param body  The request body as a C string, already in EBCDIC.
  * @param perm  Out: the bits, 0 to 0777; written on USS_MODE_SET only.

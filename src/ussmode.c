@@ -30,21 +30,23 @@ skip_blanks(const char *p)
 	return p;
 }
 
-// The value behind the opening quote: exactly "rwxrwxrwx" with '-' for a bit
-// that is not given, then the closing quote. The NUL of a body that ends early
-// matches neither, so nothing behind it is looked at.
+// The value behind the opening quote: exactly "rwxrwxrwx", each letter in
+// either case, with '-' for a bit that is not given, then the closing quote. The
+// NUL of a body that ends early matches none of them, so nothing behind it is
+// looked at.
 #ifdef __MVS__
 __asm__("\n&FUNC    SETC 'uss_md_perm'");
 #endif
 static int
 read_perm(const char *value, unsigned int *out)
 {
-	static const char given[] = "rwxrwxrwx";
+	static const char lower[] = "rwxrwxrwx";
+	static const char upper[] = "RWXRWXRWX";
 	unsigned int perm = 0;
 
 	for (int i = 0; i < 9; i++) {
 		perm <<= 1;
-		if (value[i] == given[i]) {
+		if (value[i] == lower[i] || value[i] == upper[i]) {
 			perm |= 1;
 		} else if (value[i] != '-') {
 			return USS_MODE_BAD;

@@ -1029,11 +1029,14 @@ keeps its old name. Nothing is written to the console for these refusals.
   )
 ]
 
-The caller needs UPDATE access to the catalog of the new name, in the class
-#cmd("DATASET"). A catalog that no profile covers needs no authority. As
-delivered, TK5 Update 6 and MVS/CE give an ordinary user no update access to the
-master catalog. So on these systems such a user cannot rename a data set from a
-user catalog to a name whose first qualifier has no catalog alias.
+The caller needs ALTER access to the new name and UPDATE access to the catalog
+of the new name, both in the class #cmd("DATASET"). The access to the name is
+checked first, and without it the request is refused as in @ref-ds-denied, with
+the detail of that refusal. A catalog that no profile covers needs no authority.
+As delivered, TK5 Update 6 and MVS/CE give an ordinary user no update access to
+the master catalog, and normally no ALTER access to a name that belongs there.
+So on these systems such a user cannot rename a data set from a user catalog to
+a name whose first qualifier has no catalog alias.
 
 #idx("restriction", "rename to another catalog")
 A data set cannot be moved to another catalog in these cases, by an
@@ -1049,9 +1052,9 @@ administrator either:
 
 Within one catalog such a data set is renamed as before (@ref-ds-idcams).
 
-#note[*mvsMF 1.5.0* does not make these refusals. There a rename to a name of
-another catalog can answer #cmd("204") and leave the data set reachable under
-neither name: it is on the volume under the new name, and its catalog entry is
+#note[*mvsMF 1.5.0* does not make the refusals of this table. There a rename to
+a name of another catalog can answer #cmd("204") and leave the data set
+reachable under neither name: it is on the volume under the new name, and its catalog entry is
 in the catalog of the old name. This happens when the caller may not update the
 catalog of the new name, and in cases of the list above. Before 1.5.0 this was
 so for every data set, or the rename failed. A later release does not repair

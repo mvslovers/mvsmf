@@ -234,21 +234,37 @@ free(body);
 its own TU, with the libufs calls injected through `USS_DEL_OPS`, so the host
 test drives the real one; `ussapi.c` supplies the services (`uss_del_*`).
 
-- Every child path is built into a `UFS_PATH_MAX` (256) buffer and measured
-  first. A path of 256 characters or more stops the walk with
-  `UFSD_RC_NAMETOOLONG` (400, "Path name too long", the same answer as an
-  over-long request path) before anything is done to that entry; it is never
-  cut to fit (#549, which could remove another entry of the directory).
+- **Only the target is named by its path** (`ufs_ldiropen()`, at the end
+  `ufs_rmdir()`). Below it every entry is named by the open directory that holds
+  it and its name (`ufs_diropenat()`, `ufs_removeat()`, `ufs_rmdirat()`).
+  **Do not build a child path**: UFSD resolves a path again on every call, while
+  an open directory stays the same directory when it is renamed.
+- The calls need libufs and UFSD 2.1.0. An older UFSD answers the first one,
+  the open of the target, with `UFSD_RC_NOTIMPL`: 500 "Recursive delete needs
+  UFSD 2.1.0 or later", nothing removed. **There is no fallback** to calls by
+  path, `ufs_lstat()` and then remove included.
 - The walk stops at the first failure and returns that UFSD return code, which
-  the handler maps. What was removed before it stays removed: the delete is
-  not atomic.
-- Stack: one 256-byte buffer and one open directory per level, at most 127
-  levels in a 255-character path.
-- `ufs_dirread()` ends a listing on a failed read as it does at the end; the
-  `ufs_rmdir()` that follows then fails with NOTEMPTY and that is reported.
+  `uss_del_failed()` maps. An entry that is no longer what the listing said
+  fails like any other and is not looked at a second time. What was removed
+  before stays removed: the delete is not atomic.
+- A file system mounted below the target is not entered: `ufs_diropenat()`
+  answers `UFSD_RC_XDEV` there (400 "A file system is mounted below the
+  directory").
+- **Depth:** `USS_DEL_MAX_DEPTH` (24), the target counted; a deeper tree stops
+  with `USS_DEL_TOODEEP` (400). The limit is there for the handles, not for the
+  stack: every level holds its directory open until the levels below are done,
+  and UFSD has 256 open files for the whole system and 64 per session
+  (`UFSD_MAX_GFILES`, `UFSD_MAX_FD`). With the 9 workers HTTPD starts by
+  default, 9 x 24 = 216 leaves 40 for others. A higher `MAXTASK` voids that
+  sum.
+- The 255 characters of a request path do not limit the paths inside a tree.
+- A listing cannot fail half way: libufs reads the whole directory when it is
+  opened, and a failed read fails the open.
 - A directory that may not be read (EACCES on open) is removed with
-  `ufs_rmdir()` as the delete without `recursive` does it, so an empty one
-  goes (#607). If that fails, EACCES is returned.
+  `ufs_rmdirat()`, the target with `ufs_rmdir()`, so an empty one goes (#607).
+  If that fails, EACCES is returned.
+- A target whose last part is `.` or `..` is refused before anything is done
+  (`uss_del_dot_target()`). HTTPD refuses such a path before that.
 
 ### The create "mode"
 

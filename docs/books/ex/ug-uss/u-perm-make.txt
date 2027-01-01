@@ -3,7 +3,7 @@ $ curl -si -X POST -u "$MVSMF_USER:$MVSMF_PASS" \
   -d '{"type":"file","mode":"rw-------"}' \
   "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-perm/private.txt"
 HTTP/1.1 201 Created
-Date: Fri, 01 Jan 2027 07:45:28 GMT
+Date: Fri, 01 Jan 2027 10:31:14 GMT
 Server: HTTPD Server
 X-Powered-By: MVSLOVERS
 Connection: close

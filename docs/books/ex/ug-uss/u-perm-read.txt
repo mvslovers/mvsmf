@@ -1,16 +1,16 @@
 $ curl -si -u "$MVSMF_USER2:$MVSMF_PASS2" \
   "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-perm/private.txt"
 HTTP/1.1 500 Internal Server Error
-Date: Fri, 01 Jan 2027 07:45:28 GMT
+Date: Fri, 01 Jan 2027 10:31:14 GMT
 Server: HTTPD Server
 X-Powered-By: MVSLOVERS
 Connection: keep-alive
 Content-Type: application/json
-Content-Length: 64
+Content-Length: 62
 Cache-Control: no-store
 Pragma: no-cache
 X-Content-Type-Options: nosniff
 Content-Language: en
 Set-Cookie: LtpaToken2=<token>; Path=/; HttpOnly; SameSite=Strict
 
-{"rc":8,"category":10,"reason":1,"message":"Unknown UFSD error"}
+{"rc":8,"category":4,"reason":1,"message":"Permission denied"}

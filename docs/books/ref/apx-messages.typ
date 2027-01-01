@@ -275,9 +275,9 @@ record that is too long, produces no console message.
 
 == UNIX Files: MVSMF3xx <ref-msg-uss>
 
-#idx("messages", "MVSMF3xx")#idx("MVSMF301E")
+#idx("messages", "MVSMF3xx")#idx("MVSMF301E")#idx("MVSMF302E")
 
-#tab(caption: [Message MVSMF301E])[
+#tab(caption: [Messages MVSMF301E and MVSMF302E])[
   #table(columns: (0.9in, 1.6in, 1fr),
     [Id], [Text], [Meaning and action],
     [#cmd("MVSMF301E")], [#cmd("I/O ERROR READING %s RC=%d")],
@@ -291,6 +291,16 @@ record that is too long, produces no console message.
        sees the connection close in the middle of the body, without the last
        chunk. The bytes that were read before are sent. Check UFSD and the
        volume behind the file system. A new read of the file may succeed.],
+    [#cmd("MVSMF302E")], [#cmd("UFS SETUSER FAILED FOR %s RC=%d")],
+      [A UNIX file request was refused because the UFS session could not be set
+       to its user #cmd("%s"). Nothing in the file system was touched, and the
+       client gets status 500. #cmd("%d") is the return code of UFSD: 84 HTTPD
+       is not authorized in the eyes of UFSD, 16 UFSD does not know the session
+       any more, 20 the request was not accepted\; 0 means that the request
+       carried no user ID. When UFSD already refuses HTTPD, the console shows
+       #cmd("HTTPD046E") instead of this message and the client gets 503. Check
+       that HTTPD runs authorized (#cmd("HTTPD002I")) and that HTTPD and UFSD
+       are at matching levels.],
   )
 ]
 

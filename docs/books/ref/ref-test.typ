@@ -147,6 +147,7 @@ function #cmd("abendbody") fails after the response has begun
     [#cmd("dscb")], [#cmd("dsn") (#cmd("SYS1.MACLIB"))], [Format-1 DSCB.],
     [#cmd("userid")], [none], [The user ID of the request, read two ways.],
     [#cmd("token")], [none], [Whether a session token exists.],
+    [#cmd("ufsuser")], [none], [The user of the UFS session.],
     [#cmd("env")], [none], [The environment of the module.],
     [#cmd("storage")], [#cmd("sp") (0), #cmd("total") (off)], [Free storage.],
     [#cmd("syslog")], [#cmd("step") (0)], [Probe the JES2 SYSLOG job.],
@@ -256,6 +257,14 @@ export and a direct decode of the ACEE. The answer has the fields
 #cmd("acee") (#cmd("non-null") or #cmd("NULL")), #cmd("direct_from_acee") (the
 user ID from the ACEE), #cmd("http_get_userid_ret"), #cmd("strlen") and
 #cmd("hex") (the 64 bytes of the buffer in hex).
+
+=== ufsuser <ref-test-ufsuser>
+
+#idx("fn", "ufsuser")
+The function asks UFSD who the UFS session of the request acts as. The answer
+has the fields #cmd("fn"), #cmd("owner") (the user ID), #cmd("group"),
+#cmd("uid"), #cmd("gid") and #cmd("source"). It needs a UFS session like the
+file services (@ref-uss-session), and it answers their errors.
 
 === token <ref-test-token>
 

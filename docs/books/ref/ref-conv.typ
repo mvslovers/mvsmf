@@ -249,9 +249,10 @@ file or of a directory.
       its own.],
     [429], [Console: another command holds the correlation lock.],
     [500], [An error in the server, an I/O error, an abend, a denial by the
-      security product, a full volume or a full file system.],
+      security product or by UFSD, a full volume or a full file system.],
     [503], [Console: the server is quiescing. UFS routes: UFSD is not reachable
-      or of a different level (@ref-uss-session). Data sets, from mvsMF 1.5.0: another request kept writing
+      or of a different level, or it refused the user of the request
+      (@ref-uss-session). Data sets, from mvsMF 1.5.0: another request kept writing
       the data set, or HTTPD is stopping (@ref-ds-lock).],
   )
 ] <ref-conv-statustab>
@@ -386,8 +387,8 @@ numbers. Read #cmd("category") together with the route that sent the report.
       503 when UFSD is not reachable or of a different level.],
     [2], [UFS: a bad request, such as a parameter that does not fit, a name that
       is too long, a path that is not a directory or is a directory.],
-    [4], [Authorization, in the data set routes. In the UFS routes: a failed
-      ETag check, an object that exists, a directory that is not empty, a
+    [4], [Authorization, in the data set routes. In the UFS routes: a refused
+      access, a failed ETag check, an object that exists, a directory that is not empty, a
       read-only file system.],
     [6], [Service errors. Router (unknown route), the request body, abends,
       most errors of the data set routes and the job routes, the UFS "not found",

@@ -30,6 +30,13 @@ mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
 
 ### Changed
 
+- **Change of behaviour:** two writes that could not be carried out are refused
+  with 400 and change nothing (#758): a `PUT` of a data set or member with
+  `X-IBM-Data-Type: record` (reason 16), and a `PUT` to a `DSORG=DA` data set
+  (reason 17). Before, a record mode write answered 204 and stored something
+  else than was sent, or answered 500 and left the target empty; a write to a
+  direct access data set replaced its records and answered 204. Use `binary` or
+  `text`.
 - **Change of behaviour:** the time a request may wait for its body is limited.
   Before, every byte received started the 10 second count again. Now a request
   is also given up when a client stays below about 4 KB/s (after about 30

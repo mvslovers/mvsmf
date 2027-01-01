@@ -70,6 +70,7 @@ static int dataset_etag(Session *session, const char *dataset,
 static int check_if_match(Session *session, const char *dataset,
                           long max_records);
 static int volume_gate(Session *session, const char *dsname);
+static int refuse_write(Session *session, int reason, const char *message);
 static int normalize_dsn(const char *value, char *out, size_t outlen);
 static size_t dsn44_len(const char *dsname);
 
@@ -755,10 +756,11 @@ static int handle_error(Session *session, int error_code, const char* message) {
         CATEGORY_SERVICE, RC_ERROR, -error_code, message, NULL, 0);
 }
 
-// Helper function to check if a dataset is a PDS via VTOC DSCB lookup
-__asm__("\n&FUNC    SETC 'is_pds'");
+/* The first DSORG byte of the data set's DSCB (DSGPS, DSGPO, DSGDA, ...), 0
+   when the catalog or the VTOC cannot say. */
+__asm__("\n&FUNC    SETC 'dataset_dsorg'");
 static int
-is_pds(const char *dsname)
+dataset_dsorg(const char *dsname)
 {
 	LOCWORK locwork;
 	DSCB dscb;
@@ -783,7 +785,34 @@ is_pds(const char *dsname)
 		return 0;
 	}
 
-	return (dscb.dscb1.dsorg1 & DSGPO) != 0;
+	return dscb.dscb1.dsorg1;
+}
+
+// Helper function to check if a dataset is a PDS via VTOC DSCB lookup
+__asm__("\n&FUNC    SETC 'is_pds'");
+static int
+is_pds(const char *dsname)
+{
+	return (dataset_dsorg(dsname) & DSGPO) != 0;
+}
+
+/* Refuse, with 400, a PUT the server cannot carry out (issue #758).
+ *
+ * The request body is read and thrown away first, up to REQBODY_DRAIN_MAX:
+ * closing a socket with unread data makes TCP send a reset, and the reset can
+ * take the answer with it. A limit of 0 makes the reader keep none of it. */
+__asm__("\n&FUNC    SETC 'refuse_write'");
+static int
+refuse_write(Session *session, int reason, const char *message)
+{
+	char   *body = NULL;
+	size_t  size = 0;
+
+	(void) read_request_content(session, 0, &body, &size);
+	free(body);
+
+	return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
+		CATEGORY_SERVICE, RC_ERROR, reason, message, NULL, 0);
 }
 
 /*
@@ -1996,6 +2025,7 @@ static int dataset_put(Session *session)
     int recfm = 0;
     int lrecl = 0;
     int blksize = 0;
+    int dsorg = 0;
 
     // Validate parameters
     char dsn_buf[MAX_DATASET_NAME + 1];
@@ -2033,10 +2063,18 @@ static int dataset_put(Session *session)
     }
 
     // Reject PDS - this endpoint is for sequential datasets only
-    if (is_pds(dsname)) {
+    dsorg = dataset_dsorg(dsname);
+    if (dsorg & DSGPO) {
         return sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST,
             CATEGORY_SERVICE, RC_ERROR, REASON_PDS_NOT_SEQUENTIAL,
             ERR_MSG_PDS_NOT_SEQUENTIAL, NULL, 0);
+    }
+
+    /* A direct access data set (DA, DAU) would be written as a sequential one:
+       its records are replaced, and reported as saved (issue #758). */
+    if (dsorg & DSGDA) {
+        return refuse_write(session, REASON_DIRECT_ACCESS_WRITE,
+            ERR_MSG_DIRECT_ACCESS_WRITE);
     }
 
     // Get headers
@@ -2047,6 +2085,10 @@ static int dataset_put(Session *session)
     // Parse data type
     if (parse_data_type(data_type_str, &data_type, &encoding) < 0) {
         return send_bad_encoding(session, data_type_str);
+    }
+    if (data_type == DATA_TYPE_RECORD) {
+        return refuse_write(session, REASON_RECORD_MODE_WRITE,
+            ERR_MSG_RECORD_MODE_WRITE);
     }
     cp = ds_codepage(session, encoding);
 
@@ -3038,6 +3080,10 @@ static int member_put(Session *session)
     // Parse data type
     if (parse_data_type(data_type_str, &data_type, &encoding) < 0) {
         return send_bad_encoding(session, data_type_str);
+    }
+    if (data_type == DATA_TYPE_RECORD) {
+        return refuse_write(session, REASON_RECORD_MODE_WRITE,
+            ERR_MSG_RECORD_MODE_WRITE);
     }
     cp = ds_codepage(session, encoding);
 

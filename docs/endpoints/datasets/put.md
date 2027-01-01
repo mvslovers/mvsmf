@@ -1,6 +1,6 @@
 # Write Dataset
 
-Writes content to a sequential dataset in text or binary mode. Handles both chunked transfer encoding and Content-Length based transfers. `X-IBM-Data-Type: record` is accepted on read but **not implemented on write** — see below.
+Writes content to a sequential dataset in text or binary mode. Handles both chunked transfer encoding and Content-Length based transfers. Record mode and direct access data sets cannot be written — see [Refused writes](#refused-writes).
 
 ## HTTP Method
 PUT
@@ -23,14 +23,10 @@ otherwise it is answered 404 (or 400 for a malformed volume serial). See
       the code page is CP037 unless `text;fileEncoding=IBM-1047` asks for
       IBM-1047 (see [encoding.md](encoding.md))
     - `binary`: Raw bytes written without conversion, split at LRECL boundaries
-    - `record`: **accepted but not implemented on write — do not use.** The read
-      path emits a 4-byte big-endian length before every record; the write path
-      frames nothing. `record` is sent down the *text* loop, which cuts the body
-      at newlines, so the four bytes then taken as a length are one only by
-      accident: the request stores garbage or answers 500. **A body produced by
-      a `GET` with `X-IBM-Data-Type: record` cannot be written back** — use
-      `binary` for a byte-exact round trip. Whether this becomes a
-      length-prefixed reader or an outright 400 is issue #245.
+    - `record`: **refused, 400** — records cannot be written in this mode, see
+      [Refused writes](#refused-writes). It can be read (see [get.md](get.md)),
+      but **a body produced by such a `GET` cannot be written back**: use
+      `binary` for a byte-exact round trip
 - `If-Match` (optional): An `ETag` from an earlier read; the write proceeds only
   if the dataset still matches it.
 - `X-IBM-Return-Etag` (optional): `true` returns the `ETag` of the dataset as it
@@ -49,6 +45,8 @@ On successful completion, this request returns HTTP status code 204 (No Content)
     - Dataset not cataloged (`reason` 4)
 - HTTP 400 (Bad Request)
     - Dataset is a PDS (use the member endpoint instead)
+    - `X-IBM-Data-Type: record` (`reason` 16) or a `DSORG=DA` data set
+      (`reason` 17), see [Refused writes](#refused-writes). Nothing was written.
     - Dataset name holds a character outside the MVS name alphabet (see [Authorization](authorization.md))
     - Missing Content-Length or Transfer-Encoding header
 - HTTP 412 (Precondition Failed)
@@ -88,6 +86,35 @@ On successful completion, this request returns HTTP status code 204 (No Content)
       `SE37: extent limit reached` (issue #256). Any other handler abend
       carries its code the same way, e.g. `(abend S0C4)`. The dataset is left
       as the abend left it — the upload is not retried.
+
+## Refused writes
+
+Two writes are answered **400** before the data set is opened. Nothing is
+changed.
+
+- **`X-IBM-Data-Type: record`**, on a data set and on a member:
+
+  ```json
+  {"rc":8,"category":6,"reason":16,"message":"Record mode (X-IBM-Data-Type: record) is not supported for writing; use X-IBM-Data-Type: binary or text"}
+  ```
+
+- **A direct access data set** (`DSORG=DA` or `DAU`), in any mode:
+
+  ```json
+  {"rc":8,"category":6,"reason":17,"message":"Writing to a direct access data set (DSORG=DA) is not supported"}
+  ```
+
+Both come after the authorization check, so a caller without UPDATE learns
+nothing about the data set. The request body is read and thrown away before the
+answer, up to 1 MB, as for a 413; with a longer body the client can see the
+connection reset instead of the 400 (see
+[Request body size](../README.md#request-body-size)).
+
+Up to mvsMF 1.5.0 both were accepted. A `record` write answered 204 and stored
+something else than was sent, or answered 500 and left the target empty; a
+write to a DA data set replaced its records with a sequential copy of the body
+and answered 204, or, with a body that did not fit, wrote part of it and
+answered 500.
 
 ## Slow uploads
 

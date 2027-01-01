@@ -57,6 +57,10 @@ Some answers have no body at all.
   [#cmd("400"), #cmd("category") 6, #cmd("reason") 3, “Invalid or missing
     allocation parameters”], [The create request lacks an attribute the
     allocation needs, or an attribute has an invalid value.], [@ug-data],
+  [#cmd("400"), #cmd("category") 6, #cmd("reason") 3, “The request body is
+    shorter than the Content-Length”], [Only part of the body of a create
+    request arrived. Nothing was allocated. Send the request again.],
+    [@ug-data-create],
   [#cmd("400"), #cmd("category") 6, “Dataset name contains an invalid
     character”, “Member name contains an invalid character”, “Dataset level
     contains an invalid character”], [The name or the level in the request is
@@ -107,6 +111,9 @@ Some answers have no body at all.
     [@ug-uss],
   [#cmd("400"), “File or directory already exists”], [A create request named
     a path that is there already.], [@ug-uss],
+  [#cmd("400"), #cmd("category") 2, “The request body is shorter than the
+    Content-Length”], [Only part of the body of a create request arrived.
+    Nothing was made. Send the request again.], [@ug-uss-make],
   [#cmd("400"), “Directory not empty”], [A delete request named a directory
     that still has entries.], [@ug-uss],
   [#cmd("412"), “The resource was modified since the supplied ETag was

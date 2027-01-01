@@ -277,6 +277,7 @@ making the file. (mvsMF 1.5.0 refuses a file at 252 to 255 characters with
   #table(columns: (2.1in, 1fr),
     [Condition], [Answer],
     [No body, or an empty body], [400, category 2, #cmd("Failed to read request body").],
+    [Only part of the body has arrived (@ref-conv-shortbody)], [400, category 2, #cmd("The request body is shorter than the Content-Length") (return code 8, reason 1). From mvsMF 1.6.0.],
     [A body of more than 65,536 bytes], [413 (@ref-uss-body).],
     [No string #cmd("type")], [400, category 2, #cmd("Missing or invalid 'type' in request body").],
     [Another value of #cmd("type")], [400, category 2, #cmd("Invalid 'type': must be 'file', 'directory', or 'dir'").],

@@ -618,3 +618,35 @@ or later such a body reaches mvsMF, and the limits of @ref-conv-limtab apply.]
 
 @ref-ds, @ref-uss, @ref-jobs and @ref-cons give the limits of names, lists and
 commands.
+
+=== A Create Body That Arrives in Pieces <ref-conv-shortbody>
+
+#idx("request body", "in pieces")#idx("short body")#idx("Content-Length")
+This concerns two requests: the create of a data set and the create of a file
+or directory. For a POST with a #cmd("Content-Type") header and a
+#cmd("Content-Length") of 1 to 3999 bytes, HTTPD reads the body itself, with one
+read, and hands mvsMF what has arrived by then. A body that a client or the
+network sends in pieces can be incomplete at that moment.
+
+From mvsMF 1.6.0, mvsMF compares the length of what it gets with the
+#cmd("Content-Length"). A shorter body is refused with 400 and the message
+#cmd("The request body is shorter than the Content-Length"), and nothing is
+created. An earlier mvsMF takes the part that has arrived for the whole body,
+and can answer 201.
+
+mvsMF does not complete the request from the later pieces. Before it answers, it
+reads the rest of the body and discards it. When the rest does not come, mvsMF
+stops waiting after 10 seconds, writes #cmd("MVSMF007W") and answers 400 as
+well. Send the request again.
+
+A body that contains a byte of the value zero gets the same answer and the same
+message on the console, after about 10 seconds: the text that HTTPD hands over
+ends at that byte.
+
+A request without a #cmd("Content-Type"), a chunked request and a request with a
+#cmd("Content-Length") of 4000 bytes or more are not affected. mvsMF reads such
+a body itself.
+
+#note[*A defect* (httpd\#634): when no byte of the body has arrived at the
+moment of that read, HTTPD 4.7.0 closes the connection without an answer. mvsMF
+is not called, and nothing is created. Send the request again.]

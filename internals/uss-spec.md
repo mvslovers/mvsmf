@@ -426,6 +426,10 @@ ufs_fclose(&fp)
 | Leeres Dir | — | `ufs_rmdir(ufs, path)` | UFSD_RC_NOTEMPTY(60)→409 |
 | Dir mit Inhalt | `recursive` | Handler-Implementierung (s.u.) | — |
 
+> **Superseded:** this sketch builds a path for every entry. The recursive
+> delete no longer works that way; see
+> [uss-handlers.md](uss-handlers.md), "Recursive Delete".
+
 **Delete-Strategie im Handler:**
 ```c
 int ussDeleteHandler(Session *session, UFS *ufs) {
@@ -799,6 +803,10 @@ ufs_fclose(&fp);
 ```
 
 ### Recursive Delete Pattern
+> **Superseded:** this sketch builds a path for every entry. The recursive
+> delete no longer works that way; see
+> [uss-handlers.md](uss-handlers.md), "Recursive Delete".
+
 ```c
 static int recursive_delete(UFS *ufs, const char *path) {
     UFSDDESC *dd = ufs_diropen(ufs, path, NULL);

@@ -11,7 +11,7 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 
 ## [Unreleased]
 
-mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
+mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
 
 ### Read this first
 
@@ -19,6 +19,9 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
   supported any more. Upgrade UFSD, HTTPD and mvsMF together.
 - **Owner and group in a file listing are numbers** on a UFSD 2.0 disk, for
   example `"0"`, not names.
+- **The recursive delete of a UNIX directory needs UFSD 2.1.0 or later.** With
+  UFSD 2.0.0 it answers 500 `Recursive delete needs UFSD 2.1.0 or later` and
+  deletes nothing. The other requests work with UFSD 2.0.0.
 - **A slow upload is now cut off.** A client that stays below about 4 KB/s is
   given up: after about 30 seconds if it sends next to nothing, later the closer
   it comes to 4 KB/s. No request waits more than about 30 minutes for its body.
@@ -34,6 +37,12 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
   4 KB/s) and after about 30 minutes of waiting in total. It is answered
   as a client that stops sending is answered, the connection is closed and
   `MVSMF007W` is written once. This applies to every request body (#741).
+- A recursive delete takes a tree of at most 24 directory levels, the directory
+  of the request counted. A deeper one answers 400 `Directory tree is too deep
+  for a recursive delete`. The paths in the tree may now be longer than 255
+  characters.
+- A recursive delete does not enter a file system mounted below the directory.
+  It stops there with 400 `A file system is mounted below the directory`.
 - The USS endpoints answer 503 `UFSD not reachable or a different level` (was
   `UFSD subsystem not available`) when no UFSD of the 2.x line can be reached,
   also behind an HTTPD older than 4.7.0.

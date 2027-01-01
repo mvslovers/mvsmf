@@ -98,12 +98,11 @@ actually GETMAINed (`ST R8,PPASTKLN`), so it follows `__stklen` and cannot drift
 it.
 
 **Stack headroom, since a too-small stack overruns rather than failing
-cleanly:** the deepest recursion in the code is `uss_delete_tree()` (`src/ussrdel.c`), at
-`UFS_PATH_MAX` (256) bytes of path buffer per level. `UFS_PATH_MAX` also caps
-how deep a tree can be built (~119 levels of `/d`), and a tree at that
-ceiling walks without trouble — the recursion stops on path length with a
-clean 400, not on stack. 50 levels plus a file at the bottom deletes in one
-204. The path limit is the binding constraint, not the stack.
+cleanly:** `uss_delete_tree()` (`src/ussrdel.c`) recurses once per directory
+level, with a few pointers per frame and no buffer. `USS_DEL_MAX_DEPTH` (24
+levels, the target included) bounds it; a deeper tree stops with a 400. That
+limit comes from the open files of UFSD, not from the stack
+([uss-handlers.md](uss-handlers.md), "Recursive Delete").
 
 Sampled over a run, the two numbers separate the two hypotheses:
 

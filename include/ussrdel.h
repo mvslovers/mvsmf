@@ -5,12 +5,15 @@
  * @file ussrdel.h
  * @brief The recursive delete of a USS directory tree (issue #549).
  *
- * DELETE with `X-IBM-Option: recursive` walks the tree depth-first and builds
- * each child's path as "<directory>/<name>". Every path handed to UFSD has to
- * fit one request block: 255 characters and the NUL. A path that is longer
- * must stop the delete -- cut to fit, it names a different entry (or none),
- * and the walk would remove or descend into that one instead of the entry it
- * listed.
+ * DELETE with `X-IBM-Option: recursive` walks the tree depth-first. Only the
+ * target is named by its path. Everything below it is named by the open
+ * directory that holds it and its name in there (libufs 2.1.0), so what the
+ * walk acts on does not change when a directory of the tree, or one above it,
+ * is renamed while the walk runs and something else takes its name.
+ *
+ * No path is built below the target, so the 255 characters of a request do
+ * not limit how long the paths in a tree may be. USS_DEL_MAX_DEPTH limits how
+ * deep it may be.
  *
  * The walk lives here, apart from ussapi.c, so the host test can drive the
  * real one: ussapi.c pulls in the httpd session headers and libufs, neither of
@@ -19,8 +22,15 @@
  * (see test/host/tstussdl.c).
  */
 
-/** Size of the buffer a path is built in, NUL included (UFS_PATH_MAX). */
-#define USS_DEL_PATH_MAX 256
+/**
+ * @brief Directory levels one walk opens at most, the target included.
+ *
+ * Every level keeps its directory open until the levels below are done, and
+ * UFSD has one table of open files for the whole system (256 entries, and 64
+ * per session). With the 9 workers HTTPD starts by default, 24 levels each
+ * leave that table some room even when every worker deletes such a tree.
+ */
+#define USS_DEL_MAX_DEPTH 24
 
 /** UFSD return code of a refused access (UFSD_RC_EACCES). */
 #define USS_DEL_EACCES 72
@@ -28,8 +38,8 @@
 /** UFSD return code of an I/O error (UFSD_RC_IO): a failure no op could name. */
 #define USS_DEL_IO 52
 
-/** UFSD return code of a name or path too long for a request (UFSD_RC_NAMETOOLONG). */
-#define USS_DEL_NAMETOOLONG 64
+/** The tree is deeper than USS_DEL_MAX_DEPTH. Not a UFSD return code. */
+#define USS_DEL_TOODEEP (-100)
 
 /**
  * @brief The services the walk needs.
@@ -40,59 +50,80 @@
  *
  * Every return code is a UFSD return code: 0, or the code of the failure
  * (never 0 for a failure -- an op that cannot name one reports UFSD_RC_IO).
+ *
+ * @p dir is a handle returned by open() or openat(), @p name one entry of
+ * that directory. No op follows a link.
  */
 typedef struct uss_del_ops {
 	/**
-	 * Open the directory @p path for reading. Returns a handle, or NULL with
-	 * the UFSD return code of the failure in @p *rc.
+	 * Open the directory @p path, the target of the delete. Returns a
+	 * handle, or NULL with the UFSD return code of the failure in @p *rc.
+	 * A link is not followed.
 	 */
 	void       *(*open)(void *ctx, const char *path, int *rc);
+
+	/** Open a subdirectory. Returns like open(). */
+	void       *(*openat)(void *ctx, const void *dir, const char *name,
+		int *rc);
 
 	/**
 	 * The next entry of an open directory, or NULL at its end. @p *is_dir is
 	 * set to 1 for a directory, 0 for anything else (a file, a link: a link
-	 * is removed, never followed). The name is valid until the next call.
-	 * "." and ".." are not skipped here; the walk skips them.
+	 * is removed, never followed). The name is valid until the next call of
+	 * next() on the same handle. "." and ".." are not skipped here; the walk
+	 * skips them.
 	 */
 	const char *(*next)(void *dir, int *is_dir);
 
-	/** Close a handle returned by open(). */
+	/** Close a handle returned by open() or openat(). */
 	void        (*close)(void *dir);
 
 	/** Remove a file or link. */
-	int         (*remove)(void *ctx, const char *path);
+	int         (*removeat)(void *ctx, const void *dir, const char *name);
 
-	/** Remove an empty directory. */
+	/** Remove an empty subdirectory. */
+	int         (*rmdirat)(void *ctx, const void *dir, const char *name);
+
+	/** Remove the target, once it is empty. */
 	int         (*rmdir)(void *ctx, const char *path);
 } USS_DEL_OPS;
 
 /**
  * @brief Remove the directory @p path and everything below it.
  *
- * Depth-first: files and links with remove(), subdirectories by descending,
- * then rmdir() of the directory once it is empty. Stops at the first failure
- * and goes no further -- what was removed before it stays removed.
+ * Depth-first: files and links with removeat(), subdirectories by descending
+ * and rmdirat() once they are empty, and at last rmdir() of the target. Stops
+ * at the first failure and goes no further -- what was removed before it stays
+ * removed. An entry that is no longer what the listing said it was fails like
+ * any other; it is not looked at a second time.
  *
- * A child path of USS_DEL_PATH_MAX characters or more stops the walk with
- * USS_DEL_NAMETOOLONG before anything is done to that entry. Entries listed
- * before it in the same directory, and in directories finished before, have
- * already been removed.
+ * A directory open() or openat() refuses with USS_DEL_EACCES is tried with
+ * rmdir() or rmdirat(): an empty one goes that way. If that fails, the walk
+ * returns USS_DEL_EACCES.
  *
- * A directory open() refuses with USS_DEL_EACCES is tried with rmdir(): an
- * empty one goes that way. If that fails, the walk returns USS_DEL_EACCES.
+ * A subdirectory below level USS_DEL_MAX_DEPTH (the target is level 1) stops
+ * the walk with USS_DEL_TOODEEP before it is opened.
  *
- * Stack: one buffer of USS_DEL_PATH_MAX bytes per level, and a path of at
- * most 255 characters holds at most 127 levels ("/a/a/a/..."), so about
- * 127 * (256 + frame) bytes, 40 KB at the outside. Each level also keeps its
- * directory open until the level below has finished.
+ * Stack: one small frame per level, at most USS_DEL_MAX_DEPTH of them.
  *
  * @param ctx   Opaque context handed to every op.
  * @param ops   Service table.
- * @param path  The directory; at most USS_DEL_PATH_MAX - 1 characters.
+ * @param path  The directory.
  * @return 0 when the directory is gone, otherwise the UFSD return code of the
- *         failure that stopped the walk.
+ *         failure that stopped the walk, or USS_DEL_TOODEEP.
  */
 int uss_delete_tree(void *ctx, const USS_DEL_OPS *ops, const char *path)
 	asm("USD0001");
+
+/**
+ * @brief Does @p path end in "." or ".."?
+ *
+ * Slashes behind the last name are ignored. Such a path names a directory by
+ * way of another one, and "." and ".." cannot be removed, so a delete refuses
+ * it before it does anything. HTTPD refuses such a path before that.
+ *
+ * @return 1 if it does, 0 if not.
+ */
+int uss_del_dot_target(const char *path) asm("USD0002");
 
 #endif /* USSRDEL_H */

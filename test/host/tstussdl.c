@@ -1,25 +1,20 @@
 /*
- * tstussdl.c - #549: the recursive delete of a USS tree must not act on a
- * path it has cut short.
- *
- * uss_recursive_delete() built each child path with snprintf() into a
- * 256-byte buffer and never looked at the result. From 256 characters on the
- * path was silently cut, and the walk went on with the shortened one: usually
- * a path that does not exist (a delete that fails and does not say why), but
- * when the cut path is the name of another entry of the directory, that entry
- * was removed or descended into instead of the one that had been listed.
+ * tstussdl.c - the recursive delete of a USS tree (#549).
  *
  *   1. A tree is removed whole, children before parents.
- *   2. A path that fits (255 characters) is walked; one of 256 is refused
- *      with the name-too-long code, before any delete step on that entry.
- *   3. Two directories of 128 characters, one in the other: refused, and the
- *      tree is intact.
- *   4. A sibling whose cut name is another entry's name: the other entry is
- *      not removed in its place.
- *   5. The deepest tree a path can hold (127 levels) is removed; one level
- *      more is refused.
- *   6. A failing UFSD call stops the walk, its return code is handed back,
+ *   2. No path is built below the target: paths longer than a request can
+ *      hold are removed, names of 255 characters included.
+ *   3. USS_DEL_MAX_DEPTH levels are removed; one more stops the walk.
+ *   4. A failing UFSD call stops the walk, its return code is handed back,
  *      and no directory handle is left open.
+ *   5. A server without the directory-relative calls: nothing is removed.
+ *   6. An empty directory that cannot be read is removed (#607).
+ *   7. Nothing below a mounted file system is removed.
+ *   8. An entry that is no longer what the listing said it was fails, and is
+ *      not looked at again.
+ *   9. A directory that is renamed while the walk runs, with a link taking
+ *      its name: the walk stays in the directories it opened.
+ *  10. A target that ends in "." or "..".
  *
  * ====================================================================
  * This test drives the REAL walk: src/ussrdel.c is #included below.
@@ -32,29 +27,42 @@
 
 #include "../../src/ussrdel.c"
 
+#define RC_INVALID   20
+#define RC_NOTIMPL   24
 #define RC_NOFILE    28
+#define RC_NOTDIR    36
 #define RC_ISDIR     40
-#define RC_NOTEMPTY  60
 #define RC_IO        52
+#define RC_NOTEMPTY  60
 #define RC_ROFS      68
 #define RC_EACCES    72
+#define RC_XDEV      80
 
-#define MAXNODE   400
-#define NAMEMAX   300
-#define MAXHANDLE 200
+#define MAXNODE   128
+#define NAMEMAX   256
+#define MAXHANDLE 64    /* what UFSD allows one session */
+#define MAXENTRY  16    /* entries of one directory */
 
-/* The tree. Node 0 is the root; an entry is found by walking a path. */
+/*
+ * The tree. Node 0 is the root. A directory handle holds the node itself, as
+ * UFSD's holds the inode, and the entries listed when it was opened, as libufs
+ * reads them all at the open.
+ */
 struct node {
-	int  parent;
+	int  parent;      /* -1: renamed away, out of the way of every path */
 	char name[NAMEMAX];
 	int  is_dir;
 	int  alive;
+	int  link;        /* 0: not a link, else the node the link leads to */
+	int  mount;       /* a file system is mounted on this directory */
 };
 
 struct mdir {
 	int used;
-	int dir;   /* node index of the directory */
-	int pos;   /* next node index to look at */
+	int dir;               /* node index of the directory */
+	int count;
+	int pos;
+	int ids[MAXENTRY];
 };
 
 static struct node nodes[MAXNODE];
@@ -63,7 +71,9 @@ static struct mdir handles[MAXHANDLE];
 static int         open_now, open_max;
 static int         removes, rmdirs, opens;
 static int         fail_remove_rc, fail_remove_after;  /* the n-th remove fails */
-static int         fail_open_rc,   fail_open_after;   /* the n-th open fails */
+static int         fail_open_rc,   fail_open_after;    /* the n-th open fails */
+static int         swap_node, swap_to;     /* rename swap_node, link to swap_to */
+static int         swap_at_remove, swap_at_open;       /* before which call */
 
 static void
 reset(void)
@@ -77,6 +87,7 @@ reset(void)
 	removes = rmdirs = opens = 0;
 	fail_remove_rc = fail_remove_after = 0;
 	fail_open_rc = fail_open_after = 0;
+	swap_node = swap_to = swap_at_remove = swap_at_open = 0;
 }
 
 static int
@@ -91,6 +102,15 @@ mk(int parent, const char *name, int is_dir)
 	return nnodes++;
 }
 
+static int
+mklink(int parent, const char *name, int target)
+{
+	int idx = mk(parent, name, 0);
+
+	nodes[idx].link = target;
+	return idx;
+}
+
 /* "ccc...c" + tail, n characters of c. */
 static char *
 rep(char *buf, char c, int n, const char *tail)
@@ -100,7 +120,24 @@ rep(char *buf, char c, int n, const char *tail)
 	return buf;
 }
 
-/* The node a path names, or -1. The path is whatever the walk built. */
+static int
+child(int dir, const char *name)
+{
+	int i;
+
+	for (i = 1; i < nnodes; i++) {
+		if (nodes[i].alive && nodes[i].parent == dir &&
+		    strcmp(nodes[i].name, name) == 0) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+/*
+ * The node a path names, or -1. Links in the directory part are followed; one
+ * in the last component is not, as ufs_ldiropen() and ufs_rmdir() do it.
+ */
 static int
 resolve(const char *path)
 {
@@ -111,20 +148,13 @@ resolve(const char *path)
 	while (*p == '/') p++;
 	while (*p) {
 		size_t n = strcspn(p, "/");
-		int i, found = -1;
 
 		if (n >= sizeof(comp)) return -1;
 		memcpy(comp, p, n);
 		comp[n] = '\0';
-		for (i = 1; i < nnodes; i++) {
-			if (nodes[i].alive && nodes[i].parent == cur &&
-			    strcmp(nodes[i].name, comp) == 0) {
-				found = i;
-				break;
-			}
-		}
-		if (found < 0) return -1;
-		cur = found;
+		if (nodes[cur].link) cur = nodes[cur].link;
+		cur = child(cur, comp);
+		if (cur < 0) return -1;
 		p += n;
 		while (*p == '/') p++;
 	}
@@ -142,22 +172,21 @@ has_children(int idx)
 	return 0;
 }
 
-static void *
-op_open(void *ctx, const char *path, int *rc)
+static void
+swap(void)
 {
-	int idx, h;
+	int parent = nodes[swap_node].parent;
+	nodes[swap_node].parent = -1;
+	mklink(parent, nodes[swap_node].name, swap_to);
+	swap_node = 0;
+}
 
-	(void)ctx;
-	opens++;
-	if (fail_open_rc && opens == fail_open_after) {
-		*rc = fail_open_rc;
-		return NULL;
-	}
-	idx = resolve(path);
-	if (idx < 0) {
-		*rc = RC_NOFILE;
-		return NULL;
-	}
+static void *
+make_handle(int idx, int *rc)
+{
+	struct mdir *d;
+	int h, i;
+
 	for (h = 0; h < MAXHANDLE; h++) {
 		if (!handles[h].used) break;
 	}
@@ -165,12 +194,71 @@ op_open(void *ctx, const char *path, int *rc)
 		*rc = RC_IO;
 		return NULL;
 	}
-	handles[h].used = 1;
-	handles[h].dir = idx;
-	handles[h].pos = 1;
+	d = &handles[h];
+	d->used = 1;
+	d->dir = idx;
+	d->pos = 0;
+	d->count = 0;
+	for (i = 1; i < nnodes; i++) {
+		if (nodes[i].alive && nodes[i].parent == idx &&
+		    d->count < MAXENTRY) {
+			d->ids[d->count++] = i;
+		}
+	}
 	open_now++;
 	if (open_now > open_max) open_max = open_now;
-	return &handles[h];
+	return d;
+}
+
+/* The failure an open is told to have, or 0. */
+static int
+open_fails(void)
+{
+	opens++;
+	if (swap_node && swap_at_open == opens) swap();
+	return (fail_open_rc && opens == fail_open_after) ? fail_open_rc : 0;
+}
+
+static void *
+op_open(void *ctx, const char *path, int *rc)
+{
+	int idx;
+
+	(void)ctx;
+	if ((*rc = open_fails()) != 0) return NULL;
+	idx = resolve(path);
+	if (idx < 0) {
+		*rc = RC_NOFILE;
+		return NULL;
+	}
+	if (!nodes[idx].is_dir) {
+		*rc = RC_NOTDIR;
+		return NULL;
+	}
+	return make_handle(idx, rc);
+}
+
+static void *
+op_openat(void *ctx, const void *dir, const char *name, int *rc)
+{
+	int idx;
+
+	(void)ctx;
+	if ((*rc = open_fails()) != 0) return NULL;
+	idx = child(((const struct mdir *)dir)->dir, name);
+	if (idx < 0) {
+		*rc = RC_NOFILE;
+		return NULL;
+	}
+	if (!nodes[idx].is_dir) {
+		*rc = RC_NOTDIR;
+		return NULL;
+	}
+	if (nodes[idx].mount) {
+		*rc = RC_XDEV;
+		return NULL;
+	}
+	return make_handle(idx, rc);
 }
 
 static const char *
@@ -178,16 +266,9 @@ op_next(void *dir, int *is_dir)
 {
 	struct mdir *d = (struct mdir *)dir;
 
-	for (; d->pos < nnodes; d->pos++) {
-		struct node *n = &nodes[d->pos];
-
-		if (n->alive && n->parent == d->dir) {
-			*is_dir = n->is_dir;
-			d->pos++;
-			return n->name;
-		}
-	}
-	return NULL;
+	if (d->pos >= d->count) return NULL;
+	*is_dir = nodes[d->ids[d->pos]].is_dir;
+	return nodes[d->ids[d->pos++]].name;
 }
 
 static void
@@ -198,14 +279,15 @@ op_close(void *dir)
 }
 
 static int
-op_remove(void *ctx, const char *path)
+op_removeat(void *ctx, const void *dir, const char *name)
 {
 	int idx;
 
 	(void)ctx;
 	removes++;
+	if (swap_node && swap_at_remove == removes) swap();
 	if (fail_remove_rc && removes == fail_remove_after) return fail_remove_rc;
-	idx = resolve(path);
+	idx = child(((const struct mdir *)dir)->dir, name);
 	if (idx < 0) return RC_NOFILE;
 	if (nodes[idx].is_dir) return RC_ISDIR;
 	nodes[idx].alive = 0;
@@ -213,20 +295,35 @@ op_remove(void *ctx, const char *path)
 }
 
 static int
-op_rmdir(void *ctx, const char *path)
+rmdir_node(int idx)
 {
-	int idx;
-
-	(void)ctx;
-	rmdirs++;
-	idx = resolve(path);
 	if (idx < 0) return RC_NOFILE;
+	if (!nodes[idx].is_dir) return RC_NOTDIR;
+	if (nodes[idx].mount) return RC_INVALID;
 	if (has_children(idx)) return RC_NOTEMPTY;
 	nodes[idx].alive = 0;
 	return 0;
 }
 
-static const USS_DEL_OPS ops = { op_open, op_next, op_close, op_remove, op_rmdir };
+static int
+op_rmdirat(void *ctx, const void *dir, const char *name)
+{
+	(void)ctx;
+	rmdirs++;
+	return rmdir_node(child(((const struct mdir *)dir)->dir, name));
+}
+
+static int
+op_rmdir(void *ctx, const char *path)
+{
+	(void)ctx;
+	rmdirs++;
+	return rmdir_node(resolve(path));
+}
+
+static const USS_DEL_OPS ops = {
+	op_open, op_openat, op_next, op_close, op_removeat, op_rmdirat, op_rmdir
+};
 
 static int
 alive_count(void)
@@ -239,13 +336,23 @@ alive_count(void)
 	return n;
 }
 
+/* "/a/a/.../a" with levels directories and one file in the last. */
+static int
+chain(int levels)
+{
+	int i, top = 0;
+
+	for (i = 0; i < levels; i++) top = mk(top, "a", 1);
+	return mk(top, "f", 0);
+}
+
 int
 main(void)
 {
 	char a[NAMEMAX], b[NAMEMAX], c[NAMEMAX], path[NAMEMAX + 2];
-	int rc, d, i, top, x, ia, ic;
+	int rc, d, x, t, mid, sub, v, v1, v2, f;
 
-	printf("\n--- #549: a tree is removed whole, children first ---\n");
+	printf("\n--- a tree is removed whole, children first ---\n");
 	reset();
 	d = mk(0, "d", 1);
 	mk(d, "f1", 0);
@@ -253,93 +360,42 @@ main(void)
 	mk(x, "f2", 0);
 	mk(x, "f3", 0);
 	rc = uss_delete_tree(NULL, &ops, "/d");
-	CHECK_EQ(rc, 0, "a tree that fits returns 0");
+	CHECK_EQ(rc, 0, "a tree returns 0");
 	CHECK_EQ(alive_count(), 0, "nothing is left");
 	CHECK_EQ(removes, 3, "three files removed");
 	CHECK_EQ(rmdirs, 2, "two directories removed");
 	CHECK_EQ(open_now, 0, "no directory handle left open");
 
-	printf("\n--- #549: 255 characters walk, 256 are refused ---\n");
-	reset();
-	d = mk(0, rep(a, 'd', 100, ""), 1);
-	mk(d, rep(b, 'f', 154, ""), 0);   /* "/" + 100 + "/" + 154 = 256 */
-	snprintf(path, sizeof(path), "/%s", a);
-	rc = uss_delete_tree(NULL, &ops, path);
-	CHECK_EQ(rc, USS_DEL_NAMETOOLONG, "a child path of 256 characters is refused");
-	CHECK_EQ(removes, 0, "the entry was not touched");
-	CHECK_EQ(rmdirs, 0, "nor was its directory");
-	CHECK_EQ(alive_count(), 2, "the tree is intact");
-	CHECK_EQ(open_now, 0, "no directory handle left open");
-
-	reset();
-	d = mk(0, rep(a, 'd', 100, ""), 1);
-	mk(d, rep(b, 'f', 153, ""), 0);   /* 255 characters: fits */
-	snprintf(path, sizeof(path), "/%s", a);
-	rc = uss_delete_tree(NULL, &ops, path);
-	CHECK_EQ(rc, 0, "a child path of 255 characters is walked");
-	CHECK_EQ(alive_count(), 0, "and removed");
-
-	printf("\n--- #549: two directories of 128 characters, one in the other ---\n");
+	printf("\n--- paths longer than a request can hold ---\n");
 	reset();
 	d = mk(0, rep(a, 'p', 128, ""), 1);
 	x = mk(d, rep(b, 'q', 128, ""), 1);
-	mk(x, "f", 0);
+	mk(x, rep(c, 'n', 254, "1"), 0);
+	mk(x, rep(c, 'n', 254, "2"), 0);
 	snprintf(path, sizeof(path), "/%s", a);
 	rc = uss_delete_tree(NULL, &ops, path);
-	CHECK_EQ(rc, USS_DEL_NAMETOOLONG, "the walk stops with name-too-long");
-	CHECK_EQ(removes, 0, "no file was removed");
-	CHECK_EQ(rmdirs, 0, "no directory was removed");
-	CHECK_EQ(alive_count(), 3, "the tree is intact");
-	CHECK_EQ(open_now, 0, "no directory handle left open");
+	CHECK_EQ(rc, 0, "a tree with paths over 512 characters returns 0");
+	CHECK_EQ(alive_count(), 0, "and is gone");
 
-	printf("\n--- #549: a cut name must not remove another entry ---\n");
-	/*
-	 * "/x" + "/" + 252 characters is 255: fits, and is entry C. A and B are
-	 * 255 characters long and differ only in the last one; cut to fit, both
-	 * become C's name. Listed first, A is what the old walk removed -- as C.
-	 */
+	printf("\n--- how deep a tree may be ---\n");
 	reset();
-	d = mk(0, "x", 1);
-	ia = mk(d, rep(a, 'n', 254, "1"), 0);
-	mk(d, rep(b, 'n', 254, "2"), 0);
-	ic = mk(d, rep(c, 'n', 252, ""), 0);
-	rc = uss_delete_tree(NULL, &ops, "/x");
-	CHECK_EQ(rc, USS_DEL_NAMETOOLONG, "the first long name stops the walk");
-	CHECK_EQ(removes, 0, "nothing was removed on a cut path");
-	CHECK(nodes[ic].alive, "the entry whose name the cut path matched is still there");
-	CHECK(nodes[ia].alive, "so is the entry that was listed");
-	CHECK_EQ(alive_count(), 4, "the tree is intact");
-	CHECK_EQ(open_now, 0, "no directory handle left open");
-
-	printf("\n--- #549: how deep a path can go ---\n");
-	reset();
-	top = 0;
-	for (i = 0; i < 127; i++) top = mk(top, "a", 1);   /* "/a" * 127: 254 */
-	mk(top, "f", 0);                                   /* 254 + "/f": 256 */
+	chain(USS_DEL_MAX_DEPTH);
 	rc = uss_delete_tree(NULL, &ops, "/a");
-	CHECK_EQ(rc, USS_DEL_NAMETOOLONG, "a file whose path is 256 characters is refused");
-	CHECK_EQ(alive_count(), 128, "the tree is intact");
-
-	reset();
-	top = 0;
-	for (i = 0; i < 126; i++) top = mk(top, "a", 1);   /* 252 characters */
-	mk(top, "f", 0);                                   /* 254: fits */
-	rc = uss_delete_tree(NULL, &ops, "/a");
-	CHECK_EQ(rc, 0, "126 levels and a file at 254 characters are removed");
+	CHECK_EQ(rc, 0, "the deepest tree is removed");
 	CHECK_EQ(alive_count(), 0, "nothing is left");
-	CHECK_EQ(open_max, 126, "one handle per level was open at the deepest point");
+	CHECK_EQ(open_max, USS_DEL_MAX_DEPTH, "one handle per level");
 	CHECK_EQ(open_now, 0, "no directory handle left open");
 
 	reset();
-	top = 0;
-	for (i = 0; i < 128; i++) top = mk(top, "a", 1);   /* "/a" * 128: 256 */
+	chain(USS_DEL_MAX_DEPTH + 1);
 	rc = uss_delete_tree(NULL, &ops, "/a");
-	CHECK_EQ(rc, USS_DEL_NAMETOOLONG, "a 128th level is refused");
-	CHECK_EQ(rmdirs, 0, "nothing was removed");
-	CHECK_EQ(alive_count(), 128, "the tree is intact");
+	CHECK_EQ(rc, USS_DEL_TOODEEP, "one level more is refused");
+	CHECK_EQ(open_max, USS_DEL_MAX_DEPTH, "and that level is not opened");
+	CHECK_EQ(alive_count(), USS_DEL_MAX_DEPTH + 2, "the tree is intact");
+	CHECK_EQ(removes + rmdirs, 0, "nothing was removed");
 	CHECK_EQ(open_now, 0, "no directory handle left open");
 
-	printf("\n--- #549: a failing call stops the walk and its code comes back ---\n");
+	printf("\n--- a failing call stops the walk and its code comes back ---\n");
 	reset();
 	d = mk(0, "d", 1);
 	mk(d, "f1", 0);
@@ -369,6 +425,27 @@ main(void)
 	rc = uss_delete_tree(NULL, &ops, "/missing");
 	CHECK_EQ(rc, RC_NOFILE, "a directory that is not there is reported as such");
 
+	reset();
+	v = mk(0, "v", 1);
+	mk(v, "f", 0);
+	mklink(0, "l", v);
+	rc = uss_delete_tree(NULL, &ops, "/l");
+	CHECK_EQ(rc, RC_NOTDIR, "a link as the target is not followed");
+	CHECK_EQ(alive_count(), 3, "nothing was removed");
+
+	printf("\n--- a server without the directory-relative calls ---\n");
+	reset();
+	d = mk(0, "d", 1);
+	x = mk(d, "sub", 1);
+	mk(x, "f", 0);
+	mk(d, "f", 0);
+	fail_open_rc = RC_NOTIMPL;
+	fail_open_after = 1;
+	rc = uss_delete_tree(NULL, &ops, "/d");
+	CHECK_EQ(rc, RC_NOTIMPL, "the walk reports it");
+	CHECK_EQ(removes + rmdirs, 0, "and removes nothing, by no other way either");
+	CHECK_EQ(opens, 1, "nor tries to open anything else");
+	CHECK_EQ(alive_count(), 4, "the tree is intact");
 
 	printf("\n--- #607: an empty directory that cannot be read ---\n");
 	reset();
@@ -399,12 +476,114 @@ main(void)
 	CHECK_EQ(alive_count(), 2, "and stays whole");
 
 	reset();
+	d = mk(0, "d", 1);
+	x = mk(d, "sub", 1);
+	mk(x, "f", 0);
+	fail_open_rc = RC_EACCES;
+	fail_open_after = 2;
+	rc = uss_delete_tree(NULL, &ops, "/d");
+	CHECK_EQ(rc, RC_EACCES, "the same for a subdirectory with entries");
+	CHECK_EQ(alive_count(), 3, "and the tree stays whole");
+	CHECK_EQ(open_now, 0, "no directory handle left open");
+
+	reset();
 	mk(0, "d", 1);
 	fail_open_rc = RC_IO;
 	fail_open_after = 1;
 	rc = uss_delete_tree(NULL, &ops, "/d");
 	CHECK_EQ(rc, RC_IO, "any other failure to open is not followed by a remove");
 	CHECK_EQ(rmdirs, 0, "no rmdir");
+
+	printf("\n--- a mounted file system below the target ---\n");
+	reset();
+	d = mk(0, "d", 1);
+	x = mk(d, "mnt", 1);
+	nodes[x].mount = 1;
+	f = mk(x, "f", 0);
+	rc = uss_delete_tree(NULL, &ops, "/d");
+	CHECK_EQ(rc, RC_XDEV, "the walk stops at the mount point");
+	CHECK(nodes[f].alive, "what is mounted there stays");
+	CHECK_EQ(removes + rmdirs, 0, "nothing was removed");
+	CHECK_EQ(open_now, 0, "no directory handle left open");
+
+	printf("\n--- an entry that changed after it was listed ---\n");
+	reset();
+	d = mk(0, "d", 1);
+	mk(d, "f1", 0);
+	f = mk(d, "f2", 0);
+	fail_remove_rc = RC_NOFILE;   /* gone between the listing and the call */
+	fail_remove_after = 1;
+	rc = uss_delete_tree(NULL, &ops, "/d");
+	CHECK_EQ(rc, RC_NOFILE, "an entry that is gone stops the walk");
+	CHECK(nodes[f].alive, "and nothing after it is done");
+
+	reset();
+	t = mk(0, "t", 1);
+	sub = mk(t, "sub", 1);
+	v = mk(0, "v", 1);
+	v1 = mk(v, "f1", 0);
+	swap_node = sub;
+	swap_to = v;
+	swap_at_open = 2;             /* before sub is opened */
+	rc = uss_delete_tree(NULL, &ops, "/t");
+	CHECK_EQ(rc, RC_NOTDIR, "a listed directory that is a link by now is not opened");
+	CHECK(nodes[v1].alive, "what the link names stays");
+	CHECK_EQ(opens, 2, "and there is no second attempt");
+
+	printf("\n--- renamed while the walk runs: the directory itself ---\n");
+	reset();
+	t = mk(0, "t", 1);
+	sub = mk(t, "sub", 1);
+	f = mk(sub, "f1", 0);
+	mk(sub, "f2", 0);
+	v = mk(0, "v", 1);
+	v1 = mk(v, "f1", 0);
+	v2 = mk(v, "f2", 0);
+	swap_node = sub;
+	swap_to = v;
+	swap_at_remove = 1;
+	rc = uss_delete_tree(NULL, &ops, "/t");
+	CHECK(nodes[v1].alive && nodes[v2].alive, "the other directory keeps its files");
+	CHECK(!nodes[f].alive, "the walk went on in the directory it had opened");
+	CHECK_EQ(rc, RC_NOTDIR, "and stops at the link that has the name now");
+	CHECK_EQ(open_now, 0, "no directory handle left open");
+
+	printf("\n--- renamed while the walk runs: one level higher ---\n");
+	reset();
+	t = mk(0, "t", 1);
+	mid = mk(t, "mid", 1);
+	sub = mk(mid, "sub", 1);
+	f = mk(sub, "f1", 0);
+	mk(sub, "f2", 0);
+	v = mk(0, "v", 1);
+	x = mk(v, "sub", 1);
+	v1 = mk(x, "f1", 0);
+	v2 = mk(x, "f2", 0);
+	swap_node = mid;
+	swap_to = v;
+	swap_at_remove = 1;
+	rc = uss_delete_tree(NULL, &ops, "/t");
+	CHECK(nodes[v1].alive && nodes[v2].alive, "the other directory keeps its files");
+	CHECK(nodes[x].alive, "and its subdirectory");
+	CHECK(!nodes[f].alive && !nodes[sub].alive, "the walk finished the directories it had opened");
+	CHECK_EQ(rc, RC_NOTDIR, "and stops at the link that has the name now");
+	CHECK_EQ(open_now, 0, "no directory handle left open");
+
+	printf("\n--- a target that ends in . or .. ---\n");
+	CHECK(uss_del_dot_target("/a/."), "/a/.");
+	CHECK(uss_del_dot_target("/a/.."), "/a/..");
+	CHECK(uss_del_dot_target("/a/./"), "/a/./");
+	CHECK(uss_del_dot_target("/a/..//"), "/a/..//");
+	CHECK(uss_del_dot_target("/."), "/.");
+	CHECK(uss_del_dot_target("/.."), "/..");
+	CHECK(!uss_del_dot_target("/a"), "/a");
+	CHECK(!uss_del_dot_target("/a/.b"), "/a/.b");
+	CHECK(!uss_del_dot_target("/a/b."), "/a/b.");
+	CHECK(!uss_del_dot_target("/a/..."), "/a/...");
+	CHECK(!uss_del_dot_target("/a/..b"), "/a/..b");
+	CHECK(!uss_del_dot_target("/a/./b"), "/a/./b");
+	CHECK(!uss_del_dot_target("/a/../b"), "/a/../b");
+	CHECK(!uss_del_dot_target("/"), "/");
 
 	return mbt_test_summary("TSTUSSDL");
 }

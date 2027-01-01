@@ -927,13 +927,33 @@ volume_gate(Session *session, const char *dsname)
 
 /* An allocation through the catalog waits for the operator when a volume of
  * the data set is not mounted, and every other request waits with it (#707).
- * IDCAMS DELETE and ALTER wait the same way. Such a request is refused here. */
+ * IDCAMS DELETE and ALTER wait the same way. Such a request is refused here.
+ *
+ * The body of a write is still unread at this point, and is read and thrown
+ * away first, as refuse_write() does: closing the socket over unread data can
+ * reset the connection, and the answer with it. A rename is a PUT too, but its
+ * body is already read -- the Content-Type that sent it there tells. */
 __asm__("\n&FUNC    SETC 'mounted_gate'");
 static int
 mounted_gate(Session *session, const char *dsname)
 {
+    const char *method;
+    const char *ct;
+
     if (!volmnt_dataset_missing(dsname)) {
         return 0;
+    }
+
+    method = (const char *) http_get_env(session->httpc,
+        (const UCHAR *) "REQUEST_METHOD");
+    ct = getHeaderParam(session, "Content-Type");
+    if (method && strcmp(method, "PUT") == 0 &&
+            !(ct && strstr(ct, "application/json") != NULL)) {
+        char   *body = NULL;
+        size_t  size = 0;
+
+        (void) read_request_content(session, 0, &body, &size);
+        free(body);
     }
 
     sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,

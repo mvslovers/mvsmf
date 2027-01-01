@@ -4780,6 +4780,141 @@ assert_http_status "204" \
 ref_cleanup
 REF_JOB=""
 
+# --- Data sets on a volume that is not mounted (#707) ---
+echo ""
+echo "--- Volume not mounted (#707) ---"
+
+# An allocation through the catalog waits for the operator (IEF238D) when the
+# volume is not mounted, and the whole server waits with it. The entries below
+# are catalog entries only, on NOVOL1. Every request has a time limit: a server
+# that waits answers nothing more until somebody replies CANCEL, so the first
+# request without an answer ends the section.
+NM_SEQ="${MVSMF_USER}.CURL.NOVOL"
+NM_PDS="${MVSMF_USER}.CURL.NOVOLPO"
+NM_TWO="${MVSMF_USER}.CURL.NOVOL2"
+NM_URL="${BASE_URL}/zosmf/restfiles/ds"
+NM_STOP=""
+
+# submit a fixture of tests/jcl with the names filled in; prints the retcode
+nm_job() {
+	local jcl job id rc=""
+	jcl=$(sed -e "s/@SEQ@/${NM_SEQ}/g" -e "s/@PDS@/${NM_PDS}/g" \
+		-e "s/@TWO@/${NM_TWO}/g" -e "s/@VOL@/${NM_VOL}/g" \
+		-e "s/@DEV@/${NM_DEV}/g" "${SCRIPT_DIR}/jcl/$1")
+	job=$(curl -s -X PUT -K "$MVSMF_CURLRC" -H "Content-Type: text/plain" \
+		--data-binary "$jcl" "${BASE_URL}/zosmf/restjobs/jobs")
+	id=$(echo "$job" | jq -r '.jobid // empty')
+	job=$(echo "$job" | jq -r '.jobname // empty')
+	if [ -n "$id" ]; then
+		for _ in $(seq 1 60); do
+			rc=$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restjobs/jobs/${job}/${id}" \
+				| jq -r 'select(.status == "OUTPUT") | .retcode // empty')
+			[ -n "$rc" ] && break
+			sleep 1
+		done
+	fi
+	echo "$rc"
+}
+
+nm_cleanup() {
+	[ -n "$NM_STOP" ] || nm_job novoldel.jcl >/dev/null
+}
+
+# nm_refused <label> <curl arguments>: 500 with reason 18, within 30 seconds
+nm_refused() {
+	local label="$1" out code
+	shift
+	if [ -n "$NM_STOP" ]; then
+		skip "${label} (an earlier request got no answer)"
+		return
+	fi
+	out=$(curl -s --max-time 30 -w '\n%{http_code}' -K "$MVSMF_CURLRC" "$@")
+	code=$(echo "$out" | tail -1)
+	if [ "$code" = "000" ]; then
+		NM_STOP=1
+		fail "$label" "no answer in 30 s: the server waits for the volume, reply CANCEL on the console"
+		return
+	fi
+	assert_http_status "500" "$code" "$label"
+	assert_json_field "$(echo "$out" | sed '$d')" '.reason' "18" "${label}: reason 18"
+}
+
+nm_rename() {	# the body of a rename: from-data-set [from-member]
+	printf '{"request":"rename","from-dataset":{"dsn":"%s"%s}}' \
+		"$1" "${2:+,\"member\":\"$2\"}"
+}
+
+# the volume and device of a data set that is there, for the entry on two
+BODY=$(curl -s -K "$MVSMF_CURLRC" "${NM_URL}?dslevel=SYS1.MACLIB" -H "X-IBM-Attributes: base")
+NM_VOL=$(echo "$BODY" | jq -r '.items[] | select(.dsname == "SYS1.MACLIB") | .vol // empty')
+NM_DEV=$(echo "$BODY" | jq -r '.items[] | select(.dsname == "SYS1.MACLIB") | .dev // empty')
+case "$NM_DEV" in
+	33[0-9][0-9]) ;;
+	*) NM_DEV=3350 ;;
+esac
+
+NM_RC=""
+[ -n "$NM_VOL" ] && NM_RC=$(nm_job novol.jcl)
+
+if [ "$NM_RC" != "CC 0000" ]; then
+	# created through the API under test -- its absence is red, not a skip (#304)
+	fail "volume not mounted: the catalog entries" \
+		"volume of SYS1.MACLIB '${NM_VOL}', job ended '${NM_RC:-not at all}'"
+else
+	pass "volume not mounted: the catalog entries are defined"
+	mvsmf_on_exit nm_cleanup
+
+	nm_refused "GET, text" "${NM_URL}/${NM_SEQ}"
+	nm_refused "GET, binary" -H "X-IBM-Data-Type: binary" "${NM_URL}/${NM_SEQ}"
+	nm_refused "GET with ETag" -H "X-IBM-Return-Etag: true" "${NM_URL}/${NM_SEQ}"
+	nm_refused "GET on -(NOVOL1)" "${NM_URL}/-(NOVOL1)/${NM_SEQ}"
+	nm_refused "PUT" -X PUT -H "Content-Type: text/plain" \
+		--data-binary $'A LINE\n' "${NM_URL}/${NM_SEQ}"
+	nm_refused "DELETE" -X DELETE "${NM_URL}/${NM_SEQ}"
+	nm_refused "rename" -X PUT -H "Content-Type: application/json" \
+		-d "$(nm_rename "$NM_SEQ")" "${NM_URL}/${NM_SEQ}X"
+	nm_refused "member list" "${NM_URL}/${NM_PDS}/member"
+	nm_refused "GET member" "${NM_URL}/${NM_PDS}(MEM)"
+	nm_refused "PUT member" -X PUT -H "Content-Type: text/plain" \
+		--data-binary $'A LINE\n' "${NM_URL}/${NM_PDS}(MEM)"
+	nm_refused "DELETE member" -X DELETE "${NM_URL}/${NM_PDS}(MEM)"
+	nm_refused "rename member" -X PUT -H "Content-Type: application/json" \
+		-d "$(nm_rename "$NM_PDS" MEM)" "${NM_URL}/${NM_PDS}(NEW)"
+	nm_refused "GET, second volume missing" "${NM_URL}/${NM_TWO}"
+	nm_refused "PUT, second volume missing" -X PUT -H "Content-Type: text/plain" \
+		--data-binary $'A LINE\n' "${NM_URL}/${NM_TWO}"
+	nm_refused "DELETE, second volume missing" -X DELETE "${NM_URL}/${NM_TWO}"
+	nm_refused "rename, second volume missing" -X PUT \
+		-H "Content-Type: application/json" \
+		-d "$(nm_rename "$NM_TWO")" "${NM_URL}/${NM_TWO}X"
+
+	# The refusal comes before the body is read: it is read and thrown away,
+	# or a large upload gets a reset in place of the answer.
+	NM_BIG=$(mktemp)
+	awk 'BEGIN { for (i = 0; i < 11000; i++) printf "%079d\n", i }' > "$NM_BIG"
+	nm_refused "PUT of 880 KB" -X PUT -H "Content-Type: text/plain" \
+		--data-binary @"$NM_BIG" "${NM_URL}/${NM_SEQ}"
+	nm_refused "PUT member of 880 KB" -X PUT -H "Content-Type: text/plain" \
+		--data-binary @"$NM_BIG" "${NM_URL}/${NM_PDS}(MEM)"
+	rm -f "$NM_BIG"
+
+	if [ -z "$NM_STOP" ]; then
+		assert_http_status "200" "$(curl -s --max-time 30 -w '%{http_code}' -o /dev/null \
+			-K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/info")" "/zosmf/info after the refusals"
+		# neither the DELETE nor the rename touched the catalog
+		for NM_DSN in "$NM_SEQ" "$NM_TWO"; do
+			BODY=$(curl -s -K "$MVSMF_CURLRC" "${NM_URL}?dslevel=${NM_DSN}")
+			assert_json_field "$BODY" "[.items[] | select(.dsname == \"${NM_DSN}\")] | length" \
+				"1" "${NM_DSN} is still cataloged"
+		done
+		assert_json_field "$(curl -s -K "$MVSMF_CURLRC" "${NM_URL}?dslevel=${NM_SEQ}X")" \
+			'.items | length' "0" "the refused rename made no new name"
+		assert_http_status "200" "$(curl -s --max-time 30 -w '%{http_code}' -o /dev/null \
+			-K "$MVSMF_CURLRC" "${NM_URL}/SYS1.PARMLIB/member")" \
+			"a library on a mounted volume is listed as before"
+	fi
+fi
+
 # =========================================================================
 # Summary
 # =========================================================================

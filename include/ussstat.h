@@ -79,4 +79,19 @@ typedef struct uss_stat_ops {
 int uss_stat_path(void *ctx, const USS_STAT_OPS *ops, const char *path,
 	void *entry, int *rc) asm("UST0001");
 
+/**
+ * @brief May a path ufs_diropen() failed on be answered as a single file?
+ *
+ * The list request tries the path as a directory first. Only "it is not a
+ * directory" and "there is no such entry" lead on to the file lookup. Any
+ * other answer of UFSD is the answer of the request: a directory the caller
+ * may not read has permission bits a stat can still see, and was answered as
+ * a file (#607).
+ *
+ * @param dir_rc ufs_last_rc() after the failed open; 0 or negative when the
+ *               library recorded no answer of the server.
+ * @return non-zero to look the path up as a file.
+ */
+int uss_list_as_file(int dir_rc) asm("UST0002");
+
 #endif /* USSSTAT_H */

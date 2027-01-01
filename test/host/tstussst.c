@@ -222,5 +222,15 @@ main(void)
 		}
 	}
 
+	/* #607: a directory that cannot be opened is not a file. */
+	CHECK(uss_list_as_file(36), "NOTDIR: the path may be a file");
+	CHECK(uss_list_as_file(28), "NOFILE: the lookup says which is missing");
+	CHECK(uss_list_as_file(0), "no code recorded: as before");
+	CHECK(uss_list_as_file(-1), "the request never went out: the stat says so");
+	CHECK(!uss_list_as_file(72), "a directory without read permission");
+	CHECK(!uss_list_as_file(52), "an I/O error");
+	CHECK(!uss_list_as_file(4), "no request block or descriptor free");
+	CHECK(!uss_list_as_file(76), "a symbolic link loop");
+
 	return mbt_test_summary("TSTUSSST");
 }

@@ -482,10 +482,19 @@ int ussListHandler(Session *session)
 		return -1;
 	}
 
-	// Open directory — if this fails, path may be a file (stat query)
+	// Open directory — if this fails, path may be a file (stat query). Only
+	// "not a directory" and "not there" lead on to that; a directory the
+	// caller may not read is refused, not answered as a file (#607).
 	dd = ufs_diropen(ufs, path, NULL);
 	if (!dd) {
-		return uss_stat_file(session, ufs, path);
+		int urc = ufs_last_rc(ufs);
+
+		if (uss_list_as_file(urc)) {
+			return uss_stat_file(session, ufs, path);
+		}
+		return sendErrorResponse(session,
+			ufsd_rc_to_http(urc), ufsd_rc_to_category(urc), 8, 1,
+			ufsd_rc_message(urc), NULL, 0);
 	}
 
 	/* Directory listing -- send response headers (streaming JSON).
@@ -1359,6 +1368,8 @@ typedef char uss_del_path_max_matches[
 typedef char uss_del_nametoolong_matches[
 	(USS_DEL_NAMETOOLONG == UFSD_RC_NAMETOOLONG) ? 1 : -1];
 typedef char uss_del_io_matches[(USS_DEL_IO == UFSD_RC_IO) ? 1 : -1];
+typedef char uss_del_eacces_matches[
+	(USS_DEL_EACCES == UFSD_RC_EACCES) ? 1 : -1];
 
 __asm__("\n&FUNC    SETC 'uss_del_rc'");
 static int

@@ -1238,7 +1238,7 @@ static int write_record_open(Session *session, FILE **fp, const char *target,
 }
 
 /* What recline_read() needs for a text body: the socket read of this request
-   and the record write of its handler. */
+   and the record write of its handler, and what a failure has to release. */
 typedef struct {
     Session *session;
     FILE **fp;
@@ -1249,6 +1249,7 @@ typedef struct {
     int data_type;
     const HTTPCP *cp;
     size_t content_max;
+    char *record_buffer;
 } TEXT_BODY;
 
 __asm__("\n&FUNC    SETC 'text_body_recv'");
@@ -1265,6 +1266,27 @@ static int text_body_write(void *ctx, char *rec, size_t rec_len)
     return write_record_open(tb->session, tb->fp, tb->target, tb->mode, rec,
         rec_len, tb->total_written, tb->line_count, tb->data_type, tb->cp,
         tb->content_max);
+}
+
+/* Read @count bytes of a text body into records. 1 when all of them were
+   written; 0 after the record buffer and the write target are released and
+   the request is answered, with the result of that answer in *failed. */
+__asm__("\n&FUNC    SETC 'text_body_read'");
+static int text_body_read(TEXT_BODY *tb, RECLINE *rl, size_t count,
+    const char *read_error, int *failed)
+{
+    int status = recline_read(rl, count, tb, text_body_recv, text_body_write);
+
+    if (status != RECLINE_EREAD && status != RECLINE_EWRITE) {
+        return 1;
+    }
+
+    free(tb->record_buffer);
+    session_fclose(tb->session, *tb->fp);
+    *failed = handle_error(tb->session, ERR_IO,
+        status == RECLINE_EREAD ? read_error : "Error writing record");
+
+    return 0;
 }
 
 /* Close the write target and say whether the close wrote what was left.
@@ -2166,9 +2188,10 @@ static int dataset_put(Session *session)
         return handle_error(session, ERR_MEMORY, "Memory allocation failed");
     }
     recline_init(&rl, record_buffer, content_max);
+    int failed = 0;
     TEXT_BODY body = {
         session, &fp, dsname, mode_str, &total_written, &line_count,
-        data_type, cp, content_max
+        data_type, cp, content_max, record_buffer
     };
 
     if (is_chunked) {
@@ -2279,16 +2302,8 @@ static int dataset_put(Session *session)
                    is a transport boundary, not a record boundary. Flushing
                    here (as this did) turned every line split across two chunks
                    into two records. */
-                switch (recline_read(&rl, chunk_size, &body, text_body_recv,
-                        text_body_write)) {
-                case RECLINE_EREAD:
-                    free(record_buffer);
-                    session_fclose(session, fp);
-                    return handle_error(session, ERR_IO, "Error reading chunk data");
-                case RECLINE_EWRITE:
-                    free(record_buffer);
-                    session_fclose(session, fp);
-                    return handle_error(session, ERR_IO, "Error writing record");
+                if (!text_body_read(&body, &rl, chunk_size, "Error reading chunk data", &failed)) {
+                    return failed;
                 }
             }
 
@@ -2349,16 +2364,8 @@ static int dataset_put(Session *session)
                on the next pass through this loop, so every byte read is a byte
                counted -- the read-ahead this used to do consumed one byte more
                than Content-Length allowed whenever a CR stood alone. */
-            switch (recline_read(&rl, bytes_remaining, &body, text_body_recv,
-                    text_body_write)) {
-            case RECLINE_EREAD:
-                free(record_buffer);
-                session_fclose(session, fp);
-                return handle_error(session, ERR_IO, "Error reading data");
-            case RECLINE_EWRITE:
-                free(record_buffer);
-                session_fclose(session, fp);
-                return handle_error(session, ERR_IO, "Error writing record");
+            if (!text_body_read(&body, &rl, bytes_remaining, "Error reading data", &failed)) {
+                return failed;
             }
 
             /* A last line without a terminator is still a record */
@@ -3149,9 +3156,10 @@ static int member_put(Session *session)
         return handle_error(session, ERR_MEMORY, "Memory allocation failed");
     }
     recline_init(&rl, record_buffer, content_max);
+    int failed = 0;
     TEXT_BODY body = {
         session, &fp, dataset, member_mode, &total_written, &line_count,
-        data_type, cp, content_max
+        data_type, cp, content_max, record_buffer
     };
 
     if (is_chunked) {
@@ -3257,16 +3265,8 @@ static int member_put(Session *session)
                 /* Text mode: split records at newline boundaries. The RECLINE
                    state deliberately survives the chunk boundary -- see the
                    sequential handler. */
-                switch (recline_read(&rl, chunk_size, &body, text_body_recv,
-                        text_body_write)) {
-                case RECLINE_EREAD:
-                    free(record_buffer);
-                    session_fclose(session, fp);
-                    return handle_error(session, ERR_IO, "Error reading chunk data");
-                case RECLINE_EWRITE:
-                    free(record_buffer);
-                    session_fclose(session, fp);
-                    return handle_error(session, ERR_IO, "Error writing record");
+                if (!text_body_read(&body, &rl, chunk_size, "Error reading chunk data", &failed)) {
+                    return failed;
                 }
             }
             
@@ -3323,16 +3323,8 @@ static int member_put(Session *session)
             /* Text mode: split records at newline boundaries -- same framing
                as the sequential handler, including the CRLF handling that
                replaces the old read-ahead. */
-            switch (recline_read(&rl, bytes_remaining, &body, text_body_recv,
-                    text_body_write)) {
-            case RECLINE_EREAD:
-                free(record_buffer);
-                session_fclose(session, fp);
-                return handle_error(session, ERR_IO, "Error reading data");
-            case RECLINE_EWRITE:
-                free(record_buffer);
-                session_fclose(session, fp);
-                return handle_error(session, ERR_IO, "Error writing record");
+            if (!text_body_read(&body, &rl, bytes_remaining, "Error reading data", &failed)) {
+                return failed;
             }
 
             /* A last line without a terminator is still a record */

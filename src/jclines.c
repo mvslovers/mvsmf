@@ -83,3 +83,40 @@ grow_lines_arrays(char ***lines_p, char **lines_buf_p, int *capacity_p, int requ
 	*capacity_p  = new_cap;
 	return 0;
 }
+
+#ifdef __MVS__
+__asm__("\n&FUNC	SETC 'jcl_nul_line'");
+#endif
+int
+jcl_nul_line(const char *jcl, size_t len, char eol)
+{
+	int    line = 1;
+	size_t i;
+
+	for (i = 0; i < len; i++) {
+		if (jcl[i] == '\0') {
+			return line;
+		}
+		if (jcl[i] == eol) {
+			line++;
+		}
+	}
+
+	return 0;
+}
+
+#ifdef __MVS__
+__asm__("\n&FUNC	SETC 'jcl_fgets_len'");
+#endif
+size_t
+jcl_fgets_len(const char *buf, size_t size)
+{
+	while (size > 0) {
+		size--;
+		if ((unsigned char)buf[size] != 0xFF) {
+			return size;
+		}
+	}
+
+	return 0;
+}

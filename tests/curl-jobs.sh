@@ -3038,7 +3038,6 @@ test_submit_dataset_missing_file_field
 test_submit_dataset_name_too_long
 test_submit_dataset_name_characters
 test_submit_dataset_not_found
-test_submit_dataset_not_mounted
 test_submit_inline_jcl_nul
 test_submit_dataset_nul
 test_submit_dataset_nul_padded
@@ -3089,6 +3088,10 @@ test_cancel_running_job
 test_cancel_request_errors
 test_cancel_not_found
 test_cancel_started_task
+
+# Last: without the fix of #707 the server answers nothing after this one
+# until the operator replies.
+test_submit_dataset_not_mounted
 
 # Optional cleanup
 if [ "$DO_CLEANUP" -eq 1 ] && [ "$SETUP_DONE" -eq 1 ]; then

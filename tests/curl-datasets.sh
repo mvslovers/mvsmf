@@ -4901,14 +4901,15 @@ else
 	if [ -z "$NM_STOP" ]; then
 		assert_http_status "200" "$(curl -s --max-time 30 -w '%{http_code}' -o /dev/null \
 			-K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/info")" "/zosmf/info after the refusals"
-		# neither the DELETE nor the rename touched the catalog
+		# Neither the DELETE nor the rename touched the catalog. Listed by the
+		# level above: a level that is the full name needs the DSCB.
+		BODY=$(curl -s -K "$MVSMF_CURLRC" "${NM_URL}?dslevel=${MVSMF_USER}.CURL")
 		for NM_DSN in "$NM_SEQ" "$NM_TWO"; do
-			BODY=$(curl -s -K "$MVSMF_CURLRC" "${NM_URL}?dslevel=${NM_DSN}")
 			assert_json_field "$BODY" "[.items[] | select(.dsname == \"${NM_DSN}\")] | length" \
 				"1" "${NM_DSN} is still cataloged"
+			assert_json_field "$BODY" "[.items[] | select(.dsname == \"${NM_DSN}X\")] | length" \
+				"0" "the refused rename made no ${NM_DSN}X"
 		done
-		assert_json_field "$(curl -s -K "$MVSMF_CURLRC" "${NM_URL}?dslevel=${NM_SEQ}X")" \
-			'.items | length' "0" "the refused rename made no new name"
 		assert_http_status "200" "$(curl -s --max-time 30 -w '%{http_code}' -o /dev/null \
 			-K "$MVSMF_CURLRC" "${NM_URL}/SYS1.PARMLIB/member")" \
 			"a library on a mounted volume is listed as before"

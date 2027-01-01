@@ -60,6 +60,9 @@ On successful completion, this request returns HTTP status code 204 (No Content)
       the server is stopping (`reason` 14). Nothing was written; repeat the
       request. See **One writer per library** below.
 - HTTP 500 (Internal Server Error)
+    - The client stopped sending or sent too slowly ("Error reading data",
+      "Error reading chunk data" and the like), see
+      [Slow uploads](../README.md#slow-uploads)
     - The library could not be locked for writing (`reason` 15): it is cataloged
       but cannot be allocated, typically because a job holds it exclusively
       without taking the lock, or a catalog alias was redefined while the
@@ -108,9 +111,16 @@ library take turns: **member PUT, member DELETE and member rename**.
 
   The message names the data set as the request did. No console message is
   written.
-- The lock is held while the body is received. A client that stops sending is
-  given up after about 10 seconds and frees the library then. A client that
-  keeps sending, however slowly, holds it until its upload is complete.
+- The lock is held while the body is received, so a slow upload holds up every
+  other writer of the library. How long it can do that is limited (see
+  [Slow uploads](../README.md#slow-uploads)): a client that stops sending is
+  given up after about 10 seconds, one that stays below about 4 KB/s after
+  about 30 seconds, and no request waits more than 30 minutes for its body. At
+  50 KB/s, about 92 MB fit into those 30 minutes even if the server does
+  nothing but wait. The request answers **500**, and the library is free. If
+  not one record had arrived, the member is as it was; otherwise the records
+  written so far replace it. A member that did not exist yet can be left behind
+  empty.
 - A lost connection or an abend of the writing request frees the library.
 - A waiting request occupies one of the server's workers. When all of them are
   busy, further requests of any kind wait for a free one.

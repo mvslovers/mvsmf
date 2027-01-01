@@ -119,8 +119,9 @@ On successful completion, this request returns HTTP status code 201 (Created).
       `Content-Type`, HTTPD reads a body of up to 3999 bytes itself, once, and
       hands on what had arrived by then (mvslovers/httpd#634). mvsMF reads the
       rest and discards it; a client that does not send it is answered after
-      about 10 seconds. The same request sent again usually arrives in one
-      piece.
+      about 10 seconds, one that only dribbles it after about 30 seconds (see
+      [Slow uploads](../README.md#slow-uploads)). The same request sent again
+      usually arrives in one piece.
 - HTTP 404 (Not Found)
     - The data set named by `like` is not cataloged
 - HTTP 413 (Request Entity Too Large)

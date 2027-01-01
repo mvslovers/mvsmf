@@ -372,7 +372,7 @@ ufs_fclose(&fp)
 - HTTP 201 Created (neue Datei)
 - HTTP 204 No Content (bestehende Datei überschrieben)
 
-**Aufwand:** MITTEL — Analog zu `datasetPutHandler`, HTTP body via `receive_raw_data()` (ACHTUNG: off-limits Funktion, nur nutzen, nicht ändern!)
+**Aufwand:** MITTEL — Analog zu `datasetPutHandler`, HTTP body via `receive_raw_data()` (no read from a socket takes more than 256 bytes at once, mvslovers/libc370#154)
 
 ---
 
@@ -785,7 +785,7 @@ while ((n = ufs_fread(buf, 1, sizeof(buf), fp)) > 0) {
 
 ### I/O Pattern for File Write
 ```c
-char *body = receive_raw_data(session);  /* DO NOT MODIFY this function */
+char *body = receive_raw_data(session);  /* socket reads: at most 256 bytes */
 int body_len = get_content_length(session);
 
 if (is_text_mode) {
@@ -829,7 +829,7 @@ static int recursive_delete(UFS *ufs, const char *path) {
 - This is sufficient for mvsMF webroot content
 
 ### Off-Limits
-- `receive_raw_data()` — DO NOT MODIFY (MVS TCP/IP bug workaround)
+- Socket reads — no read takes more than 256 bytes at once (mvslovers/libc370#154)
 - Router core logic — modify ONLY for {*} wildcard support in is_pattern_match() and extract_path_vars()
 
 ### Testing Requirements

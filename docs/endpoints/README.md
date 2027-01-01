@@ -219,6 +219,48 @@ An HTTPD before 4.5.0 answers a `POST` with a `Content-Length` above 3999
 bytes (create a data set, create a USS file or directory) with a 413 of its
 own.
 
+## Slow uploads
+
+The server reads a request body while the client sends it, and waits whenever
+nothing has arrived. How long one request may keep the server waiting is
+limited. Only the waiting counts — not the time the server needs for the data,
+and not the size of the body.
+
+| Limit | The request is given up when |
+|-------|------------------------------|
+| Silence | no byte arrives for **10 seconds** |
+| Rate | the client has used up **30 seconds** of waiting. Every 4100 bytes received give one second back, up to the full 30 seconds. So a client that stays below about **4 KB/s** is cut off: one that sends a byte every few seconds after about 30 seconds, one at 2000 bytes per second after about a minute |
+| Total | the waiting of one request adds up to **30 minutes** |
+
+Waiting cannot be saved up: a client that sends 10 MB at once and then only
+dribbles is cut off 30 seconds later, like one that dribbles from the start.
+
+For a large upload over a slow line this means:
+
+- A client that keeps sending faster than about 4 KB/s is not cut off by the
+  rate limit, however long the upload takes, and a pause of a few seconds is
+  made up by the data that follows it.
+- The 30 minutes are the end for any upload. At 50 KB/s, up to about 92 MB fit
+  into them even if the server does nothing but wait; a larger upload at that
+  speed can be cut off.
+
+What the client gets:
+
+- The status is the one the endpoint answers when the client stops in the
+  middle of a body: **400** for a USS file, a job submit, a console command and
+  a create request, **500** for the contents of a data set or member. A body
+  that was refused before it was read (for example **413**) keeps that answer.
+- The server closes the connection after the answer.
+- The console shows `MVSMF007W`, once per request (see
+  [messages](../messages.md)).
+- Nothing is created from a body that did not arrive: no data set, USS file or
+  job. For what a data set or member keeps, see
+  [Write Dataset](datasets/put.md#slow-uploads) and
+  [Write Member](datasets/members-put.md#one-writer-per-library).
+
+These limits cover the body. The request line and the headers are read by
+HTTPD, under its own `CLIENT_TIMEOUT`.
+
 ## Slow clients
 
 This applies to every download: a USS file, a data set, a PDS member and the

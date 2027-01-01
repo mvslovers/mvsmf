@@ -8,7 +8,7 @@ The HTTPD caches loaded CGI modules in memory. After installing a new version in
 
 ## TCP/IP Ring-Buffer Bug (MVS 3.8j)
 
-The MVS 3.8j TCP/IP stack has a ring buffer bug: multi-byte `recv()` calls that span the internal buffer wrap-around point return corrupted (replayed) data. The HTTPD's `http_getc` works around this by reading one byte at a time. This is intentional and must not be "optimized" to use larger recv sizes. See mvsMF PR #22 and Issue #42 for context.
+The HTTPD's `http_getc` reads one byte at a time. The reason once given, a ring buffer bug in the MVS 3.8j TCP/IP stack, was wrong: Hercules repeats data when a socket read of more than 256 bytes takes a page fault (mvslovers/libc370#154). mvsMF's rule: no read from a socket takes more than 256 bytes at once, see `CLAUDE.md`, "Known Platform Bugs".
 
 ## CGI Interface
 

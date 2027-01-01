@@ -441,8 +441,9 @@ four sites are gone since PR #413 (#412): `read_request_content()` allocates a
 JCL in place instead of holding a second copy. Left: streaming PUT bodies into
 their target instead of buffering them whole, and the JSON builder.
 
-**`receive_raw_data()` stays byte-at-a-time** (PR #22 / #42, the TCP ring-buffer
-bug). Streaming changes what we do with the bytes, not how they are read.
+**Socket reads stay at 256 bytes or less** (mvslovers/libc370#154, the limit is in
+`src/bodyrecv.c`); `receive_raw_data()` reads one byte at a time until #594.
+Streaming changes what we do with the bytes, not how they are read.
 
 ### 13 · #186 — console log: deep history beyond the MTT window
 

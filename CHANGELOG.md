@@ -75,6 +75,11 @@ mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
 
 ### Fixed
 
+- **Change of behaviour:** a recursive delete that meets a mounted file system
+  or a tree that is too deep deletes nothing. Before, it stopped there with
+  whatever was listed before already removed. A recursive delete of a mount
+  point answers 400 `The directory is a mount point`; it answered 500
+  `Unknown UFSD error` (#746).
 - A few authenticated clients that send their request bodies very slowly could
   keep every worker of the server busy, and the write lock of a data set or
   library, for as long as they kept sending (#741).

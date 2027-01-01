@@ -1727,6 +1727,40 @@ HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
 assert_http_status "404" "$HTTP_CODE" "nested: nested file gone after recursive delete"
 
 echo ""
+echo "--- Integration: recursive delete of a tree with several branches ---"
+
+# The delete reads the whole tree before it removes anything (#746): a tree
+# without a mount point must still go, empty directories included. The refusal
+# at a mount point needs a second file system and is covered by TSTUSSDL.
+for ENTRY in "directory:" "directory:/a" "directory:/a/b" "file:/a/b/deep.txt" \
+	"directory:/empty" "file:/last.txt"; do
+	curl -s -o /dev/null \
+		-X POST -K "$MVSMF_CURLRC" \
+		-H "Content-Type: application/json" \
+		-d "{\"type\":\"${ENTRY%%:*}\"}" \
+		"${BASE_URL}/zosmf/restfiles/fs${NEST_DIR}${ENTRY#*:}" 2>&1
+done
+
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
+	-K "$MVSMF_CURLRC" \
+	"${BASE_URL}/zosmf/restfiles/fs${NEST_DIR}/a/b/deep.txt")
+
+assert_http_status "200" "$HTTP_CODE" "branches: tree created"
+
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
+	-X DELETE -K "$MVSMF_CURLRC" \
+	-H "X-IBM-Option: recursive" \
+	"${BASE_URL}/zosmf/restfiles/fs${NEST_DIR}")
+
+assert_http_status "204" "$HTTP_CODE" "branches: recursive delete succeeds"
+
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null \
+	-K "$MVSMF_CURLRC" \
+	"${BASE_URL}/zosmf/restfiles/fs?path=${NEST_DIR}")
+
+assert_http_status "404" "$HTTP_CODE" "branches: tree gone"
+
+echo ""
 echo "--- Delete: a path that ends in . or .. is refused ---"
 # HTTPD refuses such a path itself; what counts here is that nothing is removed.
 
@@ -1775,13 +1809,18 @@ for _ in $(seq 2 24); do
 done
 uss_mk file "${DEEP_PATH}/bottom.txt"
 
-# One level more: refused
+# One level more: refused. "a.txt" is listed before the deep branch, so it
+# shows that nothing at all is removed (#746).
+uss_mk file "${DEEP_DIR}/a.txt"
 uss_mk directory "${DEEP_PATH}/d"
 BODY=$(curl -s -w '\n%{http_code}' -X DELETE -K "$MVSMF_CURLRC" \
 	-H "X-IBM-Option: recursive" "${BASE_URL}/zosmf/restfiles/fs${DEEP_DIR}")
 assert_http_status "400" "${BODY##*$'\n'}" "25 levels are refused"
 assert_json_field "${BODY%$'\n'*}" ".message" \
 	"Directory tree is too deep for a recursive delete" "the message says why"
+HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -K "$MVSMF_CURLRC" \
+	"${BASE_URL}/zosmf/restfiles/fs${DEEP_DIR}/a.txt")
+assert_http_status "200" "$HTTP_CODE" "the file before the deep branch is still there"
 
 cleanup "${DEEP_PATH}/d"
 HTTP_CODE=$(curl -s -w '%{http_code}' -o /dev/null -X DELETE -K "$MVSMF_CURLRC" \

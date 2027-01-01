@@ -56,6 +56,8 @@ On successful completion, this request returns HTTP status code 204 (No Content)
       the server is stopping (`reason` 14). Nothing was written; repeat the
       request. See **One writer per library** below.
 - HTTP 500 (Internal Server Error)
+    - A volume of the data set is not mounted (`reason` 18), for a
+      write and for a member rename, see [A volume that is not mounted](volume-serial.md#a-volume-that-is-not-mounted)
     - The client stopped sending or sent too slowly ("Error reading data",
       "Error reading chunk data" and the like), see
       [Slow uploads](../README.md#slow-uploads)

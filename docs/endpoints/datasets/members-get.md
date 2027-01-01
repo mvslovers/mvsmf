@@ -115,6 +115,7 @@ diagnosis (404, or 500 on an I/O error), which is the more specific answer.
 - HTTP 500 (Internal Server Error)
     - `fileEncoding` names a code page other than IBM-037 or IBM-1047
       (`category` 16, `rc` 121, see [encoding.md](encoding.md))
+    - A volume of the data set is not mounted (`reason` 18), see [A volume that is not mounted](volume-serial.md#a-volume-that-is-not-mounted)
     - The member exists but cannot be opened (I/O error)
     - Memory allocation failed
     - A failed open could not be diagnosed for lack of storage (`MVSMF006E`

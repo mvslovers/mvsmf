@@ -48,6 +48,34 @@ period, is 400.
 The check runs after the authorization check, so a caller without access to the
 data set gets the usual denial and learns nothing about where it lives.
 
+## A volume that is not mounted
+
+This applies with and without a volume in the path. Before a data set is opened,
+deleted or renamed, and before a job is submitted from it, every volume of its
+catalog entry is looked for. If one of them is not mounted, the request is
+refused and nothing is changed:
+
+| Request | Status | `category` / `reason` | `message` |
+|---------|--------|-----------------------|-----------|
+| Data sets and members | 500 | 6 / 18 | A volume of the data set is not mounted |
+| [Submit](../jobs/submit.md) from a data set | 500 | 6 / 17 | A volume of the data set is not mounted |
+
+`rc` is 8. The console shows nothing. The operator mounts the volume, or varies
+it online, and the request can be repeated.
+
+- A multi-volume data set needs all its volumes.
+- A data set cataloged on tape is refused whether the tape is mounted or not.
+- The check runs after the authorization check, so a caller without access gets
+  the usual denial and learns nothing about the volume.
+- The list of data sets still shows such an entry, without its attributes.
+- As for [refused writes](put.md#refused-writes), the body of an upload is read
+  and thrown away up to 1 MB before the answer; with a longer body the client
+  can see the connection reset instead of the 500.
+- A volume that is taken offline between this check and the open is not caught.
+
+Without the check the allocation waits for the operator to answer `IEF238D`, and
+the server answers no other request until then (issue #707).
+
 ## Limitations
 
 - **Uncataloged data sets cannot be reached.** Reading or writing a data set

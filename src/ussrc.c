@@ -44,7 +44,9 @@
 //
 // The other codes of UFSD 2.0, most of which no request of mvsMF can provoke
 // today:
-//   BUSY        a mount point cannot be removed: like NOTEMPTY, 400, conflict
+//   BUSY        a mount point cannot be renamed or replaced: like NOTEMPTY,
+//               400, conflict. mvsMF has no rename for USS files, and UFSD
+//               answers a delete of a mount point with INVALID, not BUSY
 //   LOOP        more than 8 symbolic links in one path: the path is at fault
 //   XDEV        rename or link across two file systems: the request is at fault
 //   MLINK       a file system limit, answered like NOINODES

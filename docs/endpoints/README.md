@@ -181,8 +181,11 @@ uid 0 may do):
 500 is what a data set the caller may not open answers too; z/OSMF has no 403.
 
 If the session cannot be set to the user of the request, nothing in the file
-system is touched and the answer is 500 `The UFS user of the request could not
-be set` (`category` 10, operator message `MVSMF302E`).
+system is touched. HTTPD sets that user first, so a refusal by UFSD normally
+ends there: the answer is 503 `UFSD not reachable or a different level`, and
+HTTPD writes `HTTPD046E` to the console, once per start. Only if that call
+succeeds and the one of mvsMF then fails is the answer 500 `The UFS user of the
+request could not be set` (`category` 10, operator message `MVSMF302E`).
 
 ## Console Services (`/zosmf/restconsoles`)
 

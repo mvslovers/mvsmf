@@ -45,7 +45,7 @@ Read before working on `ussapi.c`. The design is `uss-spec.md`; the codepage rul
 
 ### UFS Session Pattern (use in EVERY handler)
 
-Use `uss_get_ufs()` which calls `http_get_ufs()` (HTTPD-managed, lazy init per connection) and sets the session owner via `ufs_setuser()` from the ACEE. UFSD checks every call against that user (#607), so a failed `ufs_setuser()` ends the request: any non-zero return code, and a request without a user, answers 500 category 10 with `MVSMF302E`, and an unreachable UFSD answers 503. The step is `uss_set_identity()` (`src/ussident.c`, host test `TSTUSSID`):
+Use `uss_get_ufs()` which calls `http_get_ufs()` (HTTPD-managed, lazy init per connection) and sets the session owner via `ufs_setuser()` from the ACEE. UFSD checks every call against that user (#607), so a failed `ufs_setuser()` ends the request: any non-zero return code, and a request without a user, answers 500 category 10 with `MVSMF302E`, and an unreachable UFSD answers 503. `http_get_ufs()` of HTTPD 4.7.0 sets the same user first, so a refusal by UFSD normally ends there: it returns NULL, HTTPD writes `HTTPD046E` (once per start) and the client gets 503. `MVSMF302E` needs the second call to fail after the first one succeeded. The step is `uss_set_identity()` (`src/ussident.c`, host test `TSTUSSID`):
 
 ```c
 int ussXxxHandler(Session *session) {

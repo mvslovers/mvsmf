@@ -31,9 +31,10 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
   500 `Unknown UFSD error`, `category` 10). A user without a line in
   `/etc/passwd` of UFSD's root file system is `nobody` (#607).
 - If the UFS session cannot be set to the user of the request, a USS request
-  answers 500 `The UFS user of the request could not be set`, writes
-  `MVSMF302E` to the console and touches nothing. Before, the failure was not
-  checked (#607).
+  touches nothing. HTTPD sets the user first, so the answer is normally 503
+  `UFSD not reachable or a different level` with `HTTPD046E` on the console.
+  If only the call of mvsMF fails, it is 500 `The UFS user of the request could
+  not be set` with `MVSMF302E`; before, mvsMF did not check that failure (#607).
 - The `mode` of `POST /zosmf/restfiles/fs/<path>` now takes effect. Without it
   a file is created `rw-r--r--` and a directory `rwxr-xr-x`. A file path of 252
   to 255 characters can now be created.

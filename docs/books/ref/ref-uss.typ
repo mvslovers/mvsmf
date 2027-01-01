@@ -11,11 +11,9 @@ Files in UFS") shows the tasks with sessions. Authentication and the general
 conventions of requests and error reports are in @ref-auth and @ref-conv. The
 data set services have their own chapter, @ref-ds.
 
-The text describes mvsMF 1.5.0. The file services need UFSD (mvsMF is built
-against the client library of UFSD 1.5.1, and the server to run is UFSD 1.5.4 or
-a later 1.5 level) and HTTPD 4.2.0 or later. mvsMF 1.5.0 needs UFSD 1.5.x, not
-UFSD 2.0. HTTPD 4.7.0 works with UFSD 2.0 only: do not use it for these
-services.
+The text describes mvsMF 1.6.0. The file services need UFSD 2.x (not 1.x) and
+HTTPD 4.7.0 or later. mvsMF 1.5.0 needs UFSD 1.5.x and does not work with
+UFSD 2.0\; the book of the release 1.5.0 describes it.
 
 == Endpoints <ref-uss-summary>
 
@@ -94,10 +92,10 @@ directory.
     [Field], [Content],
     [#cmd("items")], [Array. One object for each returned entry; empty for an empty directory (the status is still 200).],
     [#cmd("items[].name")], [The name of the entry, without the path.],
-    [#cmd("items[].mode")], [A string of ten characters: #cmd("d") for a directory, otherwise #cmd("-"), then nine characters #cmd("rwx") or #cmd("-") for the owner, group and others, from the mode bits of the entry.],
+    [#cmd("items[].mode")], [A string of ten characters: #cmd("d") for a directory, #cmd("l") for a symbolic link, otherwise #cmd("-"), then nine characters #cmd("rwx") or #cmd("-") for the owner, group and others, from the mode bits of the entry.],
     [#cmd("items[].size")], [The size in bytes, a number.],
-    [#cmd("items[].user")], [The owner of the entry, a string.],
-    [#cmd("items[].group")], [The group of the entry, a string.],
+    [#cmd("items[].user")], [The user number of the owner, as a string, such as #cmd("\"1001\"")\; #cmd("\"0\"") is the user 0. UFSD 2.0 stores numbers, not names.],
+    [#cmd("items[].group")], [The group number of the entry, as a string.],
     [#cmd("items[].links")], [The link count, a number.],
     [#cmd("items[].mtime")], [The time of the last change in UTC, #cmd("YYYY-MM-DDTHH:MM:SSZ").],
     [#cmd("items[].inode")], [The inode number, a number.],
@@ -116,6 +114,11 @@ counts #cmd("returnedRows") and #cmd("totalRows") are 1, and there is no
 characters or more is found, as long as the path has at most 255 characters.
 If the last part of the path is a symbolic link, the item is that of the file
 the link points to, not of the link (UFSD 2.0).
+
+#note[*A defect* (mvsmf\#607): a directory that the user may not read is not
+opened as a directory, and the listing answers it the same way as a file: 200
+with one item for the directory itself. The answer does not say that the user
+may not read the directory.]
 
 #tab(caption: [Errors of the listing for a path that is not a directory])[
   #table(columns: (2.4in, 1fr),
@@ -191,8 +194,8 @@ The steps, in this order:
 + An #cmd("If-Match") header is compared with the ETag of the file. A mismatch
   ends the request here.
 + mvsMF opens the file for output. That makes the file, or empties a file that
-  exists. A new file belongs to the user of the request; a file that exists
-  keeps its owner.
+  exists. A new file belongs to the user of the request and is
+  #cmd("rw-r--r--")\; a file that exists keeps its owner and its permissions.
 + mvsMF writes the body and closes the file.
 
 The answer is 204 without a body. With #cmd("X-IBM-Return-Etag: true") it has the
@@ -249,7 +252,7 @@ The body is JSON.
   #table(columns: (0.8in, 1fr),
     [Field], [Meaning],
     [#cmd("type")], [Required. #cmd("file"), #cmd("directory") or #cmd("dir")\; the last two mean the same.],
-    [#cmd("mode")], [Optional. Nine characters of #cmd("r"), #cmd("w"), #cmd("x") and #cmd("-"), as in #cmd("rwxr-xr-x"). Any character but #cmd("-") counts as a set bit. A value of another length, and a value of nine #cmd("-"), is ignored. mvsMF passes the mode to UFSD, which does not use it: a new file gets #cmd("rw-r--r--") and a new directory #cmd("rwxr-xr-x") in every case.],
+    [#cmd("mode")], [Optional. A string of nine characters, three each for the owner, the group and the others, as in #cmd("rwxr-xr-x"): #cmd("r") or #cmd("-"), #cmd("w") or #cmd("-"), #cmd("x") or #cmd("-"), in this order. The letters may be in upper or lower case. Any other value is refused with 400, and nothing is made: a string of another length, octal digits such as #cmd("0600"), a leading file type as in #cmd("drwx------"), a letter in the wrong place, #cmd("s") or #cmd("t"), a number, #cmd("null"). (mvsMF 1.5.0 takes the request and ignores #cmd("mode").) UFSD gives the permissions to what is made. Without #cmd("mode") a new file gets #cmd("rw-r--r--") and a new directory #cmd("rwxr-xr-x").],
   )
 ]
 
@@ -259,20 +262,16 @@ file or directory gives 400, category 4,
 #cmd("file") for a path that is a directory gives the same answer. A missing parent directory gives 404, category 6
 (@ref-uss-errors). A new file is empty.
 
-*The length of the path.* A new file has a path of at most 255 characters, the
-leading slash included. A path of 256 characters or more gives 400, category 2,
-#cmd("Path name too long"). A path of 252 to 255 characters depends on the
-client library of UFSD that is linked into mvsMF, not on the server. The
-library of UFSD 1.5.1, which mvsMF is built against, cannot send the request
-that opens a file for a path of 252 characters or more. From mvsMF 1.5.0 the
-answer is 400, category 2, #cmd("Path name too long") (return code 8, reason
-1), and no file is made. A build against the library of UFSD 2.0, which sends
-that request, makes the file and answers 201. A new directory takes a path of
-up to 255 characters with either library. Before mvsMF 1.5.0 a request for a
-file at a path of 252 to 255 characters answered 200 with #cmd("rc") 8,
-#cmd("category") 10 and the message #cmd("Success"), and made no file. From
-1.5.0 a request for a file never answers with a status of 2xx without making
-the file.
+*The length of the path.* A path has at most 255 characters, the leading slash
+included, for a file and a directory alike. A path of 256 characters or more
+gives 400, category 2, #cmd("Path name too long"). A request with a #cmd("mode")
+takes a path of at most 251 characters, because UFSD has no room for the
+permissions next to a longer one: 252 to 255 characters give 400, category 2,
+#cmd("Path name too long to set a mode") (return code 8, reason 1), and nothing
+is made. Without #cmd("mode") the same path is made with the default
+permissions. A request for a file never answers with a status of 2xx without
+making the file. (mvsMF 1.5.0 refuses a file at 252 to 255 characters with
+#cmd("Path name too long").)
 
 #tab(caption: [Errors of the create request])[
   #table(columns: (2.1in, 1fr),
@@ -283,7 +282,10 @@ the file.
     [Another value of #cmd("type")], [400, category 2, #cmd("Invalid 'type': must be 'file', 'directory', or 'dir'").],
     [A file or directory of that path exists], [400, category 4, #cmd("File or directory already exists").],
     [The parent directory is missing], [404, category 6, #cmd("File or directory not found").],
-    [A path of 256 characters or more, or a file at 252 to 255 characters with the library of UFSD 1.5.1], [400, category 2, #cmd("Path name too long").],
+    [A #cmd("mode") that is not such a string], [400, category 2, #cmd("Invalid 'mode': must be a permission string like 'rwxr-xr-x'") (return code 8, reason 1).],
+    [A path of 256 characters or more], [400, category 2, #cmd("Path name too long").],
+    [A #cmd("mode") and a path of 252 to 255 characters], [400, category 2, #cmd("Path name too long to set a mode").],
+    [The permissions or the owner of the mount refuse the create], [500, category 10, #cmd("Unknown UFSD error") (@ref-uss-perm).],
   )
 ]
 
@@ -310,7 +312,8 @@ answer is 204 without a body.
 - The recursive delete removes the files and directories one by one, the
   content of a directory before the directory. When one removal fails, the
   delete stops with the error of UFSD, and what it removed before stays
-  removed. There is no undo.
+  removed. There is no undo. An entry that the permissions do not let the user
+  remove ends the delete in this way, with 500 (@ref-uss-perm).
 - The path of every entry in the tree is the path of its directory, a slash
   and the name of the entry. When that path has 256 characters or more, the
   delete stops with 400, category 2, #cmd("Path name too long") (return code
@@ -415,18 +418,15 @@ The header #cmd("X-IBM-Return-Etag") accepts #cmd("true") in any case.
 #tab(caption: [Limits of the file services])[
   #table(columns: (1.9in, 1fr),
     [Limit], [Value],
-    [Size of a file], [(16 + B / 4) x B bytes for the block size B of the file system. For B = 4096: 4,259,840 bytes (4.0625 MiB). For B = 512: 73,728 bytes. For B = 8192: 16,908,288 bytes. A file has 16 direct blocks and one block of indirect addresses of 4 bytes each.],
-    [Failure at the limit], [500, category 8, #cmd("No space left on device"). The same answer is given when the file system has no free block. The file keeps the bytes that fitted.],
-    [Entries of a directory], [A directory uses 16 direct blocks, with 64 bytes for each entry, including #cmd(".") and #cmd(".."). For B = 4096: 1024 entries. Creating an entry in a full directory gives the same 500.],
-    [Name of a file or directory], [A UFSD 1.5 server holds a name of at most 59 characters in a directory entry, so it cannot create a longer one. UFSD 2.0 allows names of up to 255 characters. mvsMF itself sets no limit on the name of a file it reads or lists; the path is the limit.],
-    [Path in the URL], [254 characters after #cmd("/zosmf/restfiles/fs/"). A new file of 252 characters or more needs the client library of UFSD 2.0 (@ref-uss-create).],
-    [Body of a request], [The content of a file: less than 16,777,216 bytes. A body in JSON (create, chtag): at most 65,536 bytes (@ref-uss-body).],
+    [Size of a file], [UFSD 2.0 limits a file by the room on its disk and to less than 4 GB. A write through mvsMF is limited by the body of the request (below). A read has no limit.],
+    [Failure when the file system is full], [500, category 8, #cmd("No space left on device"). The file keeps the bytes that fitted.],
+    [Entries of a directory], [No fixed number\; the room on the disk limits them.],
+    [Name of a file or directory], [UFSD 2.0 holds names of up to 255 characters. mvsMF itself sets no limit on the name of a file; the path is the limit.],
+    [Path in the URL], [254 characters after #cmd("/zosmf/restfiles/fs/"). A create with #cmd("mode") takes 251 characters of path with the leading slash (@ref-uss-create).],
+    [Body of a request], [The content of a file: less than 16,777,216 bytes, and from 6,291,456 bytes on the answer is 500 (@ref-conv-limits). A body in JSON (create, chtag): at most 65,536 bytes (@ref-uss-body).],
     [Items of a listing], [1000, unless #cmd("X-IBM-Max-Items") says otherwise.],
   )
 ]
-
-With a block size of 8192 bytes or more, the limit of the body is the lower
-one.
 
 == Errors of the Request Body <ref-uss-body>
 
@@ -465,7 +465,7 @@ return code of UFSD:
     [60, not empty], [400], [4], [#cmd("Directory not empty")],
     [64, name too long], [400], [2], [#cmd("Path name too long")],
     [68, read-only file system], [400], [4], [#cmd("Read-only file system")],
-    [Any other, including 72 (no access)], [500], [10], [#cmd("Unknown UFSD error")],
+    [Any other, including 72 (no access) and 84 (only the owner may)], [500], [10], [#cmd("Unknown UFSD error")],
   )
 ]
 
@@ -481,31 +481,43 @@ therefore 400, and "no space" and "no inodes" are 500.
 == The UFS Session <ref-uss-session>
 
 #idx("UFSD", "session")#idx("503")#idx("session", "UFS")
-Each connection of a client has one UFS session. mvsMF creates it on the first
-request that needs it and never closes it; HTTPD closes it with the connection.
-For each request, mvsMF sets the user ID and the group of the authenticated
-user (up to 8 characters each) on the session before it calls UFSD.
+Each request has a UFS session of its own. HTTPD 4.7.0 opens it when mvsMF asks
+for it and closes it at the end of the request. mvsMF sets the user ID and the
+group of the authenticated user (up to 8 characters each) on the session before
+it calls UFSD.
 
-When HTTPD has no UFS system, the answer is 503 with the error report #cmd("rc") 8,
-#cmd("category") 1, #cmd("reason") 1 and the message
-#cmd("UFSD subsystem not available"). HTTPD has none when its parameter
-#cmd("UFS") is off, or when it could not create the system.
+When mvsMF cannot get a session that it can use, the answer is 503 with the
+error report #cmd("rc") 8, #cmd("category") 1, #cmd("reason") 1 and the message
+#cmd("UFSD not reachable or a different level"). That is so when UFSD is not
+running or is a 1.x server, when the HTTPD parameter #cmd("UFS") is off or HTTPD
+could not create the system, and under an HTTPD older than 4.7.0.
 
 == Permissions <ref-uss-perm>
 
-#idx("permissions", "UFS")#idx("OWNER")#idx("MODE")
-UFSD checks a write at the level of the mount. A mount defined with
-#cmd("MODE(RO)") refuses every change with the return code 68. UFSD mounts
-read-only when the definition has no #cmd("MODE"). A mount with an
-#cmd("OWNER()") that differs from the user of the request refuses with the return
-code 72, which mvsMF answers as 500 #cmd("Unknown UFSD error")
-(@ref-uss-errors). The check covers making and removing files and
-directories, opening a file for output, and writing.
+#idx("permissions", "UFS")#idx("OWNER")#idx("MODE")#idx("nobody")#idx("/etc/passwd")
+UFSD takes the user number and the group numbers of the user ID of the request
+from its files #cmd("/etc/passwd") and #cmd("/etc/group"). A user ID without a
+line in #cmd("/etc/passwd") is #cmd("nobody"), user number 65534. Then UFSD
+checks three things:
 
-Reading a file and listing a directory are not checked. UFSD does not test the
-mode bits and the owner of a file or directory, and the fields #cmd("mode"),
-#cmd("user") and #cmd("group") of a listing report what the file system stores.
-A new file belongs to the user and the group of the request.
+#tab(caption: [Checks of UFSD])[
+  #table(columns: (2.6in, 1fr),
+    [Check], [Refusal],
+    [The mount is read-only: #cmd("MODE(RO)"), or no #cmd("MODE")], [Every change: return code 68, which mvsMF answers as 400 #cmd("Read-only file system").],
+    [The mount has an #cmd("OWNER()") that differs from the user ID of the request], [Every change: return code 72.],
+    [The permission bits and the owner of the file and of the directories of its path], [Reading, listing and changing: return code 72, or 84 for what only an owner may do.],
+  )
+]
+
+The return codes 72 and 84 are answered as 500, category 10,
+#cmd("Unknown UFSD error") (@ref-uss-errors). The user number 0 passes the third
+check. What each call needs is in the _UFSD Reference_, section “The Permission
+Check”. A new file or directory belongs to the user number of the request and to
+the group of the directory in which it is made. mvsMF has no request that
+changes the owner, the group or the permissions of what exists.
+
+#note[*A defect* (mvsmf\#607): a refusal is reported as
+#cmd("Unknown UFSD error"), which does not name the permissions.]
 
 == Operator Messages <ref-uss-msgs>
 

@@ -3,7 +3,7 @@ $ printf 'Changed text\n' | curl -si -X PUT \
   -H "If-Match: $ETAG" --data-binary @- \
   "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-demo/hello.txt"
 HTTP/1.1 412 Precondition Failed
-Date: Fri, 23 Oct 2026 07:45:18 GMT
+Date: Fri, 01 Jan 2027 07:44:54 GMT
 Server: HTTPD Server
 X-Powered-By: MVSLOVERS
 Connection: close

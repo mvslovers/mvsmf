@@ -5,21 +5,22 @@
 #
 # Needs, on the system under test:
 #
-#   - UFSD running, and HTTPD started with UFS enabled (the default). Without
-#     it every request of this chapter answers 503.
-#   - a UFSD file system, mounted read-write, that the user ID MVSMF_USER may
-#     write to, at /tmp. That is the scratch mount of the UFSD sample
-#     configuration: MODE(RW) and no OWNER(). With an OWNER() on /tmp the
-#     writes of a user other than the owner fail, and so do the sessions.
-#     To use another mount, replace /tmp in this file (and in the chapter)
-#     by its path.
+#   - HTTPD 4.7.0 or later and UFSD 2.x running, HTTPD with UFS enabled (the
+#     default). Without them every request of this chapter answers 503.
+#   - a UFSD file system, mounted read-write, at /tmp: MODE(RW) and no
+#     OWNER(), and MVSMF_USER may make entries in its root directory. The
+#     sessions of this book ran on a disk that UFSFMT had formatted with the
+#     UID and GID of the line of MVSMF_USER in /etc/passwd. To use another
+#     mount, replace /tmp in this file (and in the chapter) by its path.
+#   - MVSMF_USER has a line in /etc/passwd of UFSD.
+#   - MVSMF_USER2 and MVSMF_PASS2: a second user ID that may use mvsMF, is
+#     not authorized for anything special and has NO line in /etc/passwd
+#     (UFSD takes it as nobody). The sessions u-perm-* use it.
 #   - nothing under /tmp/mvsmf-demo: the script deletes that directory
 #     (recursively) first and creates it again. Nothing else is touched.
-#   - a block size of 4096 bytes on that file system, and at least 5 MB of
-#     free space on it. The session u-toolarge writes the largest file the
-#     file system holds (4,259,840 bytes at 4096) and u-big-size reads its
-#     size; with another block size the number differs (the chapter and the
-#     reference give the formula).
+#   - fewer than 5,000,000 bytes free on that file system. The session
+#     u-toolarge fills it up and u-big-size reads how much of the file fitted.
+#     The sessions of this book ran on a disk of 1280 blocks of 4096 bytes.
 #   - nothing from other chapters: no data sets, no jobs, no RAKF profile.
 #     The sessions use Basic authentication and no session token.
 #
@@ -70,6 +71,15 @@ curl -si -X POST -u "$MVSMF_USER:$MVSMF_PASS" \
   -H 'Content-Type: application/json' \
   -d '{"type":"file"}' \
   "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-demo/empty.txt"
+EOF
+)"
+
+# a "mode" that cannot be read: 400, and nothing is made
+ses ug-uss/u-badmode.txt "$(cat <<'EOF'
+curl -si -X POST -u "$MVSMF_USER:$MVSMF_PASS" \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"file","mode":"0600"}' \
+  "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-demo/private.txt"
 EOF
 )"
 
@@ -232,3 +242,32 @@ curl -si -X DELETE -u "$MVSMF_USER:$MVSMF_PASS" \
   "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-demo"
 EOF
 )"
+
+# ---- 9. permissions: a second user ----------------------------------------
+
+hid 'curl -s -X DELETE -u "$MVSMF_USER:$MVSMF_PASS" -H "X-IBM-Option: recursive" "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-perm"'
+hid 'curl -s -X POST -u "$MVSMF_USER:$MVSMF_PASS" -H "Content-Type: application/json" -d "{\"type\":\"directory\"}" "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-perm"'
+
+ses ug-uss/u-perm-make.txt "$(cat <<'EOF'
+curl -si -X POST -u "$MVSMF_USER:$MVSMF_PASS" \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"file","mode":"rw-------"}' \
+  "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-perm/private.txt"
+EOF
+)"
+
+ses ug-uss/u-perm-read.txt "$(cat <<'EOF'
+curl -si -u "$MVSMF_USER2:$MVSMF_PASS2" \
+  "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-perm/private.txt"
+EOF
+)"
+
+ses ug-uss/u-perm-new.txt "$(cat <<'EOF'
+curl -si -X POST -u "$MVSMF_USER2:$MVSMF_PASS2" \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"file"}' \
+  "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-perm/other.txt"
+EOF
+)"
+
+hid 'curl -s -X DELETE -u "$MVSMF_USER:$MVSMF_PASS" -H "X-IBM-Option: recursive" "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-perm"'

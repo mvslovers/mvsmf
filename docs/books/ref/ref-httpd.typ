@@ -10,9 +10,9 @@ member of the data definition #cmd("HTTPPRM"), the options of a route, the rule
 by which HTTPD picks a route, the gate in front of the route, the procedure and
 its STEPLIB, and the HTTPD messages that concern mvsMF. The text describes
 HTTPD 4.3.0. Where a function comes only with HTTPD 4.4.0, the text says so.
-mvsMF 1.5.0 needs HTTPD 4.2.0 or later. If you use the UNIX file services, do
-not upgrade to HTTPD 4.7.0: it works with UFSD 2.0 only, and mvsMF 1.5.0 does
-not work with UFSD 2.0.
+mvsMF 1.6.0 needs HTTPD 4.7.0 or later, and for the UNIX file services UFSD
+2.x. mvsMF 1.5.0 needs HTTPD 4.2.0 or later\; with the UNIX file services it
+needs UFSD 1.5.x and no HTTPD 4.7.0.
 
 The steps that put the lines in place are in the chapter “Installing mvsMF” of
 the _mvsMF User's Guide_. The profiles that #cmd("RES=") names are described in

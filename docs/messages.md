@@ -93,6 +93,7 @@ member not found, record too long) produce **no** console message.
 | Id | Text | Meaning and action |
 |---|---|---|
 | `MVSMF301E` | `I/O ERROR READING path RC=n` | A USS file read failed after the reply had started, so the file was **not** delivered whole. `path` is the absolute path as UFSD sees it (not case-folded), `n` the UFSD return code of the failed read (`52` I/O error, also reported when a failed request carried no code of its own; `56` bad file descriptor; `-1` UFSD is not reachable — it was stopped while the file was being read). The `200` and the headers were already on the wire, so the client is told by the connection closing in the middle of the body — curl exits 18 (`transfer closed with outstanding read data remaining`) — never by a body that ends cleanly. Check UFSD and the volume behind the file system; the next read of the same file may succeed. Until #423 this ended as a complete-looking `200` with a truncated file and no message. |
+| `MVSMF302E` | `UFS SETUSER FAILED FOR user RC=n` | A USS request was refused because the UFS session could not be set to its user, so nothing in the file system was touched. The request is answered `500` "The UFS user of the request could not be set". `n` is the UFSD return code: `84` HTTPD is not authorized in the eyes of UFSD, `16` the session is not known to UFSD any more, `20` the request was not accepted; `0` means the request carried no user ID. Check that HTTPD runs authorized (`HTTPD002I`) and that HTTPD and UFSD are at matching levels. |
 
 ## MVSMF9xx — abend recovery and diagnostics
 

@@ -18,6 +18,7 @@
 #include "ussmkfil.h"
 #include "ussmode.h"
 #include "ussrc.h"
+#include "ussident.h"
 #include "httpcgi.h"
 
 /* The reference refuses X-IBM-Data-Type: record on /restfiles/fs (measured,
@@ -38,6 +39,9 @@
 
 // The answer when no UFSD can be reached, see uss_get_ufs().
 #define USS_MSG_NO_UFSD "UFSD not reachable or a different level"
+
+// The answer when the session cannot be set to the request's user.
+#define USS_MSG_NO_USER "The UFS user of the request could not be set"
 
 // Forward declarations
 static int uss_extract_json_string(const char *json, const char *key,
@@ -79,44 +83,60 @@ uss_open_rc(UFS *ufs)
 //
 // Two answers mean there is no server this module can talk to, and both get
 // the same 503: UFSD not running and a UFSD of the other line look alike from
-// here, so the message names neither. A NULL handle is HTTPD finding none. A
-// negative return of ufs_setuser() is libufs finding none: an HTTPD older
-// than 4.7.0 hands out a handle of libufs 1.x, which this module cannot use
-// although the handle itself looks good.
+// here, so the message names neither. A NULL handle is HTTPD finding none (or
+// HTTPD unable to set the user of the session, which it reports itself,
+// HTTPD046E). A negative return of ufs_setuser() is libufs finding none: an
+// HTTPD older than 4.7.0 hands out a handle of libufs 1.x, which this module
+// cannot use although the handle itself looks good.
 //
+// Any other failure to set the user of the request ends the request: a
+// session handed on would act as whoever it was before (#607). The decision
+// is uss_set_identity() (src/ussident.c).
+//
+
+__asm__("\n&FUNC    SETC 'uss_set_user'");
+static int
+uss_set_user(void *ctx, const char *userid, const char *group)
+{
+	return ufs_setuser((UFS *)ctx, userid, group);
+}
+
+// RENT: read-only, so it may be static. A writable static would S0C4.
+static const USS_IDENT_OPS uss_ident_ops = {
+	uss_set_user
+};
 
 __asm__("\n&FUNC    SETC 'uss_get_ufs'");
 static UFS *
 uss_get_ufs(Session *session)
 {
+	ACEE *acee = session->acee;
+	char userid[USS_IDENT_NAME];
+	int urc = 0;
 	UFS *ufs = http_get_ufs(session->httpc);
+
 	if (!ufs) {
 		sendErrorResponse(session, 503, 1, 8, 1,
 			USS_MSG_NO_UFSD, NULL, 0);
 		return NULL;
 	}
 
-	// Set session owner from ACEE (userid/group for permission checks)
-	if (session->acee) {
-		ACEE *acee = session->acee;
-		char userid[9];
-		char group[9];
-		unsigned char ulen = (unsigned char)acee->aceeuser[0];
-		unsigned char glen = (unsigned char)acee->aceegrp[0];
-		if (ulen > 8) ulen = 8;
-		if (glen > 8) glen = 8;
-		memset(userid, 0, sizeof(userid));
-		memset(group, 0, sizeof(group));
-		memcpy(userid, acee->aceeuser + 1, ulen);
-		memcpy(group, acee->aceegrp + 1, glen);
-		if (ufs_setuser(ufs, userid, group) < 0) {
-			sendErrorResponse(session, 503, 1, 8, 1,
-				USS_MSG_NO_UFSD, NULL, 0);
-			return NULL;
-		}
+	switch (uss_set_identity(ufs, &uss_ident_ops,
+		acee ? (const unsigned char *)acee->aceeuser : NULL,
+		acee ? (const unsigned char *)acee->aceegrp : NULL,
+		userid, &urc)) {
+	case USS_IDENT_OK:
+		return ufs;
+	case USS_IDENT_NOUFSD:
+		sendErrorResponse(session, 503, 1, 8, 1,
+			USS_MSG_NO_UFSD, NULL, 0);
+		return NULL;
+	default:
+		wtof(MSG_USS_SETUSER_FAILED, userid, urc);
+		sendErrorResponse(session, 500, 10, 8, 1,
+			USS_MSG_NO_USER, NULL, 0);
+		return NULL;
 	}
-
-	return ufs;
 }
 
 //

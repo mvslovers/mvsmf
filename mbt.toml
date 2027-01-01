@@ -417,6 +417,13 @@ rent = false          # mbtcheck.h keeps file-static counters
 [test.TSTUSSRC]
 rent = false          # mbtcheck.h keeps file-static counters
 
+# TSTUSSID: #607 — a positive return code of ufs_setuser() was ignored, so a
+# refused call left the request on whatever user the session had. Portable C
+# (`mbt test`); the TU #includes src/ussident.c so it drives the real decision
+# uss_get_ufs() runs -- do not list ussident.c here.
+[test.TSTUSSID]
+rent = false          # mbtcheck.h keeps file-static counters
+
 # ── SMP4 distribution ────────────────────────────────────
 # `mbt package` renders the install package from this; `mbt dist` alone
 # re-renders it. ufsd is the reference implementation -- this block follows it

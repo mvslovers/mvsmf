@@ -65,6 +65,13 @@
 #define ERR_MSG_INVALID_RENAME_REQUEST	"Unsupported request; only 'rename' is supported"
 #define ERR_MSG_RENAME_TARGET_EXISTS	"Rename target already exists"
 #define ERR_MSG_RENAME_FAILED		"Rename operation failed"
+/* details[] of a rename to a name of another catalog that is refused (#667) */
+#define ERR_MSG_RENAME_CATALOG_DENIED \
+	"The new name belongs to a catalog that you are not authorized to update"
+#define ERR_MSG_RENAME_CATALOG_KEPT \
+	"The new name belongs to another catalog, and this data set cannot be moved there"
+#define ERR_MSG_RENAME_CATALOG_UNKNOWN \
+	"The catalog of the old or the new name cannot be determined"
 #define ERR_MSG_PATTERN_TOO_LONG	"Member pattern is too long"
 #define ERR_MSG_LIST_NOMEM		"Storage for the list could not be obtained"
 #define ERR_MSG_RECORD_MODE_RECFM_V	"Record mode (X-IBM-Data-Type: record) is not supported for RECFM=V data sets; use X-IBM-Data-Type: binary or text"

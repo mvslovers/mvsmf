@@ -67,6 +67,16 @@ own qualifier needs no profile.
 The shipped RAKF profile set has `DATASET *` and therefore no uncovered name. To
 rename a data set to a name refused this way, define a profile that covers it.
 
+**A new name in another catalog also needs UPDATE on that catalog** (#667), as
+the catalog entry has to be written there. mvsMF checks it before anything is
+changed and answers like any other refusal, with `details[]` naming the catalog
+authority. A catalog that no profile covers needs no authority, because the
+catalog itself accepts the entry then. The shipped RAKF profiles of TK5 and
+MVS/CE give an ordinary user no update access to the master catalog, so such a
+user cannot rename a data set from a user catalog to a name whose first
+qualifier has no catalog alias. Some data sets cannot be moved to another
+catalog by anyone, see [put.md](put.md#a-new-name-in-another-catalog).
+
 ## What RAKF actually grants (measured, both distributions)
 
 The attribute column above is only half the picture; the other half is what the

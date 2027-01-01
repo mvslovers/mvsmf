@@ -34,6 +34,7 @@
 #include "identity.h"
 #include "allocval.h"
 #include "authdec.h"
+#include "catmove.h"
 
 // Record format flags
 #define FIXED     0x0001
@@ -3567,6 +3568,133 @@ require_covered_alter(Session *session, const char *dsname)
 	return -1;
 }
 
+/* Runs in IDCAMS's output exit, on a small stack. */
+__asm__("\n&FUNC    SETC 'ds_catmove'");
+static void
+ds_catmove_line(void *arg, int msgno, const char *text, int len)
+{
+	catmove_line((CATMOVE_ENTRY *) arg, msgno, text, len);
+}
+
+/* What the catalog says about one name, asked as the request's user. */
+__asm__("\n&FUNC    SETC 'ds_catalog_entry'");
+static void
+catalog_entry(Session *session, const char *name, CATMOVE_ENTRY *entry)
+{
+	char	command[CATMOVE_NAME_SIZE + 32];
+
+	catmove_init(entry, name);
+	snprintf(command, sizeof(command), " LISTCAT ENTRIES(%s) ALL", name);
+	(void) user_idcams(session, ds_catmove_line, entry, command);
+}
+
+/* The cases in which rename() of libc370 can move the catalog entry itself:
+   a cataloged non-VSAM data set on one volume, without aliases or a password,
+   neither name that of a generation. Every other one it hands to IDCAMS
+   ALTER, which leaves the entry in the catalog of the old name (#667). */
+__asm__("\n&FUNC    SETC 'ds_can_move'");
+static int
+can_change_catalog(const char *from, const char *to,
+	const CATMOVE_ENTRY *entry, const LOCWORK *locwork)
+{
+	DSCB	dscb;
+	char	dsn44[44];
+
+	/* the volume list begins with the number of volumes */
+	if (catmove_generation(from) || catmove_generation(to) ||
+	    entry->type != CATMOVE_NONVSAM || entry->aliased ||
+	    locwork->unused1[0] != 0 || locwork->unused1[1] != 1) {
+		return 0;
+	}
+
+	memset(dsn44, ' ', sizeof(dsn44));
+	memcpy(dsn44, from, dsn44_len(from));
+	memset(&dscb, 0, sizeof(dscb));
+	if (__dscbdv(dsn44, locwork->volser, &dscb) != 0) {
+		return 0;
+	}
+
+	/* password protection, ISAM and VSAM */
+	return (dscb.dscb1.dsind & (IND10 | IND04)) == 0 &&
+	       (dscb.dscb1.dsorg1 & DSGIS) == 0 &&
+	       dscb.dscb1.dsorg2 == 0;
+}
+
+/* A rename to a name of another catalog is refused, before anything changes,
+   unless the catalog entry can move there (#667): the caller needs UPDATE on
+   the catalog of the new name, and the data set has to be one that rename()
+   does not leave to IDCAMS ALTER. A catalog that cannot be told is a refusal
+   too. Returns 0 to go on; otherwise the response has been sent.
+
+   Called after the authority checks and the locate of the old name, so that
+   it says nothing about a data set the caller may not rename. */
+__asm__("\n&FUNC    SETC 'ds_catalog_gate'");
+static int
+catalog_gate(Session *session, const char *from, const char *to,
+	const LOCWORK *locwork)
+{
+	CATMOVE_ENTRY	old;
+	CATMOVE_ENTRY	other;
+	CATMOVE_ENTRY	sysds;
+	char		qualifier[9] = {0};
+	const char	*new_catalog;
+	const char	*detail = ERR_MSG_RENAME_CATALOG_UNKNOWN;
+	ACEE		*acee;
+	int		saf;
+
+	/* one first qualifier, one catalog */
+	if (catmove_same_qualifier(from, to)) {
+		return 0;
+	}
+
+	catalog_entry(session, from, &old);
+	if (old.catalog[0] == '\0') {
+		goto refuse;
+	}
+
+	memcpy(qualifier, to, strcspn(to, "."));
+	catalog_entry(session, qualifier, &other);
+
+	/* SYS1.LINKLIB is cataloged in the master catalog on every system */
+	catalog_entry(session, "SYS1.LINKLIB", &sysds);
+	new_catalog = catmove_catalog_for(&other,
+			sysds.catalog[0] ? sysds.catalog : NULL);
+	if (!new_catalog) {
+		goto refuse;
+	}
+
+	if (strcmp(old.catalog, new_catalog) == 0) {
+		return 0;
+	}
+
+	/* The catalog itself takes an entry when no profile covers its name, so
+	   rc 4 permits here, unlike for a new data set name (#656, #661). */
+	acee = http_get_acee(session->httpc);
+	saf = acee ? racf_auth(acee, "DATASET", new_catalog,
+			RACF_ATTR_UPDATE) : 8;
+	if (saf != 0 && saf != 4) {
+		send_not_authorized(session, ERR_MSG_RENAME_CATALOG_DENIED);
+		return -1;
+	}
+
+	if (can_change_catalog(from, to, &old, locwork)) {
+		return 0;
+	}
+	detail = ERR_MSG_RENAME_CATALOG_KEPT;
+
+refuse:
+	{
+		const char *details[1];
+
+		details[0] = detail;
+		sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,
+			CATEGORY_SERVICE, RC_ERROR, REASON_RENAME_FAILED,
+			ERR_MSG_RENAME_FAILED, details, 1);
+	}
+
+	return -1;
+}
+
 __asm__("\n&FUNC    SETC 'ds_rename'");
 static int
 process_rename(Session *session, const char *target_dsn,
@@ -3728,6 +3856,11 @@ process_rename(Session *session, const char *target_dsn,
 			return sendErrorResponse(session, HTTP_STATUS_NOT_FOUND,
 				CATEGORY_SERVICE, RC_ERROR, REASON_DATASET_NOT_FOUND,
 				ERR_MSG_DATASET_NOT_FOUND, NULL, 0);
+		}
+
+		/* Before anything changes: a new name in another catalog (#667) */
+		if (catalog_gate(session, from_dsn, target_dsn, &locwork) != 0) {
+			return 0;
 		}
 
 		rc = user_rename(session, from_dsn, target_dsn);	// libc370

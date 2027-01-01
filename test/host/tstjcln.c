@@ -127,29 +127,32 @@ test_nul_line(void)
 	CHECK_EQ(jcl_nul_line("//A\0", 3, '\n'), 0, "nul: byte behind len is not read");
 }
 
-/* What fgets() leaves in a buffer that was filled with X'FF' first. */
+/* What fgets() leaves in the buffer: the bytes and a terminator. The rest
+ * keeps whatever the records before put there. */
 static size_t
-fgets_result(const char *stored, size_t n)
+fgets_result(char *buf, size_t size, const char *stored, size_t n)
 {
-	char buf[16];
-
-	memset(buf, 0xFF, sizeof(buf));
 	memcpy(buf, stored, n);
 	buf[n] = '\0';
 
-	return jcl_fgets_len(buf, sizeof(buf));
+	return jcl_fgets_len(buf, size);
 }
 
 static void
 test_fgets_len(void)
 {
-	CHECK_EQ(fgets_result("//A\n", 4), 4, "fgets: plain record");
-	CHECK_EQ(fgets_result("//\0A\n", 5), 5, "fgets: X'00' in the middle");
-	CHECK_EQ(fgets_result("\0//A\n", 5), 5, "fgets: X'00' first");
-	CHECK_EQ(fgets_result("//A\0\n", 5), 5, "fgets: X'00' last before the newline");
-	CHECK_EQ(fgets_result("//\xFF\n", 4), 4, "fgets: X'FF' in the data");
-	CHECK_EQ(fgets_result("//A\xFF", 4), 4, "fgets: X'FF' last, no newline");
-	CHECK_EQ(fgets_result("123456789012345", 15), 15, "fgets: buffer full");
+	char buf[16] = {0};
+
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "//A\n", 4), 4, "fgets: plain record");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "//\0A\n", 5), 5, "fgets: X'00' in the middle");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "\0//A\n", 5), 5, "fgets: X'00' first");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "//A\0\n", 5), 5, "fgets: X'00' last before the newline");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "//\xFF\n", 4), 4, "fgets: X'FF' in the data");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "123456789012345", 15), 15, "fgets: buffer full");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "12345678901234\xFF", 15), 15, "fgets: buffer full, X'FF' last");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "//LONG RECORD\n", 14), 14, "fgets: long record");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "//B\n", 4), 4, "fgets: shorter record behind a longer one");
+	CHECK_EQ(fgets_result(buf, sizeof(buf), "\n", 1), 1, "fgets: empty record behind a longer one");
 }
 
 int main(void)

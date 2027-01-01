@@ -111,12 +111,7 @@ __asm__("\n&FUNC	SETC 'jcl_fgets_len'");
 size_t
 jcl_fgets_len(const char *buf, size_t size)
 {
-	while (size > 0) {
-		size--;
-		if ((unsigned char)buf[size] != 0xFF) {
-			return size;
-		}
-	}
+	const char *nl = memchr(buf, '\n', size - 1);
 
-	return 0;
+	return nl ? (size_t)(nl - buf) + 1 : size - 1;
 }

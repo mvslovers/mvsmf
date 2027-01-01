@@ -1972,15 +1972,13 @@ submit_file(Session *session, VSFILE *intrdr, const char *filename,
 	for (;;) {
 		size_t line_len;
 
-		/* jcl_fgets_len() needs the fill: a X'00' in the record would end
-		   strlen() early and submit the card without its rest (#699).
-		   LIBC/370 has already removed the X'00' padding at the end of a
-		   record (libc370#454). */
-		memset(buffer, 0xFF, buffer_size);
 		if (fgets(buffer, (int)buffer_size, fp) == NULL) {
 			break;
 		}
 
+		/* not strlen(): a X'00' in the record would end it early and submit
+		   the card without its rest (#699). LIBC/370 has already removed the
+		   X'00' padding at the end of a record (libc370#454). */
 		line_len = jcl_fgets_len(buffer, buffer_size);
 		if (memchr(buffer, '\0', line_len) != NULL) {
 			send_jcl_nul_error(session, num_lines + 1);

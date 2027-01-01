@@ -56,10 +56,12 @@ int jcl_nul_line(const char *jcl, size_t len, char eol)    asm("MFJCLNUL");
 
 /**
  * Number of bytes fgets() stored in `buf`, the terminator not counted.
+ * `size` is the size given to fgets() and is at least 1.
  *
- * strlen() cannot tell this when the data holds a X'00'. The caller has to
- * fill all `size` bytes with X'FF' before the fgets() call: the terminator is
- * then the last byte that is not X'FF'.
+ * strlen() cannot tell this when the data holds a X'00'. fgets() stops behind
+ * the first '\n', and a text stream puts one behind every record, so there is
+ * none only when the buffer is full. The buffer needs no clearing between
+ * calls, and the cost follows the record, not `size`.
  */
 size_t jcl_fgets_len(const char *buf, size_t size)         asm("MFJCLFGL");
 

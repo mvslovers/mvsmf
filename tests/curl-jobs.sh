@@ -1051,6 +1051,98 @@ test_submit_dataset_nul_padded() {
 	do_curl DELETE "${BASE_URL}/zosmf/restfiles/ds/${TEST_PDS}(NULPAD)" >/dev/null 2>&1 || true
 }
 
+# The records of nul_deck in FB/80, with one record that is 80 times the byte $2
+# (an argument for tr) in place of line 7, and "KEEP" behind it
+record_deck() {
+	local line
+	nul_deck "$1" | while IFS= read -r line; do
+		if [ "$line" = 'KEEP~LOST' ]; then
+			head -c 80 /dev/zero | tr '\000' "$2"
+			printf '%-80s' 'KEEP'
+		else
+			printf '%-80s' "$line"
+		fi
+	done | iconv -f ISO-8859-1 -t IBM037
+}
+
+# LIBC/370 hands a FB record of nothing but X'00' over as an empty line, which
+# used to be skipped: the job ran one card short.
+test_submit_dataset_nul_record() {
+	echo ""
+	echo "--- Submit Job: a record of X'00' only (mvsmf#699) ---"
+
+	if ! have_test_pds; then
+		missing_precondition "submit a record of X'00' only" "no ${TEST_PDS}"
+		return
+	fi
+
+	local f before resp
+	f=$(mktemp)
+	record_deck NULALL '\000' > "$f"
+
+	if put_binary_member NULALL "$f"; then
+		before=$(count_jobs NULALL)
+		resp=$(do_curl PUT \
+			-H "Content-Type: application/json" \
+			-d "{\"file\":\"//'${TEST_PDS}(NULALL)'\"}" \
+			"${BASE_URL}/zosmf/restjobs/jobs")
+		split_response "$resp"
+
+		expect_nul_refused NULALL "$before" "FB record of X'00' only"
+	fi
+
+	rm -f "$f"
+	do_curl DELETE "${BASE_URL}/zosmf/restfiles/ds/${TEST_PDS}(NULALL)" >/dev/null 2>&1 || true
+}
+
+# A record of blanks arrives with its blanks. It is a card like any other.
+test_submit_dataset_blank_record() {
+	echo ""
+	echo "--- Submit Job: a record of blanks (mvsmf#699) ---"
+
+	if ! have_test_pds; then
+		missing_precondition "submit a record of blanks" "no ${TEST_PDS}"
+		return
+	fi
+
+	local f resp jn ji ddid out
+	f=$(mktemp)
+	record_deck BLKREC ' ' > "$f"
+
+	if put_binary_member BLKREC "$f"; then
+		resp=$(do_curl PUT \
+			-H "Content-Type: application/json" \
+			-d "{\"file\":\"//'${TEST_PDS}(BLKREC)'\"}" \
+			"${BASE_URL}/zosmf/restjobs/jobs")
+		split_response "$resp"
+		assert_http_status "200" "$HTTP_STATUS" "submit a record of blanks"
+
+		jn=$(echo "$BODY" | jq -r '.jobname')
+		ji=$(echo "$BODY" | jq -r '.jobid')
+		if [ "$jn" != "null" ] && [ "$ji" != "null" ] && wait_for_output "$jn" "$ji"; then
+			resp=$(do_curl GET "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${ji}/files")
+			split_response "$resp"
+			ddid=$(echo "$BODY" | jq -r '.[] | select(.ddname == "SYSUT2") | .id')
+			out=$(do_curl GET "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${ji}/files/${ddid}/records" |
+				tr -d '\r')
+			# IEBGENER copies the in-stream data: the blank card, then KEEP
+			if echo "$out" | sed -n '1p' | grep -q '^ *$' &&
+			   echo "$out" | sed -n '2p' | grep -q '^KEEP *$'; then
+				pass "the blank card reaches the program"
+			else
+				fail "the blank card reaches the program" "SYSUT2: $(echo "$out" | head -3)"
+			fi
+
+			do_curl DELETE "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${ji}" >/dev/null 2>&1 || true
+		else
+			fail "job with a blank card reaches the output queue" "jobname=$jn jobid=$ji"
+		fi
+	fi
+
+	rm -f "$f"
+	do_curl DELETE "${BASE_URL}/zosmf/restfiles/ds/${TEST_PDS}(BLKREC)" >/dev/null 2>&1 || true
+}
+
 test_submit_large_jcl() {
 	echo ""
 	echo "--- Submit Job: large JCL (>2500 lines, issue #39) ---"
@@ -2892,6 +2984,8 @@ test_submit_dataset_not_found
 test_submit_inline_jcl_nul
 test_submit_dataset_nul
 test_submit_dataset_nul_padded
+test_submit_dataset_nul_record
+test_submit_dataset_blank_record
 test_submit_requires_read
 
 # List tests

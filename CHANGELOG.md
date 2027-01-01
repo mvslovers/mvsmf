@@ -82,7 +82,10 @@ mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
   everything behind the byte, a submit from a data set lost the rest of that
   record. This also applies to binary data in an in-stream `DD *`, such as an
   object deck, which did not arrive whole before either. A data set whose
-  records are padded with X'00' at the end is still submitted (#699).
+  records are padded with X'00' at the end is still submitted. A record that
+  holds nothing but X'00' was left out of the job without a word: in a
+  `RECFM=F` data set it is now refused as well, in a `RECFM=V` or `U` data set
+  it is still skipped (#699).
 - A few authenticated clients that send their request bodies very slowly could
   keep every worker of the server busy, and the write lock of a data set or
   library, for as long as they kept sending (#741).

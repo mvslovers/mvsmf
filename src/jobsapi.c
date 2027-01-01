@@ -1980,7 +1980,16 @@ submit_file(Session *session, VSFILE *intrdr, const char *filename,
 		   the card without its rest (#699). LIBC/370 has already removed the
 		   X'00' padding at the end of a record (libc370#454). */
 		line_len = jcl_fgets_len(buffer, buffer_size);
-		if (memchr(buffer, '\0', line_len) != NULL) {
+
+		/* A FB record of nothing but X'00' is all padding to LIBC/370 and
+		   arrives empty, to be skipped below with the job one card short.
+		   endbuf - buf is the record as it was read plus its '\n', so 1 means
+		   an empty record; a '\n' byte at the start or end of a record also
+		   gives an empty line, but not this. On RECFM=V and U an empty record
+		   can be a real one and stays skipped. */
+		if (((fp->recfm & _FILE_RECFM_TYPE) == _FILE_RECFM_F &&
+				fp->endbuf - fp->buf == 1) ||
+				memchr(buffer, '\0', line_len) != NULL) {
 			send_jcl_nul_error(session, num_lines + 1);
 			rc = -1;
 			goto quit;

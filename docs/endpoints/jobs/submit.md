@@ -54,7 +54,12 @@ This also applies to binary data in an in-stream `DD *`, such as an object
 deck: put that data into a data set and reference it from the JCL.
 
 In a data set, X'00' bytes at the **end** of a record are padding. They are
-removed when the record is read, and the job is submitted.
+removed when the record is read, and the job is submitted. A record that holds
+nothing but X'00' is treated according to the record format:
+
+- **`RECFM=F`** (`FB`, `FBA`, ...): refused like any other X'00'.
+- **`RECFM=V` and `U`**: the record is skipped and the job is submitted without
+  it. Once the padding is removed it cannot be told apart from an empty record.
 
 ## Response
 On successful completion, this request returns HTTP status code 200 (OK) and the job status as a JSON object (same format as the [status](status.md) endpoint).

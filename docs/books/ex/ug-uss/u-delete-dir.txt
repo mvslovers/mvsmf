@@ -1,15 +1,3 @@
 $ curl -si -X DELETE -u "$MVSMF_USER:$MVSMF_PASS" \
   -H 'X-IBM-Option: recursive' \
   "$MVSMF_URL/zosmf/restfiles/fs/tmp/mvsmf-demo"
-HTTP/1.1 204 No Content
-Date: Fri, 01 Jan 2027 07:45:28 GMT
-Server: HTTPD Server
-X-Powered-By: MVSLOVERS
-Connection: keep-alive
-Content-Length: 0
-Cache-Control: no-store
-Pragma: no-cache
-X-Content-Type-Options: nosniff
-Content-Language: en
-Set-Cookie: LtpaToken2=<token>; Path=/; HttpOnly; SameSite=Strict
-

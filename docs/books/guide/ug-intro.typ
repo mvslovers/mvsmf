@@ -105,6 +105,9 @@ names these products as dependencies:
   )
 ]
 
+The recursive delete of a UNIX directory needs UFSD 2.1.0 or a later 2.x level.
+With UFSD 2.0.0 it is refused (@ug-uss-delete).
+
 mvsMF 1.5.0 needs other levels: HTTPD 4.2.0 or later and UFSD 1.5.x
 (@ug-install-prereq).
 
@@ -198,6 +201,8 @@ UFSD 2.0:
     [Change], [Where],
     [mvsMF needs HTTPD 4.7.0 or later, and the UNIX file services need UFSD
       2.x. A UFSD 1.x does not work.], [@ug-install-prereq],
+    [The recursive delete of a UNIX directory needs UFSD 2.1.0 or a later 2.x
+      level. With UFSD 2.0.0 it is refused.], [@ug-uss-delete],
     [UFSD checks the permission bits and the owner of files and directories,
       for reading as well as for writing. A user without a line in
       #cmd("/etc/passwd") of UFSD is #cmd("nobody").], [@ug-uss-permissions],

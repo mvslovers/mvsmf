@@ -264,6 +264,11 @@ What the client gets:
 These limits cover the body. The request line and the headers are read by
 HTTPD, under its own `CLIENT_TIMEOUT`.
 
+Uploads that run at the same time share the server. With several clients
+uploading again and again without a pause on a system with one CPU, they are
+not served evenly: one upload can take about a minute while others finish in
+seconds.
+
 ## Slow clients
 
 This applies to every download: a USS file, a data set, a PDS member and the

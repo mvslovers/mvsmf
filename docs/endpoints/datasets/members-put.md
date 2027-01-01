@@ -1,6 +1,6 @@
 # Write PDS Member
 
-Writes content to a member in a partitioned dataset (PDS) in text or binary mode. Handles both chunked transfer encoding and Content-Length based transfers. `X-IBM-Data-Type: record` is accepted on read but **not implemented on write** — see below.
+Writes content to a member in a partitioned dataset (PDS) in text or binary mode. Handles both chunked transfer encoding and Content-Length based transfers. Record mode cannot be written — see below.
 
 ## HTTP Method
 PUT
@@ -24,16 +24,10 @@ otherwise it is answered 404 (or 400 for a malformed volume serial). See
       the code page is CP037 unless `text;fileEncoding=IBM-1047` asks for
       IBM-1047 (see [encoding.md](encoding.md))
     - `binary`: Raw bytes written without conversion, split at LRECL boundaries
-    - `record`: **accepted but not implemented on write — do not use.** The read
-      path emits a 4-byte big-endian length before every record; the write path
-      frames nothing. `record` is sent down the *text* loop, which cuts the body
-      at newlines, so the four bytes then taken as a length are one only by
-      accident: the request stores garbage or answers 500. **A body produced by
-      a `GET` with `X-IBM-Data-Type: record` cannot be written back** — use
-      `binary` for a byte-exact round trip. (A `record` read of a RECFM=V
-      library is refused, see [members-get.md](members-get.md#error-responses).)
-      Whether the write gets length-prefix framing or an outright 400 is
-      issue #245.
+    - `record`: **refused, 400**, see [Refused writes](put.md#refused-writes).
+      Neither the member nor a new one is written. **A body produced by a `GET`
+      with `X-IBM-Data-Type: record` cannot be written back** — use `binary` for
+      a byte-exact round trip
 - `If-Match` (optional): An `ETag` from an earlier read. The write proceeds
   only if the member still matches it (see **Conditional writes** below).
 - `X-IBM-Return-Etag` (optional): `true` returns the `ETag` of the member as
@@ -46,6 +40,8 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 - HTTP 400 (Bad Request)
     - Dataset or member name holds a character outside the MVS name alphabet (see [Authorization](authorization.md))
     - Missing Content-Length or Transfer-Encoding header
+    - `X-IBM-Data-Type: record` (`reason` 16), see
+      [Refused writes](put.md#refused-writes). Nothing was written.
 - HTTP 404 (Not Found)
     - Dataset not cataloged (`reason` 4)
 - HTTP 412 (Precondition Failed)

@@ -4443,6 +4443,215 @@ assert_http_status "200" \
 len_cleanup
 
 # =========================================================================
+# Writes the server refuses (issue #758): record mode, and a direct access
+# data set. Each must be answered with 400 and its reason, and the target must
+# stay as it was. The server reads the body away before it closes, up to
+# 1 MB: without that TCP resets the connection, and the answer can be lost.
+# =========================================================================
+echo ""
+echo "--- Refused writes: record mode and DSORG=DA (issue #758) ---"
+
+REF_SEQ="${MVSMF_USER}.CURL.REFSEQ"
+REF_PDS="${MVSMF_USER}.CURL.REFPDS"
+REF_DA="${MVSMF_USER}.CURL.REFDA"
+REF_DAU="${MVSMF_USER}.CURL.REFDAU"
+REF_URL="${BASE_URL}/zosmf/restfiles/ds"
+REF_DIR=$(mktemp -d)
+REF_JOB=""
+
+ref_cleanup() {
+	local dsn
+	for dsn in "$REF_SEQ" "$REF_PDS" "$REF_DA" "$REF_DAU"; do
+		curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" "${REF_URL}/${dsn}" 2>/dev/null || true
+	done
+	[ -n "$REF_JOB" ] && curl -s -o /dev/null -X DELETE -K "$MVSMF_CURLRC" \
+		"${BASE_URL}/zosmf/restjobs/jobs/DIRECTDS/${REF_JOB}" 2>/dev/null
+	rm -rf "$REF_DIR"
+}
+mvsmf_on_exit ref_cleanup
+
+# The stored content of $1, as binary, into file $2.
+ref_read() {
+	curl -s -o "$2" -K "$MVSMF_CURLRC" -H "X-IBM-Data-Type: binary" "${REF_URL}/$1"
+}
+
+# ref_refused LABEL TARGET DATA-TYPE FILE FRAMING REASON
+ref_refused() {
+	local label="$1" target="$2" type="$3" file="$4" framing="$5" reason="$6"
+	local code got
+	local te=()
+	[[ "$framing" == "chunked" ]] && te=(-H "Transfer-Encoding: chunked")
+	code=$(curl -s -o "$REF_DIR/reply" -w '%{http_code}' -K "$MVSMF_CURLRC" -X PUT \
+		-H "X-IBM-Data-Type: $type" -H "Expect:" ${te[@]+"${te[@]}"} \
+		--data-binary "@$file" "${REF_URL}/${target}")
+	got=$(jq -r '[.category, .rc, .reason] | join(",")' "$REF_DIR/reply" 2>/dev/null)
+	if [[ "$code" == "400" && "$got" == "6,8,${reason}" ]]; then
+		pass "$label (HTTP 400, reason ${reason})"
+	else
+		fail "$label" "expected HTTP 400 and 6,8,${reason}, got HTTP ${code} and ${got:-no report}"
+	fi
+}
+
+# ref_unchanged LABEL TARGET FILE: the target still holds what FILE holds.
+ref_unchanged() {
+	ref_read "$2" "$REF_DIR/now"
+	if cmp -s "$3" "$REF_DIR/now"; then
+		pass "$1"
+	else
+		fail "$1" "the content of $2 changed ($(wc -c < "$3") bytes before, $(wc -c < "$REF_DIR/now") now)"
+	fi
+}
+
+# ref_close TARGET DATA-TYPE FILE FRAMING sends the PUT on a socket of its own
+# and prints "<status> <responses> <clean|reset>": a connection closed with
+# unread data is reset, and what is left of a body read as a next request
+# would answer a second time.
+ref_close() {
+	python3 - "$MVSMF_HOST" "$MVSMF_PORT" "${REF_URL#"${BASE_URL}"}/$1" "$2" "$3" "$4" <<-'PYEOF'
+		import os, socket, sys
+		host, port, path, dtype, name, framing = sys.argv[1:7]
+		body = open(name, "rb").read()
+		head = (f"PUT {path} HTTP/1.1\r\nHost: {host}:{port}\r\n"
+		        f"Cookie: LtpaToken2={os.environ['MVSMF_TOKEN']}\r\n"
+		        f"X-IBM-Data-Type: {dtype}\r\n")
+		if framing == "chunked":
+		    head += "Transfer-Encoding: chunked\r\n"
+		    body = b"".join(b"%X\r\n%s\r\n" % (len(part), part)
+		                    for part in (body[i:i + 4096] for i in range(0, len(body), 4096)))
+		    body += b"0\r\n\r\n"
+		else:
+		    head += f"Content-Length: {len(body)}\r\n"
+		s = socket.create_connection((host, int(port)), timeout=90)
+		reply, end = b"", "clean"
+		try:
+		    s.sendall((head + "\r\n").encode() + body)
+		except OSError:
+		    end = "reset"
+		try:
+		    while True:
+		        part = s.recv(4096)
+		        if not part:
+		            break
+		        reply += part
+		except OSError:
+		    end = "reset"
+		status = reply.split()
+		print(status[1].decode() if len(status) > 1 else "000",
+		      reply.count(b"HTTP/1."), end)
+		s.close()
+	PYEOF
+}
+
+printf '\000\000\000\005HELLO\000\000\000\003ABC' > "$REF_DIR/small"
+printf 'NEW LINE ONE\nNEW LINE TWO\n' > "$REF_DIR/text"
+# 1 MB of 80-byte lines
+printf '%079d\n' $(seq 1 13108) | head -c 1048576 > "$REF_DIR/large"
+
+assert_http_status "201" \
+	"$(curl -s -o /dev/null -w '%{http_code}' -K "$MVSMF_CURLRC" -X POST -H "Content-Type: application/json" \
+		-d '{"dsorg":"PS","recfm":"FB","lrecl":80,"blksize":3120,"primary":5,"secondary":5,"alcunit":"TRK"}' \
+		"${REF_URL}/${REF_SEQ}")" "refused writes: create the sequential target"
+assert_http_status "201" \
+	"$(curl -s -o /dev/null -w '%{http_code}' -K "$MVSMF_CURLRC" -X POST -H "Content-Type: application/json" \
+		-d '{"dsorg":"PO","recfm":"FB","lrecl":80,"blksize":3120,"primary":5,"secondary":5,"dirblk":5,"alcunit":"TRK"}' \
+		"${REF_URL}/${REF_PDS}")" "refused writes: create the PDS"
+assert_http_status "204" \
+	"$(send_body PUT "${REF_URL}/${REF_SEQ}" text/plain "$REF_DIR/text")" \
+	"refused writes: fill the sequential target"
+assert_http_status "204" \
+	"$(send_body PUT "${REF_URL}/${REF_PDS}(KEEP)" text/plain "$REF_DIR/text")" \
+	"refused writes: fill the member"
+ref_read "$REF_SEQ" "$REF_DIR/seq.before"
+ref_read "${REF_PDS}(KEEP)" "$REF_DIR/mem.before"
+
+REF_ABENDS=$(mtt_abend_count)
+
+for REF_FRAMING in length chunked; do
+	for REF_BODY in small large; do
+		ref_refused "record write, data set, ${REF_BODY} body, ${REF_FRAMING}" \
+			"$REF_SEQ" record "$REF_DIR/$REF_BODY" "$REF_FRAMING" 16
+		ref_unchanged "record write, data set, ${REF_BODY} body, ${REF_FRAMING}: unchanged" \
+			"$REF_SEQ" "$REF_DIR/seq.before"
+		ref_refused "record write, member, ${REF_BODY} body, ${REF_FRAMING}" \
+			"${REF_PDS}(KEEP)" record "$REF_DIR/$REF_BODY" "$REF_FRAMING" 16
+		ref_unchanged "record write, member, ${REF_BODY} body, ${REF_FRAMING}: unchanged" \
+			"${REF_PDS}(KEEP)" "$REF_DIR/mem.before"
+	done
+done
+
+ref_refused "record write to a member that does not exist" \
+	"${REF_PDS}(NOSUCH)" record "$REF_DIR/small" length 16
+BODY=$(curl -s -w '\n%{http_code}' -K "$MVSMF_CURLRC" "${REF_URL}/${REF_PDS}/member")
+assert_http_status "200" "$(echo "$BODY" | tail -1)" "member list after the refused record write"
+assert_json_field "$(echo "$BODY" | sed '$d')" '[.items[].member] | join(" ")' "KEEP" \
+	"the refused record write created no member"
+
+REF_JCL=$(sed -e "s/@DA@/${REF_DA}/g" -e "s/@DAU@/${REF_DAU}/g" "${SCRIPT_DIR}/jcl/direct.jcl")
+REF_JOB=$(curl -s -X PUT -K "$MVSMF_CURLRC" -H "Content-Type: text/plain" \
+	--data-binary "$REF_JCL" "${BASE_URL}/zosmf/restjobs/jobs" | jq -r '.jobid // empty')
+REF_RC=""
+if [ -n "$REF_JOB" ]; then
+	for _ in $(seq 1 60); do
+		REF_RC=$(curl -s -K "$MVSMF_CURLRC" "${BASE_URL}/zosmf/restjobs/jobs/DIRECTDS/${REF_JOB}" \
+			| jq -r 'select(.status == "OUTPUT") | .retcode // empty')
+		[ -n "$REF_RC" ] && break
+		sleep 1
+	done
+fi
+
+if [ "$REF_RC" != "CC 0000" ]; then
+	# created through the API under test -- its absence is red, not a skip (#304)
+	fail "refused writes: the DA fixture job" "job '${REF_JOB:-none}' ended '${REF_RC:-not at all}'"
+else
+	pass "refused writes: the DA fixture job ended CC 0000"
+	ref_read "$REF_DA" "$REF_DIR/da.before"
+	ref_read "$REF_DAU" "$REF_DIR/dau.before"
+
+	for REF_FRAMING in length chunked; do
+		for REF_BODY in text large; do
+			for REF_TYPE in text binary; do
+				ref_refused "write to DSORG=DA, ${REF_TYPE}, ${REF_BODY} body, ${REF_FRAMING}" \
+					"$REF_DA" "$REF_TYPE" "$REF_DIR/$REF_BODY" "$REF_FRAMING" 17
+				ref_unchanged "write to DSORG=DA, ${REF_TYPE}, ${REF_BODY} body, ${REF_FRAMING}: unchanged" \
+					"$REF_DA" "$REF_DIR/da.before"
+			done
+		done
+	done
+	ref_refused "write to DSORG=DAU" "$REF_DAU" text "$REF_DIR/text" length 17
+	ref_unchanged "write to DSORG=DAU: unchanged" "$REF_DAU" "$REF_DIR/dau.before"
+fi
+
+assert_no_new_abend "$REF_ABENDS" "the refused writes abended nothing"
+
+for REF_CASE in "$REF_SEQ record small length" "$REF_SEQ record large chunked" \
+		"${REF_PDS}(KEEP) record large length" "$REF_DA binary text length" \
+		"$REF_DA text large chunked"; do
+	read -r REF_TARGET REF_TYPE REF_BODY REF_FRAMING <<< "$REF_CASE"
+	REF_LABEL="refused ${REF_TYPE} write to ${REF_TARGET}, ${REF_BODY} body, ${REF_FRAMING}: one reply, no reset"
+	if ! command -v python3 >/dev/null 2>&1; then
+		skip "${REF_LABEL} (needs python3)"
+		continue
+	fi
+	REF_GOT=$(ref_close "$REF_TARGET" "$REF_TYPE" "$REF_DIR/$REF_BODY" "$REF_FRAMING")
+	if [[ "$REF_GOT" == "400 1 clean" ]]; then
+		pass "$REF_LABEL"
+	else
+		fail "$REF_LABEL" "status, replies, end: ${REF_GOT}"
+	fi
+done
+
+# Text and binary still write.
+assert_http_status "204" \
+	"$(send_body PUT "${REF_URL}/${REF_SEQ}" text/plain "$REF_DIR/large")" \
+	"1 MB text write after the refusals"
+assert_http_status "204" \
+	"$(send_body PUT "${REF_URL}/${REF_PDS}(KEEP)" text/plain "$REF_DIR/text" chunked)" \
+	"chunked member write after the refusals"
+
+ref_cleanup
+REF_JOB=""
+
+# =========================================================================
 # Summary
 # =========================================================================
 

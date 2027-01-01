@@ -189,7 +189,9 @@ Fixed in the PR for #326: `abendmsg.c`, `hostparse.c`, `jclines.c`, `reclines.c`
 
 A ufsd image upload `SD37`s because QSAM extends past the primary allocation on a
 DA data set. Detect `DSGDA` from the DSCB — the list handler already does — and
-switch to the `osd*` BDAM API for PUT and GET.
+switch to the `osd*` BDAM API for PUT and GET. Since #758 a PUT to a DA data set
+is refused with 400 instead of being written sequentially; writing it is what is
+left here.
 
 Ranked above the two unobserved entries below it deliberately. This file orders by
 impact on running systems, not by age or effort, and #76 is the one item here that
@@ -242,7 +244,8 @@ outside conformance: a RECFM=VBS SMF dump to a host, untranslated and with
 boundaries intact, which today needs an AWS tape or a punch deck.
 
 **#245 last — a decision, and the only part of the block that is not code.** A
-length-prefixed reader on the write side, or a 400. Its doc half is already done
+length-prefixed reader on the write side, or a 400. Since #758 the write answers
+400; what is left is whether the reader gets built. Its doc half is already done
 (PR #349, three places, not the two the issue names — grep before trusting an
 issue's list of sites), so nothing misleads a client while the decision waits.
 Taking option 1 before #361 means round-tripping against a producer known to be
@@ -291,6 +294,8 @@ turned the reset into a 502 — so **reproducing without a proxy is step one**. 
 is the same shape narrowed to one stand after #334 removed its trigger; it needs
 `fn=version` and a proxy check from that stand and is no longer user-visible.
 Draining probably closes #257 and reduces #335 to the proxy question.
+The two refusals of #758 (`refuse_write()`) drain already; the other early
+returns do not.
 
 ---
 

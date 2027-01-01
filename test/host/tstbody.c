@@ -857,6 +857,47 @@ test_drain_bound(void)
 	}
 }
 
+/*
+ * #758: a PUT the server refuses reads its body away with a limit of 0.
+ * Nothing is kept, nothing allocated, and the whole body is off the socket.
+ */
+static void
+test_discard(void)
+{
+	static const size_t lengths[] = { 24, REQBODY_DRAIN_MAX };
+
+	for (unsigned t = 0; t < 2; t++) {
+		const size_t n = lengths[t];
+		char length[24];
+		struct env e;
+		char *content = NULL;
+		char *stream;
+		size_t size = 0;
+		size_t len = 0;
+
+		stream = chunk_stream(n, 4096, &len);
+		CHECK(stream != NULL, "host storage for the test body");
+		if (!stream) {
+			return;
+		}
+
+		env_init(&e, stream, len);
+		CHECK_EQ(read_body(&e, &ops, NULL, 1, 0, &content, &size),
+			REQBODY_TOO_LARGE, "chunked: discarded");
+		CHECK(e.pos == len, "the whole stream is consumed");
+		CHECK(e.calls == 0 && content == NULL, "nothing allocated");
+
+		/* the bytes behind the header do not matter here */
+		snprintf(length, sizeof(length), "%lu", (unsigned long)n);
+		env_init(&e, stream, len);
+		CHECK_EQ(read_body(&e, &ops, length, 0, 0, &content, &size),
+			REQBODY_TOO_LARGE, "length: discarded");
+		CHECK(e.pos == n, "exactly the declared length is consumed");
+		CHECK(e.calls == 0 && content == NULL, "nothing allocated");
+		free(stream);
+	}
+}
+
 static void
 test_limit_chunked(void)
 {
@@ -1000,6 +1041,7 @@ main(void)
 	test_limit_length();
 	test_limit_chunked();
 	test_drain_bound();
+	test_discard();
 	test_chunked_bad();
 	test_held_body();
 

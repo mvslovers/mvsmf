@@ -213,7 +213,9 @@ no limit here.
 
 A refused body of up to 1 MB (1048576 bytes) is read to its end before the
 answer goes out. A longer one may not be, and the client can then see the
-connection reset instead of the 413.
+connection reset instead of the 413. The same holds for the body of a data set
+or member write that is
+[refused with 400](datasets/put.md#refused-writes).
 
 An HTTPD before 4.5.0 answers a `POST` with a `Content-Length` above 3999
 bytes (create a data set, create a USS file or directory) with a 413 of its
@@ -323,7 +325,7 @@ What to do:
 | Header | Used By | Description |
 |--------|---------|-------------|
 | `X-IBM-Data-Type` | Dataset/member GET | `text` (default), `binary`, `record`. `record` is answered `400` for RECFM=V, VB, VS and VBS data sets, with a message that names `binary` and `text` as the way to read them (#455, #524) |
-| `X-IBM-Data-Type` | Dataset/member PUT | `text` (default), `binary`. `record` is accepted and **not implemented** — the write path frames no length prefix (#245) |
+| `X-IBM-Data-Type` | Dataset/member PUT | `text` (default), `binary`. `record` is answered `400`, see [Refused writes](datasets/put.md#refused-writes) |
 | `X-IBM-Intrdr-Mode` | Job submit | Validated but fixed to `TEXT` |
 | `X-IBM-Intrdr-Lrecl` | Job submit | Validated but fixed to `80` |
 | `X-IBM-Intrdr-Recfm` | Job submit | Validated but fixed to `F` |

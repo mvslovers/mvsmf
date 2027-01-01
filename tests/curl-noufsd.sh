@@ -12,7 +12,9 @@
 #
 # THIS SUITE STOPS UFSD (P UFSD) and starts it again (S UFSD), so it is not
 # part of a full run and belongs in a throwaway container (mvsce-target).
-# While UFSD is down no client has its files.
+# While UFSD is down no client has its files. After an interrupted run
+# (Ctrl-C, kill) UFSD may still be stopped: check it, and start it with
+# S UFSD if it is not running.
 #
 # If the USS endpoints already answer 503 at the start, the suite checks the
 # answers as they are and neither stops nor starts anything. That is the way
@@ -121,7 +123,8 @@ case "$CODE" in
 	pass "a UFSD answers"
 	operator "P UFSD" > /dev/null
 	STOPPED=1
-	# whatever happens from here on, UFSD is started again
+	# Try to start UFSD again on any exit. After an interrupted run (Ctrl-C,
+	# kill) this can fail: check whether UFSD is running, else S UFSD.
 	mvsmf_on_exit '[[ "$STOPPED" = 0 ]] || operator "S UFSD" > /dev/null'
 	if wait_list 503; then
 		pass "UFSD is stopped"

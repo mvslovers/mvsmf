@@ -114,10 +114,10 @@ library take turns: **member PUT, member DELETE and member rename**.
 - The lock is held while the body is received, so a slow upload holds up every
   other writer of the library. A client that is too slow is cut off (see
   [Slow uploads](../README.md#slow-uploads)): one that stops sending after
-  about 10 seconds, one that stays below about 4 KB/s after about 30 seconds of
-  waiting, and no request waits more than 30 minutes for its body. The limits
-  count waiting only: a member upload has no upper limit on its size or its
-  total duration, and an upload that keeps the server busy can hold the library
+  about 10 seconds, and one that stays below about 4 KB/s after about 30 seconds
+  if it sends next to nothing, later the closer it comes to 4 KB/s. No request
+  waits more than about 30 minutes for its body. The limits count waiting only:
+  a member upload has no upper limit on its size or its total duration, and an upload that keeps the server busy can hold the library
   longer. At 50 KB/s, about 92 MB fit into those 30 minutes even if the server
   does nothing but wait. A request that is cut off answers **500**, and the
   library is free. If not one record had arrived, the member is as it was;

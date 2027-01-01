@@ -201,8 +201,9 @@ UFSD 2.0:
 #tab(caption: [Changes in mvsMF 1.6.0])[
   #table(columns: (3.4in, 1fr),
     [Change], [Where],
-    [A slow upload is cut off: a client below about 4 KB/s after about 30
-      seconds of waiting, and no request waits more than 30 minutes for its
+    [A slow upload is cut off: a client that stays below about 4 KB/s, after
+      about 30 seconds if it sends next to nothing, and later the closer it
+      comes to 4 KB/s. No request waits more than about 30 minutes for its
       body. Before, only 10 seconds without a byte ended it. Data set and member
       uploads have no upper limit on their size or total duration.],
       [@ug-data-slow],

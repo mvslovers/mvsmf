@@ -20,17 +20,18 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
 - **Owner and group in a file listing are numbers** on a UFSD 2.0 disk, for
   example `"0"`, not names.
 - **A slow upload is now cut off.** A client that stays below about 4 KB/s is
-  given up after about 30 seconds of waiting, and no request waits more than 30
-  minutes for its body. These limits count the waiting for the client only: data
-  set and member uploads have no upper limit on their size or their total
-  duration.
+  given up: after about 30 seconds if it sends next to nothing, later the closer
+  it comes to 4 KB/s. No request waits more than about 30 minutes for its body.
+  These limits count the waiting for the client only: data set and member
+  uploads have no upper limit on their size or their total duration.
 
 ### Changed
 
 - **Change of behaviour:** the time a request may wait for its body is limited.
   Before, every byte received started the 10 second count again. Now a request
   is also given up when a client stays below about 4 KB/s (after about 30
-  seconds of waiting) and after 30 minutes of waiting in total. It is answered
+  seconds of waiting if it sends next to nothing, later the closer it comes to
+  4 KB/s) and after about 30 minutes of waiting in total. It is answered
   as a client that stops sending is answered, the connection is closed and
   `MVSMF007W` is written once. This applies to every request body (#741).
 - The USS endpoints answer 503 `UFSD not reachable or a different level` (was

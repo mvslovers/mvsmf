@@ -180,10 +180,10 @@ From mvsMF 1.6.0, the time that a request waits for its body is limited. This
 applies to every upload, also to a UNIX file and to a job. A request is given up
 when one of three limits is reached:
 
-- the client sends nothing for 10 seconds,
-- the client stays below about 4 KB/s and has used up 30 seconds of waiting (at
-  2000 bytes a second that takes about a minute),
-- the waiting of the request adds up to 30 minutes.
+- the client sends nothing for about 10 seconds,
+- the client stays below about 4 KB/s and has used up about 30 seconds of
+  waiting (at 2000 bytes a second that takes about a minute),
+- the waiting of the request adds up to about 30 minutes.
 
 Before mvsMF 1.6.0, only the first limit existed. Only the waiting for the
 client counts, not the time that the server needs for the data. On a busy system
@@ -215,8 +215,9 @@ The old line is gone. The member holds the lines that had arrived:
   member can be left behind empty.
 - *Send a file, not a slow pipe.* When a program produces the content slowly,
   write its output to a file first, and upload that file.
-- *On a line slower than 4 KB/s,* a small upload still goes through. One that needs more than
-  about half a minute of waiting does not.
+- *On a line slower than 4 KB/s,* a large upload does not get through, but a
+  small one can. At 2000 bytes a second, about 100 KB arrive before the
+  cut-off.
 
 The _mvsMF Reference_ gives the exact limits and the answer of every request,
 under "Waiting for the Request Body".

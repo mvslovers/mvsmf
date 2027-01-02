@@ -797,6 +797,36 @@ the value of the data set after the write, read from the data set again
 (@ref-ds-etag). If a member does not exist, the request creates it. A create
 that fails can leave an empty member.
 
+=== Several Writes at Once <ref-ds-write-parallel>
+
+#idx("upload", "parallel")#idx("parallel uploads")#idx("stall, upload")#idx("upload", "binary")
+Writes of data sets and members that run at the same time share the server, and
+they are finished one after another, also when four start at once. From mvsMF
+1.6.0, mvsMF reads the body in blocks. A text write also pauses 10 ms after every
+4 KB received (@ref-conv-bodywait). A binary write does not pause: a single one
+would take clearly longer with the pause, and several would not be finished
+sooner.
+
+The following table shows the longest time for which one body was left unread.
+It was measured on a system with one CPU, with four writes of the same size at
+once, each into a data set or library of its own:
+
+#tab(caption: [Longest time unread with four parallel writes, mvsMF 1.6.0])[
+  #table(columns: (1fr, 1.4in),
+    [Four writes at once], [Longest time unread],
+    [Text, 1 MB each, data sets or members], [about 6 seconds],
+    [Binary, 1 MB each, data sets (#cmd("RECFM=FB"))], [about 14 seconds],
+    [Binary, 4 MB each, data sets (#cmd("RECFM=U"))], [about 22 seconds],
+  )
+] <ref-ds-partab>
+
+Larger bodies were not measured. Send binary writes one after the other, or give
+the client a generous time limit.
+
+#note[*A defect* (mvsmf\#753): clients that write again and again without a
+pause are not served evenly. One request can then take about a minute while
+others finish in seconds.]
+
 == One Writer for a Data Set <ref-ds-lock>
 
 #idx("lock", "data set")#idx("ENQ")#idx("MVSLDSW")#idx("503", "data set in use")
@@ -1164,7 +1194,7 @@ administrator either:
 - a password-protected data set;
 - a data set that has aliases, or a rename by an alias name;
 - a generation name (#cmd("GnnnnVnn")) as the old or the new name;
-- a catalog entry whose data set is not on that volume.
+- a catalog entry whose data set is not on the volume that the entry names.
 
 Within one catalog such a data set is renamed as before (@ref-ds-idcams).
 
@@ -1199,7 +1229,7 @@ system.]
     [A VSAM or ISAM data set], [yes], [yes],
     [A data set on more than one volume], [yes], [yes],
     [A password-protected data set], [yes], [yes],
-    [A catalog entry whose data set is not on that volume], [yes], [yes],
+    [A catalog entry whose data set is not on the volume that the entry names], [yes], [yes],
     [An alias name], [yes], [yes],
     [A data set that the HTTPD address space has allocated, for example through a DD statement of its procedure], [yes], [no],
     [A data set that has aliases], [no], [yes],

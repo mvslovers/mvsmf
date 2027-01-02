@@ -213,6 +213,11 @@ UFSD 2.0:
       body. Before, only 10 seconds without a byte ended it. Data set and member
       uploads have no upper limit on their size or total duration.],
       [@ug-data-slow],
+    [mvsMF reads request bodies in blocks. Parallel uploads of UNIX files no
+      longer stall for long\; before, single ones could stand for 30 to 80
+      seconds. A text upload into a data set or member pauses 10 ms after every
+      4 KB. Binary uploads into data sets can still wait long when several run
+      at once.], [@ug-uss-parallel, @ug-data-parallel],
     [mvsMF needs HTTPD 4.7.0 or later, and the UNIX file services need UFSD
       2.x. A UFSD 1.x does not work.], [@ug-install-prereq],
     [The recursive delete of a UNIX directory needs UFSD 2.1.0 or a later 2.x

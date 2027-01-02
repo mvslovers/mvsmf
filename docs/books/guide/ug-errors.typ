@@ -164,9 +164,9 @@ report. The connection closes in the middle of the body, and curl exits with
 18\. The operator gets #cmd("MVSMF301E") (@ug-uss-readfail).
 
 An upload can also take much longer than usual, or run into the time limit of
-the client. The client then has no answer from mvsMF, and the file may still be
-written. This can happen when two or more files are uploaded at the same time
-(@ug-uss-parallel).
+the client. The client then has no answer from mvsMF, and the data may still be
+written. This can happen when several uploads run at the same time
+(@ug-uss-parallel, @ug-data-parallel).
 
 == Jobs <ug-errors-jobs>
 

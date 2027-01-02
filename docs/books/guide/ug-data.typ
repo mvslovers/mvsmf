@@ -256,6 +256,34 @@ guarantee.]
 The _mvsMF Reference_ gives the exact limits and the answer of every request,
 under "Waiting for the Request Body".
 
+== Uploading Several Data Sets or Members <ug-data-parallel>
+
+#idx("upload", "parallel")#idx("parallel uploads")#idx("stall, upload")#idx("upload", "binary")#idx("timeout", "upload")
+*Upload one file at a time, or give your client a generous time limit.* Uploads
+into data sets and members that run at the same time are finished one after
+another, also when four start at once. While one is served, another can wait.
+How long was measured with mvsMF 1.6.0 on a system with one CPU, with four
+uploads of the same size at once, each into a data set or library of its own:
+
+#tab(caption: [Longest wait of one of four parallel uploads])[
+  #table(columns: (1fr, 1.4in),
+    [Four uploads at once], [Longest wait],
+    [Text, 1 MB each, into data sets or members], [about 6 seconds],
+    [Binary, 1 MB each, into data sets (#cmd("RECFM=FB"))], [about 14 seconds],
+    [Binary, 4 MB each, into data sets (#cmd("RECFM=U"))], [about 22 seconds],
+  )
+] <ug-data-partab>
+
+Larger files were not measured, so do not take these figures as an upper limit.
+
+#note[*A defect* (mvsmf\#753): clients that upload again and again without a
+pause are not served evenly. One upload can then take about a minute while
+others finish in seconds.]
+
+*After a time limit of your client has run out,* look at the data set or member
+before you send it again, and do not send it at once. The upload can be complete,
+incomplete, or still being written (@ug-data-slow).
+
 == When Another Request Is Writing <ug-data-busy>
 
 #idx("503", "data set in use")#idx("upload", "concurrent")#idx("concurrent uploads")
@@ -298,7 +326,8 @@ When the first upload has ended, the same write goes through:
   runs.
 - *Send many members of one library one after the other.* A script that sends
   them in parallel has to repeat the requests that get #cmd("503"). Uploads
-  into different data sets do not wait for each other.
+  into different data sets do not take turns in this way (for how long they
+  take, see @ug-data-parallel).
 - *A request for the whole data set does not take part.* A delete or a rename of
   a data set does not wait, and no write waits for it.
 

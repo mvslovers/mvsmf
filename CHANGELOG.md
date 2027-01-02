@@ -93,11 +93,21 @@ mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
   that is offline, one missing volume of a multi-volume data set, and every data
   set cataloged on tape, mounted or not. A disk that was varied offline and
   online again is served as before (#707).
-- Uploads that run at the same time no longer hold each other up for as long:
-  mvsMF reads a request body in blocks of up to 256 bytes instead of one byte
-  at a time. With four clients uploading files in parallel on one CPU, an upload
-  could stand unread for 8 to 18 seconds before and for less than 5 seconds
-  now, and the same files took about a third of the time. Uploads that follow each
+- Uploads that run at the same time hold each other up much less. mvsMF reads a
+  request body in blocks of up to 256 bytes instead of one byte at a time, and
+  while it receives a text upload into a data set or member it pauses 10 ms
+  after every 4 KB. Measured on one CPU with four uploads at the same time:
+  - UNIX files: no upload stood unread for 5 seconds or more, 8 to 18 seconds
+    before, and the same files took about a third of the time.
+  - Text into data sets or members, 600 KB each: at most 3 seconds, 9 to 18
+    before (data sets).
+  - Text, 1 MB each: below 5 seconds in 8 of 10 rounds and up to 6 seconds in
+    the other two, 19 before (data sets).
+
+  Uploads into data sets are still finished one after another, also when four
+  start at once. The pause has a price: a single text upload of 1 MB took 7.7
+  seconds, 5.4 without the pause and about 13 before this change. Binary uploads
+  into data sets are not helped, see "Known issues". Uploads that follow each
   other without a pause are still served unevenly: some of them can take a
   minute while others finish in seconds (#594).
 - **Change of behaviour:** a job submit with a X'00' byte in the JCL is now
@@ -141,6 +151,16 @@ mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
   cannot be moved to another catalog: VSAM and ISAM, more than one volume,
   password protection, aliases, a generation name (`GnnnnVnn`), a volume that is
   not online. Renames within one catalog are unchanged (#667).
+
+### Known issues
+
+- Binary uploads into data sets that run at the same time can still stall. With
+  four of them on one CPU, one was left unread for up to 14 seconds (1 MB each,
+  RECFM=FB) or 22 seconds (4 MB each, RECFM=U). Larger files were not measured
+  and may stand longer. Two text and two binary uploads of 1 MB at once left a
+  text one unread for up to 5 seconds and a binary one for up to 10. All
+  contents were correct. Upload one file at a time, or set a generous time
+  limit in the client. (#594)
 
 ## [1.5.0] - 2027-01-01
 

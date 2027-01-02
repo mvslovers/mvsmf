@@ -11,7 +11,7 @@ it, and `HTTPD005I` reports the server's, not mvsMF's.
 
 ## [Unreleased]
 
-mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
+mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
 
 ### Read this first
 
@@ -19,14 +19,27 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
   supported any more. Upgrade UFSD, HTTPD and mvsMF together.
 - **Owner and group in a file listing are numbers** on a UFSD 2.0 disk, for
   example `"0"`, not names.
+- **The recursive delete of a UNIX directory needs UFSD 2.1.0 or later.** With
+  UFSD 2.0.0 it answers 500 `Recursive delete needs UFSD 2.1.0 or later` and
+  deletes nothing. The other requests work with UFSD 2.0.0.
 - **A slow upload is now cut off.** A client that stays below about 4 KB/s is
   given up: after about 30 seconds if it sends next to nothing, later the closer
   it comes to 4 KB/s. No request waits more than about 30 minutes for its body.
   These limits count the waiting for the client only: data set and member
   uploads have no upper limit on their size or their total duration.
+- **Some data set renames to another catalog are now refused.** They answered
+  204 and left the data set unreachable under both names, see "Fixed" below.
+  A data set that an earlier release renamed this way stays as it is.
 
 ### Changed
 
+- **Change of behaviour:** two writes that could not be carried out are refused
+  with 400 and change nothing (#758): a `PUT` of a data set or member with
+  `X-IBM-Data-Type: record` (reason 16), and a `PUT` to a `DSORG=DA` data set
+  (reason 17). Before, a record mode write answered 204 and stored something
+  else than was sent, or answered 500 and left the target empty; a write to a
+  direct access data set replaced its records and answered 204. Use `binary` or
+  `text`.
 - **Change of behaviour:** the time a request may wait for its body is limited.
   Before, every byte received started the 10 second count again. Now a request
   is also given up when a client stays below about 4 KB/s (after about 30
@@ -34,6 +47,12 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
   4 KB/s) and after about 30 minutes of waiting in total. It is answered
   as a client that stops sending is answered, the connection is closed and
   `MVSMF007W` is written once. This applies to every request body (#741).
+- A recursive delete takes a tree of at most 24 directory levels, the directory
+  of the request counted. A deeper one answers 400 `Directory tree is too deep
+  for a recursive delete`. The paths in the tree may now be longer than 255
+  characters.
+- A recursive delete does not enter a file system mounted below the directory.
+  It stops there with 400 `A file system is mounted below the directory`.
 - The USS endpoints answer 503 `UFSD not reachable or a different level` (was
   `UFSD subsystem not available`) when no UFSD of the 2.x line can be reached,
   also behind an HTTPD older than 4.7.0.
@@ -73,6 +92,17 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
   now, and the same files took about a third of the time. Uploads that follow each
   other without a pause are still served unevenly: some of them can take a
   minute while others finish in seconds (#594).
+- **Change of behaviour:** a job submit with a X'00' byte in the JCL is now
+  refused with 400 `JCL line <n> holds a X'00' byte; the job was not
+  submitted`, and no job is created. Before, the JCL was cut at that byte and
+  the shorter job was submitted and reported as accepted: inline JCL lost
+  everything behind the byte, a submit from a data set lost the rest of that
+  record. This also applies to binary data in an in-stream `DD *`, such as an
+  object deck, which did not arrive whole before either. A data set whose
+  records are padded with X'00' at the end is still submitted. A record that
+  holds nothing but X'00' was left out of the job without a word: in a
+  `RECFM=F` data set it is now refused as well, in a `RECFM=V` or `U` data set
+  it is still skipped (#699).
 - A few authenticated clients that send their request bodies very slowly could
   keep every worker of the server busy, and the write lock of a data set or
   library, for as long as they kept sending (#741).
@@ -95,6 +125,14 @@ mvsMF is built against UFSD (ufsd) 2.0.0 and HTTPD (httpd) 4.7.0.
   "Rename operation failed" and wrote `MVSMF104E` to the console, and MVS/CE
   renamed the data set, which its owner could then no longer open. Only systems
   without a `DATASET *` profile are affected (#661).
+- A data set rename to a name of another catalog no longer answers 204 while the
+  data set can be reached under neither name. It is refused with 500 before
+  anything is changed when the caller may not update the catalog of the new
+  name, as for an ordinary user of TK5 Update 6 or MVS/CE who renames from a
+  user catalog into the master catalog; and for every user when the data set
+  cannot be moved to another catalog: VSAM and ISAM, more than one volume,
+  password protection, aliases, a generation name (`GnnnnVnn`), a volume that is
+  not online. Renames within one catalog are unchanged (#667).
 
 ## [1.5.0] - 2027-01-01
 
@@ -114,7 +152,7 @@ levels to run.
   UFSD 2.0 server, and HTTPD 4.7.0 works with UFSD 2.0 only: if you use these
   endpoints, do not upgrade to either yet. Run HTTPD 4.6.0 and the UFSD 1.5.4
   server or a later 1.5 level. Details are in [What you need
-  first](docs/installation.md#what-you-need-first).
+  first](https://github.com/mvslovers/mvsmf/blob/v1.5.0/docs/installation.md#what-you-need-first).
 - **After an upgrade there is no way back through SMP `RESTORE`.** Before you
   install, copy the libraries of the product and the SMP data sets, and keep the
   package of the release you run now: [Upgrading](docs/installation.md#upgrading).
@@ -126,7 +164,7 @@ levels to run.
   over 1.3.0: every step of the install job ends RC 00, SMP prints the module as
   `NOT SEL` and the old module keeps running. The way out is in [Do not install
   1.5.0 straight over
-  1.3.0](docs/installation.md#do-not-install-150-straight-over-130).
+  1.3.0](https://github.com/mvslovers/mvsmf/blob/v1.5.0/docs/installation.md#do-not-install-150-straight-over-130).
 - **TK5 carries mvsMF without an entry in SMP.** Stop HTTPD and rename or
   scratch its `MVSMF.LINKLIB` before you install: [TK5: mvsMF is already
   there](docs/installation.md#tk5-mvsmf-is-already-there).

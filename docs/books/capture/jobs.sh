@@ -323,6 +323,15 @@ JSON
 EOF
 )"
 
+# a X'00' in the in-stream data (line 4): refused, no job is created
+ses ug-jobs/j-submit-nul.txt "$(cat <<'EOF'
+printf '//MVSMFDM8 JOB (ACCT),CLASS=A,MSGCLASS=H\n//STEP1    EXEC PGM=IEFBR14\n//SYSIN    DD *\nKEEP\0LOST\n/*\n' |
+curl -si -X PUT -u "$MVSMF_USER:$MVSMF_PASS" \
+  -H 'Content-Type: text/plain' \
+  --data-binary @- "$MVSMF_URL/zosmf/restjobs/jobs"
+EOF
+)"
+
 # a request that is no job: no JOB card
 ses ug-jobs/j-submit-nocard.txt "$(cat <<'EOF'
 curl -si -X PUT -u "$MVSMF_USER:$MVSMF_PASS" \

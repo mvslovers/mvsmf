@@ -485,7 +485,7 @@ semicolon: a blank around the word makes it text.
     [Type], [Content type of a read], [Transfer],
     [#cmd("text")], [#cmd("text/plain")], [Read: one line for each record, translated from EBCDIC to ASCII with the chosen table. For F and FB records the trailing blanks are removed first, and each line ends with a line feed. Records of other formats keep their blanks. Write: see @ref-ds-write.],
     [#cmd("binary")], [#cmd("application/octet-stream")], [Read: the records as they are, one after another, with no separator and no translation. Write: the bytes are cut into records (@ref-ds-write).],
-    [#cmd("record")], [#cmd("application/octet-stream")], [Read: each record is preceded by four bytes, a big-endian binary length. A read is possible for the record formats F and FB only. A data set or member of the format V, VB, VS or VBS is refused (@ref-ds-record). Write: not usable. Use #cmd("text") or #cmd("binary").],
+    [#cmd("record")], [#cmd("application/octet-stream")], [Read: each record is preceded by four bytes, a big-endian binary length. A read is possible for the record formats F and FB only. A data set or member of the format V, VB, VS or VBS is refused (@ref-ds-record). Write: refused with #cmd("400") (@ref-ds-refused). Use #cmd("text") or #cmd("binary").],
   )
 ]
 
@@ -523,6 +523,11 @@ read answered #cmd("200") with chunks of the length LRECL that ran across the
 record boundaries, each with a length prefix that matched no record. Text and
 binary reads of the same data set are not affected, and neither are the formats
 F and FB. A record mode for variable records is not available yet.
+
+A write with the type #cmd("record") is refused for every record format, on a
+data set and on a member (@ref-ds-refused). So the body of a read in record mode
+cannot be sent back as it is. To copy the records of an F or FB data set without
+translation, read and write them with the type #cmd("binary").
 
 === The End of a Sequential Data Set <ref-ds-eod>
 
@@ -562,15 +567,62 @@ and #cmd("X-IBM-Return-Etag") (@ref-ds-etag), and one of
 the answer is #cmd("400") (reason 1, #cmd("Missing Content-Length or Transfer-Encoding header")).
 
 mvsMF checks a sequential write in this order: the length of the name
-(#cmd("400")), the JSON type (rename), UPDATE access (#cmd("500")), whether the
-data set is a PDS (#cmd("400"), reason 1), the data type header (#cmd("500")),
-the length header (#cmd("400")), whether the data set exists (#cmd("404"),
-reason 4), the write lock (#cmd("503") or #cmd("500"), @ref-ds-lock),
-#cmd("If-Match") (#cmd("412")), and then the body.
+(#cmd("400")), the JSON type (rename), UPDATE access (#cmd("500")), the volume
+serial of the path if there is one (@ref-ds-volume), whether the data set is a
+PDS (#cmd("400"), reason 1), whether it is a direct access data set
+(#cmd("400"), reason 17), the data type header (#cmd("500")), record mode
+(#cmd("400"), reason 16), the length header (#cmd("400")), whether the data set
+exists (#cmd("404"), reason 4), the write lock (#cmd("503") or #cmd("500"),
+@ref-ds-lock), #cmd("If-Match") (#cmd("412")), and then the body.
 
 A member write checks the length of the names, the JSON type, UPDATE access,
-the length header, the data type header, whether the library is cataloged
-(#cmd("404"), reason 4), the write lock, #cmd("If-Match"), and then the body.
+the volume serial, the length header, the data type header, record mode
+(#cmd("400"), reason 16), whether the library is cataloged (#cmd("404"),
+reason 4), the write lock, #cmd("If-Match"), and then the body.
+
+=== Refused Writes <ref-ds-refused>
+
+#idx("write", "refused")#idx("record mode", "write")#idx("DSORG=DA")
+#idx("DSORG=DAU")#idx("direct access data set")
+mvsMF refuses two kinds of write. Both are answered #cmd("400") with category 6
+and return code 8. The data set or member is not changed, and no member is
+created. Nothing is written to the console.
+
+#tab(caption: [Writes that mvsMF refuses])[
+  #table(columns: (1.6in, 0.5in, 1fr),
+    [Write], [Reason], [Message],
+    [The data type #cmd("record"), on a data set or a member], [16],
+      [#cmd("Record mode (X-IBM-Data-Type: record) is not supported for writing; use X-IBM-Data-Type: binary or text")],
+    [A data set of the organization #cmd("DA") or #cmd("DAU"), with any data type], [17],
+      [#cmd("Writing to a direct access data set (DSORG=DA) is not supported")],
+  )
+]
+
+Both refusals come after the check of the access, so a caller without UPDATE
+access gets the answer of a refusal (@ref-ds-denied) and learns nothing about
+the data set. They come before the write lock and before the data set is opened.
+The refusal of record mode also comes before the check that the data set is
+cataloged, and before #cmd("If-Match"). So a #cmd("PUT") with the type #cmd("record") to a name that
+is not cataloged answers #cmd("400"), reason 16, not #cmd("404"), and with an
+#cmd("If-Match") that no longer matches it answers #cmd("400"), not
+#cmd("412"). On a path with a volume serial, the check of the volume comes
+first (@ref-ds-volume).
+
+Before it answers, mvsMF reads a body of up to 1 MB to its end. With a longer
+body the client can see the connection reset instead of the #cmd("400")
+(@ref-conv-limits).
+
+Reason 17 is an answer of the data set path only. A write to a member path of a
+data set that is not partitioned, sequential or direct access, answers
+#cmd("500") (reason 3, #cmd("Cannot open dataset member for writing")), and the
+data set is not changed. A read of such a member path answers #cmd("400")
+(@ref-ds-read).
+
+*Change from mvsMF 1.5.0:* both writes were accepted. A write in record mode
+answered #cmd("204") and stored something else than was sent, or answered
+#cmd("500") and left the data set empty. A write to a direct access data set
+replaced its records and answered #cmd("204")\; with a body that did not fit,
+it wrote a part of the body and answered #cmd("500").
 
 === The Body <ref-ds-write-body>
 
@@ -657,9 +709,26 @@ writing gives the same answers, with #cmd("MVSMF114E") (@ref-ds-lock). Other fai
 #idx("upload", "cut off")#idx("upload", "slow")
 A write whose body does not arrive, because the connection is lost or a limit of
 @ref-conv-bodywait is reached, answers #cmd("500") (reason 3). If not one record
-had arrived, the data set or member is as it was. Otherwise it holds the records
-written so far, and the previous content is gone. A member that did not exist
-before can be left behind empty. Send the whole body again.
+had arrived, the data set or member is as it was, and a member that did not
+exist before is left behind empty. Otherwise it holds the records that had
+arrived in full, and the previous content is gone. A line, or in a binary write
+a record, that had arrived only in part is not written. This is the same for a
+text and a binary write, with a #cmd("Content-Length") or in chunks.
+
+mvsMF does not restore the old content. The client sends the whole body again.
+An #cmd("ETag") from before a write that replaced the content no longer
+matches: #cmd("If-Match") with it answers 412 (@ref-ds-etag).
+
+A client that closes the connection gets no answer, and mvsMF writes no
+#cmd("MVSMF007W"). The data set or member is left in the same way.
+
+#idx("upload", "aborted")#idx("upload", "repeated after an abort")
+#note[*A defect* (mvsmf\#761): after a client has closed the connection, the
+server can still be working on the aborted write. A repeat that is sent at once
+can answer #cmd("204") and then be overwritten by the aborted write. The data set
+or member is incomplete, and nothing reports it. Wait some seconds before you
+send the body again, and check the content afterwards. Waiting alone is no
+guarantee.]
 
 === The Response <ref-ds-write-resp>
 
@@ -825,6 +894,9 @@ refused, not shortened. An empty #cmd("alcunit") counts as not given, so the
 unit is #cmd("TRK"). An empty #cmd("dsorg") or #cmd("recfm") is not passed to
 the allocation.
 
+A data set of the organization #cmd("DA") or #cmd("DAU") can be created, but
+from mvsMF 1.6.0 a PUT does not write it (@ref-ds-refused).
+
 Other fields are not read. With #cmd("like"), the data set takes the
 attributes of the model and the fields override them. When the body has no
 #cmd("primary"), the primary quantity comes from the extents of the model, in
@@ -979,8 +1051,7 @@ profile covers does not work:
 - On MVS/CE the answer is #cmd("204"), and the data set has the new name. But an
   ordinary data set can then no longer be opened, by an administrator either: a
   read ends in #cmd("500") after an abend S913. The data set can be read again
-  once a profile covers the new name. For a new name of another catalog, see
-  also the defect mvsmf\#667 below.]
+  once a profile covers the new name.]
 
 #tab(caption: [Statuses of the rename request])[
   #table(columns: (0.6in, 0.5in, 1fr),
@@ -989,23 +1060,60 @@ profile covers does not work:
     [404], [4], [Data set rename: the old name is not cataloged.],
     [404], [5], [Member rename: the old member does not exist.],
     [400], [7], [Member rename: the new member exists: #cmd("Rename target already exists").],
-    [500], [0], [Access is refused: category 4, #cmd("LMOPEN error") (@ref-ds-denied). From mvsMF 1.6.0 also a data set rename to a new name that no profile covers.],
-    [500], [8], [Any other failure: #cmd("Rename operation failed"). Writes #cmd("MVSMF104E") for a data set and #cmd("MVSMF105E") for a member.],
+    [500], [0], [Access is refused: category 4, #cmd("LMOPEN error") (@ref-ds-denied). From mvsMF 1.6.0 also a data set rename to a new name that no profile covers, or to a name of another catalog that the caller may not update (@ref-ds-rename-catalog).],
+    [500], [8], [Any other failure: #cmd("Rename operation failed"). Writes #cmd("MVSMF104E") for a data set and #cmd("MVSMF105E") for a member. From mvsMF 1.6.0 also the two refusals of @ref-ds-rename-catalog with this reason, which write no message.],
   )
 ]
 
-A new name may belong to another catalog than the old one. From mvsMF 1.5.0 on,
-the data set is then cataloged in the catalog of the new name. This does not hold
-for the cases of @ref-ds-idcams. There the rename runs IDCAMS #cmd("ALTER"),
-which leaves the entry in the catalog of the old name. Before 1.5.0 this was so
-for every data set, or the rename failed.
+=== A New Name in Another Catalog <ref-ds-rename-catalog>
 
-#note[*A defect* (mvsmf\#667): if the caller may not update the catalog of the
-new name, a rename to a name of another catalog can answer #cmd("204"), and the
-new name is then not found. A read of it answers #cmd("404"),
-#cmd("Dataset not found"). The data set is on the volume under the new name, and
-its catalog entry is in the catalog of the old name. The same can happen in the
-other cases of @ref-ds-idcams.]
+#idx("rename", "to another catalog")#idx("catalog alias", "rename")
+The first qualifier of a name decides which catalog holds it: the user catalog
+that it is a catalog alias of, or else the master catalog. A data set rename to
+a name of another catalog catalogs the data set in the catalog of the new name
+and removes the old entry. From mvsMF 1.6.0, where that cannot be done, the
+request is refused with #cmd("500") before anything is changed, and the data set
+keeps its old name. Nothing is written to the console for these refusals.
+
+#tab(caption: [Refusals of a rename to another catalog])[
+  #table(columns: (1.4fr, 0.9fr, 1.7fr),
+    [Cause], [Category, reason, message], [Detail],
+    [The caller may not update the catalog of the new name.], [4, 0, #cmd("LMOPEN error")], [#cmd("The new name belongs to a catalog that you are not authorized to update")],
+    [The data set cannot be moved to another catalog.], [6, 8, #cmd("Rename operation failed")], [#cmd("The new name belongs to another catalog, and this data set cannot be moved there")],
+    [A catalog cannot be determined.], [6, 8, #cmd("Rename operation failed")], [#cmd("The catalog of the old or the new name cannot be determined")],
+  )
+]
+
+The caller needs ALTER access to the new name and UPDATE access to the catalog
+of the new name, both in the class #cmd("DATASET"). The access to the name is
+checked first, and without it the request is refused as in @ref-ds-denied, with
+the detail of that refusal. A catalog that no profile covers needs no authority.
+As delivered, TK5 Update 6 and MVS/CE give an ordinary user no update access to
+the master catalog, and normally no ALTER access to a name that belongs there.
+So on these systems such a user cannot rename a data set from a user catalog to
+a name whose first qualifier has no catalog alias.
+
+#idx("restriction", "rename to another catalog")
+A data set cannot be moved to another catalog in these cases, by an
+administrator either:
+
+- a VSAM or ISAM data set;
+- a data set on more than one volume;
+- a password-protected data set;
+- a data set that has aliases, or a rename by an alias name;
+- a generation name (#cmd("GnnnnVnn")) as the old or the new name;
+- a catalog entry whose volume is not online, or whose data set is not on that
+  volume.
+
+Within one catalog such a data set is renamed as before (@ref-ds-idcams).
+
+#note[*mvsMF 1.5.0* does not make the refusals of this table. There a rename to
+a name of another catalog can answer #cmd("204") and leave the data set
+reachable under neither name: it is on the volume under the new name, and its catalog entry is
+in the catalog of the old name. This happens when the caller may not update the
+catalog of the new name, and in cases of the list above. Before 1.5.0 this was
+so for every data set, or the rename failed. A later release does not repair
+a data set that was renamed in this way.]
 
 === Data Sets That Still Go Through IDCAMS <ref-ds-idcams>
 
@@ -1035,7 +1143,7 @@ system.]
     [A data set that the HTTPD address space has allocated, for example through a DD statement of its procedure], [yes], [no],
     [A data set that has aliases], [no], [yes],
     [A generation name (#cmd("GnnnnVnn")) as the old or the new name], [no], [yes],
-    [A user who may not update the catalog of the new name], [no], [yes],
+    [A user who may not update the catalog, when both names are in it], [no], [yes],
   )
 ]
 
@@ -1047,12 +1155,14 @@ concatenation exists.
 
 #idx("master catalog", "rename")
 As delivered, TK5 Update 6 and MVS/CE give an ordinary user no update access to
-the master catalog. So on these systems the last case applies to a new name
-whose first qualifier has no catalog alias, because such a name belongs to the
-master catalog. A rename by an ordinary user to such a name runs IDCAMS
+the master catalog. So on these systems the last case applies to a rename where
+the first qualifier of neither name has a catalog alias, because both names then
+belong to the master catalog. Such a rename by an ordinary user runs IDCAMS
 #cmd("ALTER"). It also writes the security messages #cmd("RAKF000A") and
 #cmd("IEC331I 056-006") to the console. A name under a catalog alias belongs to
-a user catalog. For such a name, the access to that catalog decides.
+a user catalog. For such names, the access to that catalog decides. A new name
+in another catalog that the caller may not update is refused
+(@ref-ds-rename-catalog).
 
 Delete or rename a data set of these cases when the server has no other work,
 or do it with a batch job.
@@ -1101,7 +1211,9 @@ permits a name that no profile covers. That is not access to the data set
 name that no profile covers is refused, unless its first qualifier is the ID of
 the user. A create also passes a second check, at the master catalog
 (@ref-ds-create-rakf). From mvsMF 1.6.0, a name that no profile covers is also
-refused as the new name of a data set rename (@ref-ds-rename). The profiles
+refused as the new name of a data set rename (@ref-ds-rename), and a rename to
+another catalog needs UPDATE access to that catalog
+(@ref-ds-rename-catalog). The profiles
 themselves are described in “Setting Up Security” in the _mvsMF User's Guide_.
 
 === A Data Set That No Profile Covers <ref-ds-uncovered>
@@ -1128,7 +1240,8 @@ A refusal is #cmd("500"), not #cmd("403"). The report is category 4, rc 8,
 reason 0, with the message #cmd("LMOPEN error") and one detail:
 #cmd("Authorization failed - You may not use this protected data set."). When the
 refusal comes as an abend S913 from the open, the detail ends with
-#cmd("Open 913 abend.").
+#cmd("Open 913 abend."). The refusal of a rename to another catalog has its own
+detail (@ref-ds-rename-catalog).
 
 A refused create does not answer with this report. It answers like every other
 failed allocation (@ref-ds-create-rakf).
@@ -1145,7 +1258,7 @@ column "Cat/rc" gives category and rc.
   #table(columns: (0.5in, 0.5in, 0.55in, 1.85in, 1fr),
     [Status], [Cat/rc], [Reason], [Message], [Cause],
     [400], [6/8], [1], [#cmd("Dataset is a partitioned dataset (PDS). Use /ds/{dataset-name}({member-name}) to access members")], [A sequential request for a PDS.],
-    [400], [6/8], [1], [#cmd("Dataset is not partitioned (use the dataset endpoint instead)")], [A member request for a data set that is not a PDS.],
+    [400], [6/8], [1], [#cmd("Dataset is not partitioned (use the dataset endpoint instead)")], [A member read for a data set that is not a PDS. For a write, see @ref-ds-refused.],
     [400], [6/8], [1], [#cmd("Dataset name is too long"), #cmd("Member name is too long"), #cmd("Dataset level is too long")], [A name over the limit (@ref-ds-names).],
     [400], [6/8], [1], [#cmd("Dataset name contains an invalid character"), #cmd("Member name contains an invalid character"), #cmd("Dataset level contains an invalid character")], [A name or a level that breaks the rules (@ref-ds-names).],
     [400], [6/8], [1], [#cmd("Missing Content-Length or Transfer-Encoding header")], [A write with neither header.],
@@ -1153,6 +1266,8 @@ column "Cat/rc" gives category and rc.
     [400], [6/8], [3], [#cmd("Invalid or missing allocation parameters")], [@ref-ds-create.],
     [400], [6/8], [3], [#cmd("The request body is shorter than the Content-Length")], [A create whose body has arrived only in part (@ref-conv-shortbody). From mvsMF 1.6.0.],
     [400], [6/8], [12], [#cmd("Record mode (X-IBM-Data-Type: record) is not supported for RECFM=V data sets; use X-IBM-Data-Type: binary or text")], [A record read of a V, VB, VS or VBS data set or member (@ref-ds-record).],
+    [400], [6/8], [16], [#cmd("Record mode (X-IBM-Data-Type: record) is not supported for writing; use X-IBM-Data-Type: binary or text")], [A write in record mode (@ref-ds-refused). From mvsMF 1.6.0.],
+    [400], [6/8], [17], [#cmd("Writing to a direct access data set (DSORG=DA) is not supported")], [A write to a DA or DAU data set (@ref-ds-refused). From mvsMF 1.6.0.],
     [400], [6/8], [6], [#cmd("Unsupported request; only 'rename' is supported")], [@ref-ds-rename.],
     [400], [6/8], [7], [#cmd("Rename target already exists")], [A member rename.],
     [400], [6/8], [9], [#cmd("Member pattern is too long")], [The member list.],
@@ -1164,12 +1279,12 @@ column "Cat/rc" gives category and rc.
     [404], [6/4], [7], [#cmd("Not Found")], [No route (@ref-ds-sum).],
     [412], [6/8], [10], [#cmd("The resource was modified since the supplied ETag was created")], [@ref-ds-etag.],
     [413], [6/8], [0], [#cmd("The request body is too large")], [A create or rename body of more than 65,536 bytes.],
-    [500], [4/8], [0], [#cmd("LMOPEN error")], [A refusal (@ref-ds-denied).],
+    [500], [4/8], [0], [#cmd("LMOPEN error")], [A refusal (@ref-ds-denied, @ref-ds-rename-catalog).],
     [500], [6/8], [15], [#cmd("The data set could not be locked for writing; nothing was changed")], [@ref-ds-lock.],
     [503], [6/8], [14], [#cmd("Data set NAME is in use by another write request; try again later")], [@ref-ds-lock.],
     [500], [6/8], [2], [#cmd("Memory allocation failed")], [A read or write could not get storage.],
     [500], [6/8], [3], [various (@ref-ds-write)], [An I/O error, a cut record, a data set with record length 0.],
-    [500], [6/8], [8], [#cmd("Rename operation failed")], [@ref-ds-rename.],
+    [500], [6/8], [8], [#cmd("Rename operation failed")], [@ref-ds-rename, @ref-ds-rename-catalog.],
     [500], [6/8], [11], [#cmd("Dataset delete failed")], [@ref-ds-delete.],
     [500], [6/8], [99], [#cmd("Internal server error (abend Sxxx)")], [An abend in the service.],
     [500], [7/16], [0], [#cmd("Storage for the list could not be obtained")], [The data set list or the diagnosis of a failed open found no storage.],

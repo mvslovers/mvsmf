@@ -74,6 +74,11 @@
 #define REASON_STC_CANCEL 13          /**< Cannot cancel a started task or TSO user */
 #define REASON_JOB_ON_OUTPUT_QUEUE 14 /**< Cancel of a job that is not running */
 #define REASON_JOB_REQUEST_NOT_IMPLEMENTED 15 /**< hold / release (#424) */
+#define REASON_JCL_NUL_BYTE 16        /**< X'00' in the JCL to submit (#699) */
+
+/** @brief Error message for JCL holding a X'00' byte, with the line number */
+#define ERR_MSG_JCL_NUL_BYTE \
+  "JCL line %d holds a X'00' byte; the job was not submitted"
 
 /** @brief Error message for JES2 busy */
 #define ERR_MSG_JES_BUSY "JES2 subsystem is busy, please retry"

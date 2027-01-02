@@ -860,6 +860,289 @@ test_submit_from_dataset() {
 	fi
 }
 
+# --- X'00' in the JCL (mvsmf#699) ----------------------------------------
+# A card goes to the internal reader as a C string, so a X'00' used to cut the
+# JCL there and the shorter job was answered 200. It is refused now.
+
+# A deck with one "~" in the in-stream data, line 7; the tests turn it into
+# X'00'. Cut there, the job loses the rest of the card and, when the JCL comes
+# inline, STEP2 as well.
+nul_deck() {
+	printf '%s\n' \
+		"//$1 JOB (1),'NUL BYTE',CLASS=A,MSGCLASS=H" \
+		'//STEP1    EXEC PGM=IEBGENER' \
+		'//SYSPRINT DD SYSOUT=*' \
+		'//SYSIN    DD DUMMY' \
+		'//SYSUT2   DD SYSOUT=*' \
+		'//SYSUT1   DD *' \
+		'KEEP~LOST' \
+		'/*' \
+		'//STEP2    EXEC PGM=IEFBR14'
+}
+
+# Number of jobs with this name, nothing if the list cannot be read
+count_jobs() {
+	local resp
+	resp=$(do_curl GET "${BASE_URL}/zosmf/restjobs/jobs?owner=*&prefix=$1")
+	[ "$(echo "$resp" | tail -n1)" = "200" ] || return 0
+	echo "$resp" | sed '$d' | jq 'length' 2>/dev/null
+}
+
+# Purge the job of a submit response, if it names one
+purge_submitted() {
+	local jn ji
+	jn=$(echo "$1" | jq -r '.jobname // empty' 2>/dev/null)
+	ji=$(echo "$1" | jq -r '.jobid // empty' 2>/dev/null)
+	[ -n "$jn" ] && [ -n "$ji" ] || return 0
+	wait_for_output "$jn" "$ji" || true
+	do_curl DELETE "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${ji}" >/dev/null 2>&1 || true
+}
+
+# Check the answer in HTTP_STATUS/BODY and that no job $1 was added to $2
+expect_nul_refused() {
+	local jobname="$1" before="$2" what="$3"
+	local after
+
+	assert_http_status "400" "$HTTP_STATUS" "$what is refused"
+	assert_json_field "$BODY" '.reason' "16" "$what: reason"
+	assert_json_field "$BODY" '.message' \
+		"JCL line 7 holds a X'00' byte; the job was not submitted" \
+		"$what: message names the line"
+
+	# count before the purge, or a job that was created is gone again
+	sleep 2
+	after=$(count_jobs "$jobname")
+	if [ -n "$before" ] && [ "$after" = "$before" ]; then
+		pass "$what creates no job ($before before, $after after)"
+	else
+		fail "$what creates no job" "jobs ${jobname}: '$before' before, '$after' after"
+	fi
+	purge_submitted "$BODY"
+}
+
+# Write the EBCDIC records in file $2 to member $1 and read them back: a test
+# whose X'00' never reached the data set would prove nothing.
+put_binary_member() {
+	local member="$1" file="$2"
+	local url="${BASE_URL}/zosmf/restfiles/ds/${TEST_PDS}(${member})"
+	local back status
+
+	status=$(curl -s -o /dev/null -w '%{http_code}' -X PUT -K "$MVSMF_CURLRC" \
+		-H "X-IBM-Data-Type: binary" \
+		-H "Content-Type: application/octet-stream" \
+		--data-binary @"$file" "$url")
+	case "$status" in
+		200|201|204) ;;
+		*) fail "upload ${member}" "HTTP $status"; return 1 ;;
+	esac
+
+	back=$(mktemp)
+	curl -s -o "$back" -K "$MVSMF_CURLRC" -H "X-IBM-Data-Type: binary" "$url"
+	if cmp -s "$file" "$back"; then
+		pass "member ${member} holds the bytes that were sent"
+		rm -f "$back"
+		return 0
+	fi
+	rm -f "$back"
+	fail "member ${member} holds the bytes that were sent" "read back differs"
+	return 1
+}
+
+test_submit_inline_jcl_nul() {
+	echo ""
+	echo "--- Submit Job: X'00' in inline JCL (mvsmf#699) ---"
+
+	local f before resp
+	f=$(mktemp)
+	nul_deck NULINL | tr '~' '\000' > "$f"
+
+	before=$(count_jobs NULINL)
+	resp=$(do_curl PUT \
+		-H "Content-Type: text/plain" \
+		--data-binary @"$f" \
+		"${BASE_URL}/zosmf/restjobs/jobs")
+	split_response "$resp"
+	rm -f "$f"
+
+	expect_nul_refused NULINL "$before" "inline JCL with X'00'"
+}
+
+test_submit_dataset_nul() {
+	echo ""
+	echo "--- Submit Job: X'00' in a data set record (mvsmf#699) ---"
+
+	if ! have_test_pds; then
+		missing_precondition "submit a record with X'00'" "no ${TEST_PDS}"
+		return
+	fi
+
+	local f line before resp
+	f=$(mktemp)
+	nul_deck NULDSN | while IFS= read -r line; do
+		printf '%-80s' "$line"
+	done | tr '~' '\000' | iconv -f ISO-8859-1 -t IBM037 > "$f"
+
+	if put_binary_member NULREC "$f"; then
+		before=$(count_jobs NULDSN)
+		resp=$(do_curl PUT \
+			-H "Content-Type: application/json" \
+			-d "{\"file\":\"//'${TEST_PDS}(NULREC)'\"}" \
+			"${BASE_URL}/zosmf/restjobs/jobs")
+		split_response "$resp"
+
+		expect_nul_refused NULDSN "$before" "data set record with X'00'"
+	fi
+
+	rm -f "$f"
+	do_curl DELETE "${BASE_URL}/zosmf/restfiles/ds/${TEST_PDS}(NULREC)" >/dev/null 2>&1 || true
+}
+
+# X'00' only at the end of a record is padding, which LIBC/370 removes on the
+# read: such a data set must still be submitted, with all its cards.
+test_submit_dataset_nul_padded() {
+	echo ""
+	echo "--- Submit Job: records padded with X'00' (mvsmf#699) ---"
+
+	if ! have_test_pds; then
+		missing_precondition "submit records padded with X'00'" "no ${TEST_PDS}"
+		return
+	fi
+
+	local f line resp jn ji ddid jcl
+	f=$(mktemp)
+	nul_deck NULPAD | tr -d '~' | while IFS= read -r line; do
+		printf '%s' "$line"
+		head -c $((80 - ${#line})) /dev/zero
+	done | iconv -f ISO-8859-1 -t IBM037 > "$f"
+
+	if put_binary_member NULPAD "$f"; then
+		resp=$(do_curl PUT \
+			-H "Content-Type: application/json" \
+			-d "{\"file\":\"//'${TEST_PDS}(NULPAD)'\"}" \
+			"${BASE_URL}/zosmf/restjobs/jobs")
+		split_response "$resp"
+		assert_http_status "200" "$HTTP_STATUS" "submit records padded with X'00'"
+
+		jn=$(echo "$BODY" | jq -r '.jobname')
+		ji=$(echo "$BODY" | jq -r '.jobid')
+		if [ "$jn" != "null" ] && [ "$ji" != "null" ] && wait_for_output "$jn" "$ji"; then
+			resp=$(do_curl GET "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${ji}")
+			split_response "$resp"
+			assert_json_field "$BODY" '.retcode' "CC 0000" "padded job runs"
+
+			resp=$(do_curl GET "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${ji}/files")
+			split_response "$resp"
+			ddid=$(echo "$BODY" | jq -r '.[] | select(.ddname == "JESJCL") | .id')
+			jcl=$(do_curl GET "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${ji}/files/${ddid}/records")
+			# JESJCL puts the statement number in front of each card
+			if echo "$jcl" | grep -q '//STEP2 '; then
+				pass "padded job has all its cards (STEP2 in JESJCL)"
+			else
+				fail "padded job has all its cards" "no STEP2 in JESJCL"
+			fi
+
+			do_curl DELETE "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${ji}" >/dev/null 2>&1 || true
+		else
+			fail "padded job reaches the output queue" "jobname=$jn jobid=$ji"
+		fi
+	fi
+
+	rm -f "$f"
+	do_curl DELETE "${BASE_URL}/zosmf/restfiles/ds/${TEST_PDS}(NULPAD)" >/dev/null 2>&1 || true
+}
+
+# The records of nul_deck in FB/80, with one record that is 80 times the byte $2
+# (an argument for tr) in place of line 7, and "KEEP" behind it
+record_deck() {
+	local line
+	nul_deck "$1" | while IFS= read -r line; do
+		if [ "$line" = 'KEEP~LOST' ]; then
+			head -c 80 /dev/zero | tr '\000' "$2"
+			printf '%-80s' 'KEEP'
+		else
+			printf '%-80s' "$line"
+		fi
+	done | iconv -f ISO-8859-1 -t IBM037
+}
+
+# LIBC/370 hands a FB record of nothing but X'00' over as an empty line, which
+# used to be skipped: the job ran one card short.
+test_submit_dataset_nul_record() {
+	echo ""
+	echo "--- Submit Job: a record of X'00' only (mvsmf#699) ---"
+
+	if ! have_test_pds; then
+		missing_precondition "submit a record of X'00' only" "no ${TEST_PDS}"
+		return
+	fi
+
+	local f before resp
+	f=$(mktemp)
+	record_deck NULALL '\000' > "$f"
+
+	if put_binary_member NULALL "$f"; then
+		before=$(count_jobs NULALL)
+		resp=$(do_curl PUT \
+			-H "Content-Type: application/json" \
+			-d "{\"file\":\"//'${TEST_PDS}(NULALL)'\"}" \
+			"${BASE_URL}/zosmf/restjobs/jobs")
+		split_response "$resp"
+
+		expect_nul_refused NULALL "$before" "FB record of X'00' only"
+	fi
+
+	rm -f "$f"
+	do_curl DELETE "${BASE_URL}/zosmf/restfiles/ds/${TEST_PDS}(NULALL)" >/dev/null 2>&1 || true
+}
+
+# A record of blanks arrives with its blanks. It is a card like any other.
+test_submit_dataset_blank_record() {
+	echo ""
+	echo "--- Submit Job: a record of blanks (mvsmf#699) ---"
+
+	if ! have_test_pds; then
+		missing_precondition "submit a record of blanks" "no ${TEST_PDS}"
+		return
+	fi
+
+	local f resp jn ji ddid out
+	f=$(mktemp)
+	record_deck BLKREC ' ' > "$f"
+
+	if put_binary_member BLKREC "$f"; then
+		resp=$(do_curl PUT \
+			-H "Content-Type: application/json" \
+			-d "{\"file\":\"//'${TEST_PDS}(BLKREC)'\"}" \
+			"${BASE_URL}/zosmf/restjobs/jobs")
+		split_response "$resp"
+		assert_http_status "200" "$HTTP_STATUS" "submit a record of blanks"
+
+		jn=$(echo "$BODY" | jq -r '.jobname')
+		ji=$(echo "$BODY" | jq -r '.jobid')
+		if [ "$jn" != "null" ] && [ "$ji" != "null" ] && wait_for_output "$jn" "$ji"; then
+			resp=$(do_curl GET "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${ji}/files")
+			split_response "$resp"
+			ddid=$(echo "$BODY" | jq -r '.[] | select(.ddname == "SYSUT2") | .id')
+			out=$(do_curl GET "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${ji}/files/${ddid}/records" |
+				tr -d '\r')
+			# IEBGENER copies the in-stream data: the blank card, then KEEP
+			if echo "$out" | sed -n '1p' | grep -q '^ *$' &&
+			   echo "$out" | sed -n '2p' | grep -q '^KEEP *$'; then
+				pass "the blank card reaches the program"
+			else
+				fail "the blank card reaches the program" "SYSUT2: $(echo "$out" | head -3)"
+			fi
+
+			do_curl DELETE "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${ji}" >/dev/null 2>&1 || true
+		else
+			fail "job with a blank card reaches the output queue" "jobname=$jn jobid=$ji"
+		fi
+	fi
+
+	rm -f "$f"
+	do_curl DELETE "${BASE_URL}/zosmf/restfiles/ds/${TEST_PDS}(BLKREC)" >/dev/null 2>&1 || true
+}
+
 test_submit_large_jcl() {
 	echo ""
 	echo "--- Submit Job: large JCL (>2500 lines, issue #39) ---"
@@ -2698,6 +2981,11 @@ test_submit_dataset_missing_file_field
 test_submit_dataset_name_too_long
 test_submit_dataset_name_characters
 test_submit_dataset_not_found
+test_submit_inline_jcl_nul
+test_submit_dataset_nul
+test_submit_dataset_nul_padded
+test_submit_dataset_nul_record
+test_submit_dataset_blank_record
 test_submit_requires_read
 
 # List tests

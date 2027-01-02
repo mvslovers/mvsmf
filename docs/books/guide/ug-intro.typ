@@ -100,13 +100,13 @@ names these products as dependencies:
       HTTPD for UFSD 2.0 (@ug-install-prereq).],
     [crypto370], [1.0.0 or later], [A library of cryptographic functions. mvsMF
       uses its base64 coding for the token of the login.],
-    [UFSD (ufsd)], [2.0.0 or a later 2.x level], [The file systems behind the
+    [UFSD (ufsd)], [2.1.0 or a later 2.x level], [The file systems behind the
       UNIX file services. A UFSD 1.x does not work (@ug-install-prereq).],
   )
 ]
 
-The recursive delete of a UNIX directory needs UFSD 2.1.0 or a later 2.x level.
-With UFSD 2.0.0 it is refused (@ug-uss-delete).
+The recursive delete of a UNIX directory needs this level. With UFSD 2.0.0 it is
+refused (@ug-uss-delete), and the other requests for UNIX files work.
 
 mvsMF 1.5.0 needs other levels: HTTPD 4.2.0 or later and UFSD 1.5.x
 (@ug-install-prereq).
@@ -201,6 +201,9 @@ UFSD 2.0:
 #tab(caption: [Changes in mvsMF 1.6.0])[
   #table(columns: (3.4in, 1fr),
     [Change], [Where],
+    [A job submit whose JCL holds a byte X'00' answers 400, and no job is
+      created. This includes binary data in an in-stream #cmd("DD *"). Before,
+      the answer was 200 and the JCL ran cut short.], [@ug-jobs-submit],
     [A slow upload is cut off: a client that stays below about 4 KB/s, after
       about 30 seconds if it sends next to nothing, and later the closer it
       comes to 4 KB/s. No request waits more than about 30 minutes for its
@@ -211,6 +214,13 @@ UFSD 2.0:
       2.x. A UFSD 1.x does not work.], [@ug-install-prereq],
     [The recursive delete of a UNIX directory needs UFSD 2.1.0 or a later 2.x
       level. With UFSD 2.0.0 it is refused.], [@ug-uss-delete],
+    [A recursive delete of a UNIX directory takes a tree of at most 24
+      directory levels. A deeper one answers 400. The paths in the tree may be
+      longer than 255 characters. Before, the delete stopped at such a path.],
+      [@ug-uss-delete],
+    [A recursive delete does not enter a file system that is mounted below the
+      directory. It stops there with 400. Before, it deleted what was on that
+      file system.], [@ug-uss-delete],
     [UFSD checks the permission bits and the owner of files and directories,
       for reading as well as for writing. A user without a line in
       #cmd("/etc/passwd") of UFSD is #cmd("nobody").], [@ug-uss-permissions],
@@ -234,6 +244,16 @@ UFSD 2.0:
     [A UNIX file is no longer limited to 4,259,840 bytes.], [@ug-uss-errors],
     [A rename of a data set to a name that no RAKF profile covers, outside the
       user ID of the caller, is refused.], [@ug-data-rename],
+    [A rename of a data set to a name of another catalog is refused with 500
+      when you may not update that catalog, or when the data set cannot be moved
+      there. Before, it could answer 204, and the data set could then be reached
+      under neither name.], [@ug-data-rename],
+    [A write of a data set or member with the data type #cmd("record") is
+      refused with 400. A write to a direct access data set
+      (#cmd("DSORG=DA")) is refused in the same way. Neither changes anything.
+      Before, the first stored something else than was sent or left the data set
+      empty, and the second replaced the records of the data set.],
+      [@ug-data-write],
     [A create request for a data set, a file or a directory whose body has
       arrived only in part answers 400 and creates nothing. Before, mvsMF used
       the part that had arrived, and could answer 201.],

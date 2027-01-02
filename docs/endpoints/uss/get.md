@@ -158,11 +158,8 @@ mvsMF sets no limit of its own on a read: the file is streamed to the
 client in 4 KB pieces until UFSD reports its end, so the whole file is
 returned whatever its size.
 
-The ceiling is UFSD's, and it applies when a file is written (see the
-PUT page): 16 direct blocks plus one single-indirect block, which is
-1040 blocks or 4,259,840 bytes (4.06 MB) at the default block size of
-4096. In general it is `(16 + blksize/4) × blksize` bytes for the block
-size the file system was formatted with.
+The size of a file is limited by UFSD, and a write through mvsMF by the
+request body (see [Write File](put.md#max-file-size)).
 
 A client that stops reading for about 10 seconds is cut off, without the
 closing chunk and without a message on the console: see

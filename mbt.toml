@@ -72,7 +72,9 @@ mbt = "3.2.1"
 "mvslovers/httpd" = ">=4.7.0"
 # The UFSD 2.x line. A libufs 2.x client does not find a UFSD 1.x server, and
 # UFSDLIST differs in size, so there is no range that covers both lines.
-"mvslovers/ufsd" = ">=2.0.0, <3.0.0"
+# 2.1.0 has the calls relative to an open directory that the recursive delete
+# of a USS directory uses.
+"mvslovers/ufsd" = ">=2.1.0, <3.0.0"
 
 # `mbt run restart -- HTTPD` compresses MVSMF.DEV.LINKLIB and restarts HTTPD.
 # That is what activates a deploy: HTTPD loads MVSMF when it starts, and every
@@ -188,6 +190,8 @@ rent = false          # mbtcheck.h keeps file-static counters
 # the lines[] array and the line buffer consistent. Portable C (`mbt test`); the
 # TU #includes src/jclines.c with a fault-injecting realloc, so it exercises the
 # real grow_lines_arrays() rather than a copy — do not list jclines.c here.
+# #699: also jcl_nul_line() and jcl_fgets_len(), with which the submit paths
+# refuse a X'00' in the JCL.
 [test.TSTJCLN]
 rent = false          # mbtcheck.h keeps file-static counters
 
@@ -289,10 +293,9 @@ rent = false          # mbtcheck.h keeps file-static counters
 [test.TSTUSSST]
 rent = false          # mbtcheck.h keeps file-static counters
 
-# TSTUSSDL: #549 — the recursive delete of a USS tree built each child path in a
-# 256-byte buffer and never looked at the result, so a path from 256 characters
-# on was cut and the walk acted on the shortened one: a delete that failed
-# without saying why, or one that removed another entry of the same directory.
+# TSTUSSDL: #549 — the recursive delete of a USS tree. It acts on the entries of
+# the directories it has open, not on paths it builds, and stops at a depth limit,
+# a mount point and the first entry that is not what the listing said.
 # Portable C (`mbt test`); the TU #includes src/ussrdel.c so it drives the real
 # walk ussDeleteHandler runs — do not list ussrdel.c here.
 [test.TSTUSSDL]
@@ -394,6 +397,14 @@ rent = false          # mbtcheck.h keeps file-static counters
 # #includes src/dsnchk.c so it drives the real decision dsapi.c and
 # jobsapi.c call — do not list dsnchk.c here.
 [test.TSTDSNCH]
+rent = false          # mbtcheck.h keeps file-static counters
+
+# TSTCATMV: #667 — a rename to a name of another catalog ended with 204 and a
+# data set that no name reached. The catalog lines LISTCAT prints and the
+# decisions on them (catmove.h). Portable C (`mbt test`); the TU #includes
+# src/catmove.c so it drives the real reading dsapi.c asks — do not list
+# catmove.c here.
+[test.TSTCATMV]
 rent = false          # mbtcheck.h keeps file-static counters
 
 # TSTALCVL: the accepted values of dsorg, recfm and alcunit of a data set

@@ -1,0 +1,27 @@
+//DIRECTDS JOB (ACCT),'MVSMF DIRECT',CLASS=A,MSGCLASS=H
+//* Two direct access data sets (DSORG=DA and DAU) with known records, the
+//* targets of the refused writes of #758. The suite replaces @DA@ and
+//* @DAU@ before submitting.
+//ALLOC    EXEC PGM=IEFBR14
+//DA       DD DSN=@DA@,DISP=(NEW,CATLG),UNIT=SYSDA,
+//            SPACE=(TRK,(2,1)),
+//            DCB=(DSORG=DA,RECFM=F,LRECL=80,BLKSIZE=80)
+//DAU      DD DSN=@DAU@,DISP=(NEW,CATLG),UNIT=SYSDA,
+//            SPACE=(TRK,(2,1)),
+//            DCB=(DSORG=DAU,RECFM=F,LRECL=80,BLKSIZE=80)
+//FILLDA   EXEC PGM=IEBGENER
+//SYSPRINT DD SYSOUT=*
+//SYSIN    DD DUMMY
+//SYSUT1   DD *
+DA RECORD ONE
+DA RECORD TWO
+/*
+//SYSUT2   DD DSN=@DA@,DISP=OLD
+//FILLDAU  EXEC PGM=IEBGENER
+//SYSPRINT DD SYSOUT=*
+//SYSIN    DD DUMMY
+//SYSUT1   DD *
+DAU RECORD ONE
+DAU RECORD TWO
+/*
+//SYSUT2   DD DSN=@DAU@,DISP=OLD

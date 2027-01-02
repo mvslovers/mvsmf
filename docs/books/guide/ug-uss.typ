@@ -419,8 +419,25 @@ before the error. The listing shows how many:
 #screen(raw(read("../ex/ug-uss/u-big-size.txt"), block: true))
 
 The file #cmd("big.txt") holds 4,681,728 bytes, not 5,000,000. The write stopped
-because no block was free, and that is what the 500 reports. A client that gets
-this error frees space, or deletes the file, and writes it again.
+because no block was free, and that is what the 500 reports.
+
+#idx("file system", "full")#idx("empty file, after a failed upload")#idx("incomplete file")
+The file that is left behind can also be empty. The next sessions run on a file
+system that is full. A new file is uploaded and refused, and the file is there
+with no byte in it. After #cmd("big.txt") is deleted, the same upload goes
+through:
+
+#screen(raw(read("../ex/ug-uss/u-full-empty.txt"), block: true))
+
+- *A file that exists is no proof of an upload.* After a 500 it is empty or
+  incomplete, and mvsMF does not remove it. Check the status of every upload.
+- *The old content of a file is gone.* It may not be possible to write it back
+  while the file system is full.
+- *Free space, then send the whole file again.* If you cannot, delete the
+  incomplete file. That frees only the space that it holds itself.
+- *With #cmd("If-Match"),* the #cmd("ETag") from before the failed upload no
+  longer matches, and the next attempt answers 412. Read the file again for a
+  new #cmd("ETag") (@ug-uss-etag).
 
 UFSD 2.0 limits a single file only by the disk and to less than 4 GB, so a
 write through mvsMF meets the limit of the request first. mvsMF reads the whole
@@ -444,24 +461,40 @@ with the message #cmd("Directory not empty"):
 #screen(raw(read("../ex/ug-uss/u-delete-busy.txt"), block: true))
 
 The header #cmd("X-IBM-Option: recursive") deletes the directory with everything
-in it. The value is exactly #cmd("recursive"). The recursive delete needs UFSD
-2.1.0 or a later 2.x level\; with UFSD 2.0.0 it is refused. The request is:
+in it. The value is exactly #cmd("recursive"):
 
 #screen(raw(read("../ex/ug-uss/u-delete-dir.txt"), block: true))
 
 A successful recursive delete answers 204 without a body, as the delete of a
 file does.
 
+#idx("UFSD 2.1.0")#idx("Recursive delete needs UFSD 2.1.0 or later")
+The recursive delete needs UFSD 2.1.0 or a later 2.x level. With UFSD 2.0.0 the
+request answers 500 #cmd("Recursive delete needs UFSD 2.1.0 or later") for
+every directory, an empty one included, and deletes nothing. A file, and an
+empty directory without the header, can be deleted with UFSD 2.0.0.
+
 The recursive delete has no confirmation and no undo. An empty directory needs
 no header. A path that does not exist answers 404.
 
-A recursive delete stops at the first entry it cannot remove, and what it
-removed before stays removed. One such entry is a path of 256 characters or
-more inside the tree. The answer is 400 with the message
-#cmd("Path name too long"). Another is an entry that the permissions do not let
-you remove\; the answer is then 500 with #cmd("Permission denied") or
-#cmd("Operation not permitted") (@ug-uss-permissions). In both cases the
-directory in the request is not removed.
+#idx("depth", "of a recursive delete")#idx("mount point", "below a deleted directory")
+A recursive delete stops at the first entry it cannot remove. What it removed
+before stays removed, and the directory in the request is not removed. It stops
+in these places, among others:
+
+- At an entry that the permissions do not let you remove, with 500 and
+  #cmd("Permission denied") or #cmd("Operation not permitted")
+  (@ug-uss-permissions).
+- In a tree of more than 24 directory levels, the directory in the request
+  counted, with 400
+  #cmd("Directory tree is too deep for a recursive delete"). Delete a part of
+  the tree further down first, then the rest.
+- At a directory on which a file system is mounted, with 400
+  #cmd("A file system is mounted below the directory"). Nothing on that file
+  system is deleted.
+
+The paths of the entries in the tree may be longer than the 255 characters that
+the path of a request may have.
 
 A directory that you may not read can still be removed when it is empty, with
 the header or without it, if the permissions let you change the directory above

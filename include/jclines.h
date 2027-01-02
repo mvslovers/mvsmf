@@ -1,9 +1,12 @@
 #ifndef JCLINES_H
 #define JCLINES_H
 
+#include <stddef.h>
+
 /**
  * @file jclines.h
- * @brief Growth of the JCL line table used by the job-submission paths.
+ * @brief The JCL line table used by the job-submission paths: its growth, and
+ * the check for the one byte it cannot carry.
  *
  * The submit paths in jobsapi.c hold a JCL deck as two allocations:
  *
@@ -36,5 +39,30 @@
  */
 int grow_lines_arrays(char ***lines_p, char **lines_buf_p,
                       int *capacity_p, int required)          asm("MFJCLGRW");
+
+/*
+ * A card goes to the internal reader as a C string (jesirput()), so a X'00'
+ * inside it would submit a shorter job than the one that was sent. The two
+ * functions below let both submit paths refuse such a request. See issue #699.
+ */
+
+/**
+ * Look for a X'00' in the `len` bytes of `jcl`, whose lines end in `eol`.
+ *
+ * Returns 0 if there is none, otherwise the number of the line that holds the
+ * first one, counted from 1. Empty lines count.
+ */
+int jcl_nul_line(const char *jcl, size_t len, char eol)    asm("MFJCLNUL");
+
+/**
+ * Number of bytes fgets() stored in `buf`, the terminator not counted.
+ * `size` is the size given to fgets() and is at least 1.
+ *
+ * strlen() cannot tell this when the data holds a X'00'. fgets() stops behind
+ * the first '\n', and a text stream puts one behind every record, so there is
+ * none only when the buffer is full. The buffer needs no clearing between
+ * calls, and the cost follows the record, not `size`.
+ */
+size_t jcl_fgets_len(const char *buf, size_t size)         asm("MFJCLFGL");
 
 #endif /* JCLINES_H */

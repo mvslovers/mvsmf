@@ -28,6 +28,8 @@
 #define REASON_DATASET_NOT_ON_VOLUME		13	// -(volser): cataloged, but on another volume (issue #336)
 #define REASON_DATASET_BUSY			14	// another writer held the data set for 10 s (issue #674)
 #define REASON_DATASET_LOCK_FAILED		15	// the write lock cannot be taken (issue #674)
+#define REASON_RECORD_MODE_WRITE		16	// X-IBM-Data-Type: record on a write (issue #758)
+#define REASON_DIRECT_ACCESS_WRITE		17	// write to a DSORG=DA data set (issue #758)
 
 /* Dynamic allocation failure -- the reference's own report, measured (#317).
  *
@@ -63,9 +65,18 @@
 #define ERR_MSG_INVALID_RENAME_REQUEST	"Unsupported request; only 'rename' is supported"
 #define ERR_MSG_RENAME_TARGET_EXISTS	"Rename target already exists"
 #define ERR_MSG_RENAME_FAILED		"Rename operation failed"
+/* details[] of a rename to a name of another catalog that is refused (#667) */
+#define ERR_MSG_RENAME_CATALOG_DENIED \
+	"The new name belongs to a catalog that you are not authorized to update"
+#define ERR_MSG_RENAME_CATALOG_KEPT \
+	"The new name belongs to another catalog, and this data set cannot be moved there"
+#define ERR_MSG_RENAME_CATALOG_UNKNOWN \
+	"The catalog of the old or the new name cannot be determined"
 #define ERR_MSG_PATTERN_TOO_LONG	"Member pattern is too long"
 #define ERR_MSG_LIST_NOMEM		"Storage for the list could not be obtained"
 #define ERR_MSG_RECORD_MODE_RECFM_V	"Record mode (X-IBM-Data-Type: record) is not supported for RECFM=V data sets; use X-IBM-Data-Type: binary or text"
+#define ERR_MSG_RECORD_MODE_WRITE	"Record mode (X-IBM-Data-Type: record) is not supported for writing; use X-IBM-Data-Type: binary or text"
+#define ERR_MSG_DIRECT_ACCESS_WRITE	"Writing to a direct access data set (DSORG=DA) is not supported"
 #define ERR_MSG_DATASET_NOT_ON_VOLUME	"Dataset not found on the requested volume"
 #define ERR_MSG_INVALID_VOLSER		"Invalid volume serial"
 #define ERR_MSG_ETAG_MISMATCH		"The resource was modified since the supplied ETag was created"

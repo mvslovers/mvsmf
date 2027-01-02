@@ -59,7 +59,12 @@ No response body.
 | 413    | Body longer than 65536 bytes (see [Request body size](../README.md#request-body-size)) |
 | 500    | Permission denied (`category` 4), see [Identity and permissions](../README.md#identity-and-permissions) |
 | 500    | No storage for the request body (`category` 7, `rc` 16). The body is read to its end first, so the answer reaches the client (#412) |
+| 500    | No space left on device (`category` 8): a directory on a full file system; nothing is created |
 | 503    | UFSD not reachable or a different level |
+
+A full file system still takes `type: "file"` (an empty file needs no data
+block) and answers 201. The upload into it can then fail, see
+[Full File System](put.md#full-file-system).
 
 ## Examples
 

@@ -46,6 +46,21 @@ is: READ, checked before the internal reader opens it (see
 [Authorization](../datasets/authorization.md)). A caller without READ gets the
 same refusal a `GET` of that data set would.
 
+### X'00' in the JCL
+JCL that holds a X'00' byte cannot be submitted: mvsMF hands each card to the
+internal reader as a string that ends at the first X'00'. Such a request is
+refused with 400 before any card reaches JES2, so no job is created (#699).
+This also applies to binary data in an in-stream `DD *`, such as an object
+deck: put that data into a data set and reference it from the JCL.
+
+In a data set, X'00' bytes at the **end** of a record are padding. They are
+removed when the record is read, and the job is submitted. A record that holds
+nothing but X'00' is treated according to the record format:
+
+- **`RECFM=F`** (`FB`, `FBA`, ...): refused like any other X'00'.
+- **`RECFM=V` and `U`**: the record is skipped and the job is submitted without
+  it. Once the padding is removed it cannot be told apart from an empty record.
+
 ## Response
 On successful completion, this request returns HTTP status code 200 (OK) and the job status as a JSON object (same format as the [status](status.md) endpoint).
 
@@ -100,12 +115,13 @@ held `MSGCLASS` in the JCL if you need the return code or the output.
 - HTTP 400 (Bad Request)
     - Invalid internal reader parameters
     - No valid JOB card in the submitted JCL or the referenced dataset
+    - `JCL line <n> holds a X'00' byte; the job was not submitted` (category 6, reason 16) — see [X'00' in the JCL](#x00-in-the-jcl). `<n>` is the line in the body, or the record of the data set, counted from 1, and it names the first X'00' only (#699)
     - `JOB card cannot be continued: no room for the comma that joins it to the NOTIFY, USER and PASSWORD operands mvsMF adds` (reason 12) — the card cannot be given the comma that joins it to the card mvsMF adds. Three cases: the last line of the JOB card has data past column 71 and does not end in a comma (sequence numbers in columns 73-80 count; trailing blanks do not), or it ends in column 71 and holds no comma outside quotes and parentheses to cut at (a single operand, say a long quoted name), or the operand it would move is too wide for a continuation card of its own. A card that merely ends in column 70 or 71 is accepted, see [Limitations](#limitations) (#395)
     - Unsupported `Content-Type` (anything other than `application/json` or `text/plain`)
     - Missing `file` field in JSON body
     - A `file` value that is not of the form `//'DSN'`, `//'DSN(MEMBER)'` or the doubly quoted `//''DSN(MEMBER)''`, whose data set name is longer than 44 characters, or whose member is empty, longer than 8 characters or missing its closing parenthesis (#477)
     - A `file` value whose data set name or member does not follow the [MVS name rules](../datasets/authorization.md#the-name-is-checked-before-it-is-authorized)
-    - Failed to read request content: a malformed `Content-Length`, or a client that stopped sending
+    - Failed to read request content: a malformed `Content-Length`, or a client that stopped sending or sends too slowly (see [Slow uploads](../README.md#slow-uploads))
 - HTTP 413 (Request entity too large)
     - A `Content-Type: application/json` body longer than 65536 bytes
     - Inline JCL of 16 MB or more -- more than 24-bit storage can hold

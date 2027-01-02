@@ -1,6 +1,6 @@
 # Write PDS Member
 
-Writes content to a member in a partitioned dataset (PDS) in text or binary mode. Handles both chunked transfer encoding and Content-Length based transfers. `X-IBM-Data-Type: record` is accepted on read but **not implemented on write** — see below.
+Writes content to a member in a partitioned dataset (PDS) in text or binary mode. Handles both chunked transfer encoding and Content-Length based transfers. Record mode cannot be written — see below.
 
 ## HTTP Method
 PUT
@@ -24,16 +24,10 @@ otherwise it is answered 404 (or 400 for a malformed volume serial). See
       the code page is CP037 unless `text;fileEncoding=IBM-1047` asks for
       IBM-1047 (see [encoding.md](encoding.md))
     - `binary`: Raw bytes written without conversion, split at LRECL boundaries
-    - `record`: **accepted but not implemented on write — do not use.** The read
-      path emits a 4-byte big-endian length before every record; the write path
-      frames nothing. `record` is sent down the *text* loop, which cuts the body
-      at newlines, so the four bytes then taken as a length are one only by
-      accident: the request stores garbage or answers 500. **A body produced by
-      a `GET` with `X-IBM-Data-Type: record` cannot be written back** — use
-      `binary` for a byte-exact round trip. (A `record` read of a RECFM=V
-      library is refused, see [members-get.md](members-get.md#error-responses).)
-      Whether the write gets length-prefix framing or an outright 400 is
-      issue #245.
+    - `record`: **refused, 400**, see [Refused writes](put.md#refused-writes).
+      Neither the member nor a new one is written. **A body produced by a `GET`
+      with `X-IBM-Data-Type: record` cannot be written back** — use `binary` for
+      a byte-exact round trip
 - `If-Match` (optional): An `ETag` from an earlier read. The write proceeds
   only if the member still matches it (see **Conditional writes** below).
 - `X-IBM-Return-Etag` (optional): `true` returns the `ETag` of the member as
@@ -46,6 +40,8 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 - HTTP 400 (Bad Request)
     - Dataset or member name holds a character outside the MVS name alphabet (see [Authorization](authorization.md))
     - Missing Content-Length or Transfer-Encoding header
+    - `X-IBM-Data-Type: record` (`reason` 16), see
+      [Refused writes](put.md#refused-writes). Nothing was written.
 - HTTP 404 (Not Found)
     - Dataset not cataloged (`reason` 4)
 - HTTP 412 (Precondition Failed)
@@ -120,9 +116,8 @@ library take turns: **member PUT, member DELETE and member rename**.
   a member upload has no upper limit on its size or its total duration, and an upload that keeps the server busy can hold the library
   longer. At 50 KB/s, about 92 MB fit into those 30 minutes even if the server
   does nothing but wait. A request that is cut off answers **500**, and the
-  library is free. If not one record had arrived, the member is as it was;
-  otherwise the records written so far replace it. A member that did not exist
-  yet can be left behind empty.
+  library is free. What the member holds then is described under
+  [Limitations](#limitations).
 - A lost connection or an abend of the writing request frees the library.
 - A waiting request occupies one of the server's workers. When all of them are
   busy, further requests of any kind wait for a free one.
@@ -193,6 +188,27 @@ Details that matter in practice:
   record; a chunk boundary is a transport boundary, not a record boundary.
 
 ## Limitations
+- **An upload that did not finish is not rolled back.** This is the case when
+  the request is cut off (see [Slow uploads](../README.md#slow-uploads)) and
+  when the client closes the connection in the middle of the body; the latter
+  gets no answer and causes no console message.
+    - If not one record had arrived, an existing member is as it was. A member
+      that did not exist yet is left behind, empty.
+    - Otherwise the member holds the records that had arrived in full, and the
+      previous content is gone. A line, or in binary mode a record, that had
+      arrived only in part is not written.
+    - **The client has to send the whole body again.** With `If-Match`, the
+      `ETag` from before the attempt no longer matches once a record has been
+      written: read the member again first, or the retry answers **412**.
+
+  This applies to text and binary uploads, with `Content-Length` or chunked.
+
+- **After a closed connection, do not send again at once** (issue #761). The
+  server can still be working on the aborted upload. A repeat that is sent right
+  away can be answered **204** and then be overwritten by the aborted upload:
+  the member holds the incomplete content, and nothing reports it. Wait some
+  seconds before you send the body again, and check the content afterwards.
+  Waiting alone is no guarantee.
 - **Spanned libraries** (RECFM=VBS, or RECFM=VB with `BLKSIZE` smaller than
   `LRECL`+4, which the open makes spanned): a record that does not fit in the
   space left in the current block is split over two blocks and read back whole.
@@ -207,7 +223,8 @@ Details that matter in practice:
   padding goes to LRECL-8. Measured on VBS 255: a body of 250 bytes reads back
   as 494 bytes, the 250 bytes and 244 zeros, two pieces of 247.
 - A request that produces **no record at all** leaves the member exactly as it
-  was — a dropped connection, a body that never arrives. The member is not
+  was — a dropped connection, a body that never arrives. (A member that did not
+  exist yet is created before the body is read and stays, empty.) The member is not
   opened for output until there is a record to put in it, and it is CLOSE that
   stows the new directory entry over the old one, so an unopened member is an
   untouched member (issue #246). An over-long first line is no longer such a

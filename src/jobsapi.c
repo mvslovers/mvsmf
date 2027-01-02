@@ -106,6 +106,7 @@ static const char *extract_file_value(char *json, size_t len);
 static int submit_file(Session *session, VSFILE *intrdr, const char *filename,
                        char *jobname, char *jobid, char *jobclass);
 static char* tokenize(char *str, const char *delim, char **saveptr);
+static void send_jcl_nul_error(Session *session, int line);
 static int process_jobcard(char **lines, int num_lines, char *jobname, char *jobclass,
                           const char *user, const char *password);
 static char *find_notify_operand(char *line);
@@ -1968,8 +1969,31 @@ submit_file(Session *session, VSFILE *intrdr, const char *filename,
 	}
 
 	/* read dataset into lines array */
-	while (fgets(buffer, (int)buffer_size, fp) != NULL) {
+	for (;;) {
 		size_t line_len;
+
+		if (fgets(buffer, (int)buffer_size, fp) == NULL) {
+			break;
+		}
+
+		/* not strlen(): a X'00' in the record would end it early and submit
+		   the card without its rest (#699). LIBC/370 has already removed the
+		   X'00' padding at the end of a record (libc370#454). */
+		line_len = jcl_fgets_len(buffer, buffer_size);
+
+		/* A FB record of nothing but X'00' is all padding to LIBC/370 and
+		   arrives empty, to be skipped below with the job one card short.
+		   endbuf - buf is the record as it was read plus its '\n', so 1 means
+		   an empty record; a '\n' byte at the start or end of a record also
+		   gives an empty line, but not this. On RECFM=V and U an empty record
+		   can be a real one and stays skipped. */
+		if (((fp->recfm & _FILE_RECFM_TYPE) == _FILE_RECFM_F &&
+				fp->endbuf - fp->buf == 1) ||
+				memchr(buffer, '\0', line_len) != NULL) {
+			send_jcl_nul_error(session, num_lines + 1);
+			rc = -1;
+			goto quit;
+		}
 
 		if (num_lines >= capacity) {
 			if (grow_lines_arrays(&lines, &lines_buf, &capacity,
@@ -1981,8 +2005,6 @@ submit_file(Session *session, VSFILE *intrdr, const char *filename,
 				goto quit;
 			}
 		}
-
-		line_len = strlen(buffer);
 
 		/* remove trailing newline/CR */
 		while (line_len > 0 && (buffer[line_len - 1] == '\n' ||
@@ -2126,6 +2148,17 @@ quit:
 	}
 
 	return rc;
+}
+
+__asm__("\n&FUNC	SETC 'send_jcl_nul_error'");
+static void
+send_jcl_nul_error(Session *session, int line)
+{
+	char msg[MAX_ERR_MSG_LENGTH] = {0};
+
+	snprintf(msg, sizeof(msg), ERR_MSG_JCL_NUL_BYTE, line);
+	sendErrorResponse(session, HTTP_STATUS_BAD_REQUEST, CATEGORY_SERVICE,
+					RC_ERROR, REASON_JCL_NUL_BYTE, msg, NULL, 0);
 }
 
 __asm__("\n&FUNC    SETC 'tokenize'");
@@ -2804,6 +2837,19 @@ int submit_jcl_content(Session *session, VSFILE *intrdr, char *content, size_t c
      * not read again, and read_request_content() NUL-terminated it. A copy
      * here held a second body-sized block for the whole submit (#412). */
     http_xlate((unsigned char *)content, content_length, httpx->xlate_cp037->atoe);
+
+    /* tokenize() and jesirput() both take a X'00' for the end: everything
+       behind it would be dropped and the shorter job submitted (#699). Only
+       content_length says where the body really ends. */
+    {
+        int nul_line = jcl_nul_line(content, content_length, EBCDIC_NEL);
+
+        if (nul_line) {
+            send_jcl_nul_error(session, nul_line);
+            rc = -1;
+            goto quit;
+        }
+    }
 
     /* Allocate lines array + contiguous buffer */
     lines = (char **)calloc(capacity, sizeof(char *));

@@ -46,6 +46,23 @@
  */
 #define RECV_PIECE_MAX      256
 
+/**
+ * @brief Bytes of a text upload into a data set or member after which the
+ *        reader gives up the CPU once.
+ *
+ * Measured on one CPU with four text uploads of the same size at once: without
+ * this pause one of them was left unread for more than 5 seconds. A pause every
+ * 16 KB was not enough, one every 4 KB was.
+ *
+ * Binary uploads have no such pause, although they can stand unread as long: a
+ * single one takes clearly longer with it, and none of four parallel ones is
+ * done any sooner. USS files and job submits have none either.
+ */
+#define RECV_YIELD_BYTES    (4 * 1024)
+
+/** @brief That pause, in .01s units: 10 ms. Counts against no limit. */
+#define RECV_YIELD_PAUSE    1
+
 /** @brief One wait, in .01s units for cthread_timed_wait(): 50 ms. */
 #define RECV_PAUSE          5
 
@@ -79,6 +96,8 @@ typedef struct recv_state {
 	int spent;      /**< Points taken from the budget */
 	int waits;      /**< Waits of this request */
 	int gave_up;    /**< Nonzero once a limit was reached */
+	int unyielded;  /**< Bytes received since the last yield */
+	int yield_every;/**< Yield after this many bytes; 0: never */
 } RECV_STATE;
 
 /**
@@ -97,6 +116,9 @@ typedef struct recv_ops {
 
 	/** Pause one RECV_PAUSE. */
 	void (*pause)(void *ctx);
+
+	/** Pause one RECV_YIELD_PAUSE, so another task gets the CPU. */
+	void (*yield)(void *ctx);
 
 	/**
 	 * Called once, when a limit is reached. @p waits is the number of waits

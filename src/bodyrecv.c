@@ -37,6 +37,12 @@ recv_body_some(void *ctx, const RECV_OPS *ops, RECV_STATE *state,
 		if (n >= 0) {
 			/* Bytes pay the budget back, but never past full. */
 			state->spent = n < state->spent ? state->spent - n : 0;
+			state->unyielded += n;
+			if (state->yield_every &&
+					state->unyielded >= state->yield_every) {
+				state->unyielded = 0;
+				ops->yield(ctx);
+			}
 			return n;
 		}
 		if (n == RECV_AGAIN) {

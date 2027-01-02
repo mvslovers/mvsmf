@@ -1305,7 +1305,11 @@ __asm__("\n&FUNC    SETC 'text_body_read'");
 static int text_body_read(TEXT_BODY *tb, RECLINE *rl, size_t count,
     const char *read_error, int *failed)
 {
-    int status = recline_read(rl, count, tb, text_body_recv, text_body_write);
+    int status;
+
+    /* Text only: give up the CPU now and then while receiving (#594). */
+    tb->session->recv_state.yield_every = RECV_YIELD_BYTES;
+    status = recline_read(rl, count, tb, text_body_recv, text_body_write);
 
     if (status != RECLINE_EREAD && status != RECLINE_EWRITE) {
         return 1;

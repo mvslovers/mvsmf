@@ -805,6 +805,17 @@ recv_op_pause(void *ctx)
 	(void)cthread_timed_wait((void *)&ecb, RECV_PAUSE, 0);
 }
 
+__asm__("\n&FUNC    SETC 'recv_op_yield'");
+static void
+recv_op_yield(void *ctx)
+{
+	unsigned ecb = 0;
+
+	(void)ctx;
+
+	(void)cthread_timed_wait((void *)&ecb, RECV_YIELD_PAUSE, 0);
+}
+
 __asm__("\n&FUNC    SETC 'recv_op_gvup'");
 static void
 recv_op_giveup(void *ctx, int waits)
@@ -819,6 +830,7 @@ recv_op_giveup(void *ctx, int waits)
 static const RECV_OPS recv_ops = {
 	recv_op_recv,
 	recv_op_pause,
+	recv_op_yield,
 	recv_op_giveup
 };
 

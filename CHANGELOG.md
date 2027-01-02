@@ -101,8 +101,8 @@ mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
     before, and the same files took about a third of the time.
   - Text into data sets or members, 600 KB each: below 5 seconds in every
     round, 9 to 18 before (data sets).
-  - Text, 1 MB each: up to 6 seconds into data sets, 19 before, and up to 3
-    seconds into members.
+  - Text, 1 MB each: up to 6 seconds into data sets or members, 19 before
+    (data sets).
 
   Uploads into data sets are still finished one after another, also when four
   start at once. The pause has a price: a single text upload of 1 MB took 7.7

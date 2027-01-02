@@ -153,7 +153,7 @@ set_client(struct client *c, long burst, long per, long every, long total)
 static long
 drive(struct client *c, int piece, int *gave_up)
 {
-	RECV_STATE state = { 0 };
+	RECV_STATE state = { 0, 0, 0, 0, 0 };
 	char buf[256];
 	long got = 0;
 
@@ -337,7 +337,7 @@ main(void)
 
 	printf("\n--- once given up, the request does not wait again ---\n");
 	{
-		RECV_STATE state = { 0 };
+		RECV_STATE state = { 0, 0, 0, 0, 0 };
 		char buf[16];
 		long waits;
 		long calls;
@@ -381,7 +381,7 @@ main(void)
 	printf("\n--- an exact read takes what is there, not a byte at a time ---\n");
 	{
 		static char big[4096];
-		RECV_STATE state = { 0 };
+		RECV_STATE state = { 0, 0, 0, 0, 0 };
 
 		/* #594: one recv() per byte left the other workers without CPU. */
 		set_client(&c, 4096, 0, 0, 4096);
@@ -399,7 +399,7 @@ main(void)
 	printf("\n--- no recv() asks for more than 256 bytes ---\n");
 	{
 		static char big[4096];
-		RECV_STATE state = { 0 };
+		RECV_STATE state = { 0, 0, 0, 0, 0 };
 		int n;
 
 		set_client(&c, 4096, 0, 0, 4096);
@@ -415,7 +415,7 @@ main(void)
 
 	printf("\n--- close, error, interrupt ---\n");
 	{
-		RECV_STATE state = { 0 };
+		RECV_STATE state = { 0, 0, 0, 0, 0 };
 		char buf[16];
 
 		set_client(&c, 3, 0, 0, 3);
@@ -443,7 +443,7 @@ main(void)
 	printf("\n--- a text upload gives up the CPU every N bytes ---\n");
 	{
 		static char big[64 * 1024];
-		RECV_STATE state = { 0 };
+		RECV_STATE state = { 0, 0, 0, 0, 0 };
 
 		state.yield_every = RECV_YIELD_BYTES;
 		set_client(&c, sizeof(big), 0, 0, sizeof(big));
@@ -463,7 +463,7 @@ main(void)
 	printf("\n--- the count runs on across chunks ---\n");
 	{
 		static char big[1000];
-		RECV_STATE state = { 0 };
+		RECV_STATE state = { 0, 0, 0, 0, 0 };
 		long got = 0;
 
 		/* A chunked body: no single read reaches 4 KB. */
@@ -489,8 +489,8 @@ main(void)
 	printf("\n--- the pause counts against no wait limit ---\n");
 	{
 		static char big[32 * 1024];
-		RECV_STATE plain = { 0 };
-		RECV_STATE paced = { 0 };
+		RECV_STATE plain = { 0, 0, 0, 0, 0 };
+		RECV_STATE paced = { 0, 0, 0, 0, 0 };
 		long waits;
 
 		set_client(&c, 0, 512, 3, sizeof(big));

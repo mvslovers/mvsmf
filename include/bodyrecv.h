@@ -46,6 +46,24 @@
  */
 #define RECV_PIECE_MAX      256
 
+/**
+ * @brief Bytes of a text upload into a data set or member after which the
+ *        reader gives up the CPU once.
+ *
+ * Measured on one CPU with four text uploads of the same size at once: without
+ * this pause one of them was left unread for more than 5 seconds. A pause every
+ * 16 KB was not enough. With one every 4 KB, every round at 600 KB stayed below
+ * 5 seconds; at 1 MB into data sets it was up to 5.6 seconds.
+ *
+ * Binary uploads have no such pause, although they can stand unread as long: a
+ * single one takes clearly longer with it, and none of four parallel ones is
+ * done any sooner. USS files and job submits have none either.
+ */
+#define RECV_YIELD_BYTES    (4 * 1024)
+
+/** @brief That pause, in .01s units: 10 ms. Counts against no limit. */
+#define RECV_YIELD_PAUSE    1
+
 /** @brief One wait, in .01s units for cthread_timed_wait(): 50 ms. */
 #define RECV_PAUSE          5
 
@@ -79,6 +97,8 @@ typedef struct recv_state {
 	int spent;      /**< Points taken from the budget */
 	int waits;      /**< Waits of this request */
 	int gave_up;    /**< Nonzero once a limit was reached */
+	int unyielded;  /**< Bytes received since the last yield */
+	int yield_every;/**< Yield after this many bytes; 0: never */
 } RECV_STATE;
 
 /**
@@ -97,6 +117,9 @@ typedef struct recv_ops {
 
 	/** Pause one RECV_PAUSE. */
 	void (*pause)(void *ctx);
+
+	/** Pause one RECV_YIELD_PAUSE, so another task gets the CPU. */
+	void (*yield)(void *ctx);
 
 	/**
 	 * Called once, when a limit is reached. @p waits is the number of waits
@@ -119,7 +142,10 @@ int recv_body_some(void *ctx, const RECV_OPS *ops, RECV_STATE *state,
 	char *buf, int len) asm("BRV0001");
 
 /**
- * @brief Read exactly @p len bytes, one byte per recv().
+ * @brief Read exactly @p len bytes, in pieces of at most RECV_PIECE_MAX.
+ *
+ * Takes what each recv() has (#594) and never asks for more than what is
+ * still missing of @p len, so nothing behind it is consumed.
  *
  * @return Bytes read -- short only when the client closed -- or -1 on a socket
  *         error or when the request has been given up.

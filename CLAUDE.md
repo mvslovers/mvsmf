@@ -174,8 +174,8 @@ HTTP Request → cgistart (@@START, autocalled from httpd's libhttpd.a) → mvsm
 - **abendmsg.c**: What a handler abend tells the client and the console, as pure functions (RENT-safe: the caller supplies the buffer). `abend_message()` builds the 500 body text with the abend code and names SB37/SD37/SE37 (#256); `abend_denial_detail()` returns the `details[]` sentence for S913 only, an authorization denial (#315) -- S213 must not fall in. Both are called from the abend recovery in `router.c`, as are `abend_instr_addr()`, `abend_ep_offset()` and `abend_in_range()` for the MVSMF913I/914I console messages (#425); `abend_in_range()` also gates `fn=textsum` / `fn=textdump` in `testapi.c`. Host test: `test/host/tstabnd.c`.
 - **hostparse.c**: Splits a `Host` header value into a host name and a port (`parse_host_name()`, `parse_port_string()`) and checks a port (`validate_port()`: digits only, 1..65535). Used by `infoapi.c` for `zosmf_hostname` / `zosmf_port` of `/zosmf/info` (#175, #260) and for its `X-Forwarded-Port` fallback; a non-zero return means the caller must fall back to its default. An IPv6 literal is not handled (see `hostparse.h`). Host test: `test/host/tsthost.c`.
 - **jclines.c**: `grow_lines_arrays()` grows the JCL line table (a buffer of 81-byte slots plus the pointer array over it) for the submit paths in `jobsapi.c` (`submit_file()`, `submit_jcl_content()`). The order of its two reallocs is the fix for #220: on failure the caller's table is still valid at its old capacity. Host test: `test/host/tstjcln.c`, with a fault-injecting `realloc`.
-- **reclines.c**: The byte-stream-to-record state machine of the text PUT paths in `dsapi.c` (`datasetPutHandler()` and `memberPutHandler()`, each for Content-Length and chunked): `recline_init()`, `recline_put()`, `recline_flush()`. LF, CR and CRLF end a record, a blank line becomes one blank record (#233), an overlong line is truncated and flagged instead of failing (#243), and the state survives a chunk boundary. It works on ASCII bytes, before `write_record()` translates. Host test: `test/host/tstrecl.c`.
-- **bodyrecv.c**: The loop that receives a request body and its wait limits per request (#741): `recv_body_some()`, `recv_body_all()`, behind `receive_raw_some()` / `receive_raw_data()` in `common.c`. The only place mvsMF reads the socket. Host test: `test/host/tstbrecv.c`.
+- **reclines.c**: The byte-stream-to-record state machine of the text PUT paths in `dsapi.c` (`datasetPutHandler()` and `memberPutHandler()`, each for Content-Length and chunked): `recline_init()`, `recline_put()`, `recline_flush()`, and `recline_read()`, the read loop of the four paths (blocks of up to 256 bytes, never past the given length, #594). LF, CR and CRLF end a record, a blank line becomes one blank record (#233), an overlong line is truncated and flagged instead of failing (#243), and the state survives a chunk boundary. It works on ASCII bytes, before `write_record()` translates. Host test: `test/host/tstrecl.c`.
+- **bodyrecv.c**: The loop that receives a request body and its wait limits per request (#741): `recv_body_some()`, `recv_body_all()`, behind `receive_raw_some()` / `receive_raw_data()` in `common.c`. The only place mvsMF reads the socket. A text upload into a data set or member also gives up the CPU for 10 ms after every 4 KB (#594, `RECV_YIELD_BYTES`); binary uploads, USS files and job submits do not. Host test: `test/host/tstbrecv.c`.
 - **spoolln.c**: `spool_line_action()`, the per-record decision of the spool walk in `jobsapi.c` (`do_print_sysout_line()`): stop at the record-count cap (#158), and in JESJCLIN skip records that are not card images (JES2's pointer record behind every in-stream `DD *`, #314). A skipped record must not count toward the cap. Host test: `test/host/tstspln.c`.
 - *(No `xlate.c`)* — the EBCDIC/ASCII tables live in libhttpd and are reached via `httpx->xlate_*`. See **Codepage Override**.
 - **testapi.c**: Internal `/zosmf/test` endpoint for exercising libc370 functions in isolation (`fn=version`, `fn=mtt`, `fn=cmd`, catalog/DSCB probes, …). The CGI launcher (`cgistart`, providing `@@START`) is autocalled from httpd's `libhttpd.a`; this repo carries no launcher of its own.
@@ -379,7 +379,14 @@ why larger caps (4096, 2048) looked like a fix and then failed.
 mvsMF reads the socket in one place only, `src/bodyrecv.c`
 (`RECV_PIECE_MAX`), and libc370's `recv()` splits at 256 bytes as well. **Do not
 raise either limit**: no guest can tell a patched Hercules from an unpatched
-one. `receive_raw_data()` still reads one byte per `recv()` (#594 changes that).
+one.
+
+Read in blocks up to that limit, not byte by byte (#594): one `recv()` per byte
+kept the CPU from the other workers, and uploads running at the same time
+stalled for minutes. Never ask for more than is left of the `Content-Length` or
+of the current chunk; the chunk-size lines are read byte by byte, because their
+end is not known in advance. `receive_raw_data()` and `recline_read()`
+(the text uploads) do both.
 
 How long a request may wait for its body is limited per request (#741); the
 limits are in `include/bodyrecv.h`.

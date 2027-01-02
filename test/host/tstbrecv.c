@@ -52,6 +52,11 @@ struct client {
 	int         fail;         /* every recv() fails */
 	int         giveups;
 	int         reported;     /* the count giveup() was given */
+
+	long        yields;
+	long        yielded_at;   /* bytes taken at the last yield */
+	long        gap_min;      /* fewest and most bytes between two */
+	long        gap_max;
 };
 
 static int
@@ -104,6 +109,22 @@ op_pause(void *ctx)
 }
 
 static void
+op_yield(void *ctx)
+{
+	struct client *c = (struct client *)ctx;
+	long gap = c->taken - c->yielded_at;
+
+	if (c->yields == 0 || gap < c->gap_min) {
+		c->gap_min = gap;
+	}
+	if (gap > c->gap_max) {
+		c->gap_max = gap;
+	}
+	c->yielded_at = c->taken;
+	c->yields++;
+}
+
+static void
 op_giveup(void *ctx, int waits)
 {
 	struct client *c = (struct client *)ctx;
@@ -112,7 +133,7 @@ op_giveup(void *ctx, int waits)
 	c->reported = waits;
 }
 
-static const RECV_OPS ops = { op_recv, op_pause, op_giveup };
+static const RECV_OPS ops = { op_recv, op_pause, op_yield, op_giveup };
 
 static void
 set_client(struct client *c, long burst, long per, long every, long total)
@@ -132,7 +153,7 @@ set_client(struct client *c, long burst, long per, long every, long total)
 static long
 drive(struct client *c, int piece, int *gave_up)
 {
-	RECV_STATE state = { 0, 0, 0 };
+	RECV_STATE state = { 0, 0, 0, 0, 0 };
 	char buf[256];
 	long got = 0;
 
@@ -316,7 +337,7 @@ main(void)
 
 	printf("\n--- once given up, the request does not wait again ---\n");
 	{
-		RECV_STATE state = { 0, 0, 0 };
+		RECV_STATE state = { 0, 0, 0, 0, 0 };
 		char buf[16];
 		long waits;
 		long calls;
@@ -357,10 +378,28 @@ main(void)
 		CHECK_EQ(c.giveups, 1, "reported once");
 	}
 
+	printf("\n--- an exact read takes what is there, not a byte at a time ---\n");
+	{
+		static char big[4096];
+		RECV_STATE state = { 0, 0, 0, 0, 0 };
+
+		/* #594: one recv() per byte left the other workers without CPU. */
+		set_client(&c, 4096, 0, 0, 4096);
+		CHECK_EQ(recv_body_all(&c, &ops, &state, big, sizeof(big)), 4096,
+			"all 4096 bytes");
+		CHECK_EQ(c.calls, 4096 / RECV_PIECE_MAX, "in 16 recv() calls");
+
+		/* Never past the length the caller asked for. */
+		set_client(&c, 4096, 0, 0, 4096);
+		CHECK_EQ(recv_body_all(&c, &ops, &state, big, 300), 300,
+			"300 of 4096 bytes");
+		CHECK_EQ(c.taken, 300, "the rest stays on the socket");
+	}
+
 	printf("\n--- no recv() asks for more than 256 bytes ---\n");
 	{
 		static char big[4096];
-		RECV_STATE state = { 0, 0, 0 };
+		RECV_STATE state = { 0, 0, 0, 0, 0 };
 		int n;
 
 		set_client(&c, 4096, 0, 0, 4096);
@@ -371,12 +410,12 @@ main(void)
 		set_client(&c, 4096, 0, 0, 4096);
 		n = recv_body_all(&c, &ops, &state, big, sizeof(big));
 		CHECK_EQ(n, 4096, "an exact read returns all of it");
-		CHECK_EQ(c.largest, 1, "one byte per recv()");
+		CHECK_EQ(c.largest, RECV_PIECE_MAX, "never for more");
 	}
 
 	printf("\n--- close, error, interrupt ---\n");
 	{
-		RECV_STATE state = { 0, 0, 0 };
+		RECV_STATE state = { 0, 0, 0, 0, 0 };
 		char buf[16];
 
 		set_client(&c, 3, 0, 0, 3);
@@ -399,6 +438,74 @@ main(void)
 		CHECK_EQ(c.giveups, 0, "and is not a give-up");
 		CHECK_EQ(recv_body_some(&c, &ops, &state, buf, 0), 0,
 			"a read of nothing is not an error");
+	}
+
+	printf("\n--- a text upload gives up the CPU every N bytes ---\n");
+	{
+		static char big[64 * 1024];
+		RECV_STATE state = { 0, 0, 0, 0, 0 };
+
+		state.yield_every = RECV_YIELD_BYTES;
+		set_client(&c, sizeof(big), 0, 0, sizeof(big));
+		CHECK_EQ(recv_body_all(&c, &ops, &state, big, sizeof(big)),
+			(int)sizeof(big), "64 KB of a text upload");
+		CHECK_EQ(c.yields, 16, "a pause for every 4 KB");
+		CHECK_EQ(c.gap_min, RECV_YIELD_BYTES, "never sooner");
+		CHECK_EQ(c.gap_max, RECV_YIELD_BYTES, "never later");
+
+		memset(&state, 0, sizeof(state));
+		set_client(&c, sizeof(big), 0, 0, sizeof(big));
+		CHECK_EQ(recv_body_all(&c, &ops, &state, big, sizeof(big)),
+			(int)sizeof(big), "64 KB of any other body");
+		CHECK_EQ(c.yields, 0, "no pause at all");
+	}
+
+	printf("\n--- the count runs on across chunks ---\n");
+	{
+		static char big[1000];
+		RECV_STATE state = { 0, 0, 0, 0, 0 };
+		long got = 0;
+
+		/* A chunked body: no single read reaches 4 KB. */
+		state.yield_every = RECV_YIELD_BYTES;
+		set_client(&c, 64000, 0, 0, 64000);
+		while (got < 64000) {
+			int n = recv_body_all(&c, &ops, &state, big,
+				sizeof(big));
+
+			if (n <= 0) {
+				break;
+			}
+			got += n;
+		}
+		CHECK_EQ(got, 64000, "64 chunks of 1000 bytes");
+		CHECK(c.yields >= 64000 / (RECV_YIELD_BYTES + RECV_PIECE_MAX),
+			"pauses although no chunk is 4 KB");
+		CHECK(c.gap_min >= RECV_YIELD_BYTES, "never sooner than 4 KB");
+		CHECK(c.gap_max < RECV_YIELD_BYTES + RECV_PIECE_MAX,
+			"at most one piece later");
+	}
+
+	printf("\n--- the pause counts against no wait limit ---\n");
+	{
+		static char big[32 * 1024];
+		RECV_STATE plain = { 0, 0, 0, 0, 0 };
+		RECV_STATE paced = { 0, 0, 0, 0, 0 };
+		long waits;
+
+		set_client(&c, 0, 512, 3, sizeof(big));
+		CHECK_EQ(recv_body_all(&c, &ops, &plain, big, sizeof(big)),
+			(int)sizeof(big), "a slow client, no pause");
+		waits = c.now;
+
+		paced.yield_every = RECV_YIELD_BYTES;
+		set_client(&c, 0, 512, 3, sizeof(big));
+		CHECK_EQ(recv_body_all(&c, &ops, &paced, big, sizeof(big)),
+			(int)sizeof(big), "the same client with it");
+		CHECK_EQ(c.yields, 8, "which did pause");
+		CHECK_EQ(c.now, waits, "the same number of waits");
+		CHECK_EQ(paced.waits, plain.waits, "waits unchanged");
+		CHECK_EQ(paced.spent, plain.spent, "budget unchanged");
 	}
 
 	return mbt_test_summary("TSTBRECV");

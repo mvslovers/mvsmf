@@ -1,6 +1,7 @@
 #include <stddef.h>
 
 #include "reclines.h"
+#include "bodyrecv.h"
 
 /*
  * Byte stream to fixed-length records. See reclines.h for the framing rules
@@ -75,6 +76,40 @@ recline_put(RECLINE *rl, char c, char **rec, size_t *rec_len)
 
 	rl->buf[rl->len++] = c;
 	return RECLINE_MORE;
+}
+
+#ifdef __MVS__
+__asm__("\n&FUNC	SETC 'recline_read'");
+#endif
+int
+recline_read(RECLINE *rl, size_t count, void *ctx, RECLINE_RECV rd,
+	RECLINE_WRITE wr)
+{
+	/* One recv() never has more than this (bodyrecv.h). */
+	char piece[RECV_PIECE_MAX];
+
+	while (count > 0) {
+		int want = count < sizeof(piece) ? (int)count : (int)sizeof(piece);
+		int n = rd(ctx, piece, want);
+		int i;
+
+		if (n <= 0) {
+			return RECLINE_EREAD;
+		}
+		count -= (size_t)n;
+
+		for (i = 0; i < n; i++) {
+			char *rec;
+			size_t rec_len;
+
+			if (recline_put(rl, piece[i], &rec, &rec_len) == RECLINE_RECORD &&
+					wr(ctx, rec, rec_len) < 0) {
+				return RECLINE_EWRITE;
+			}
+		}
+	}
+
+	return 0;
 }
 
 #ifdef __MVS__

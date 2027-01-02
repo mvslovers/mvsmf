@@ -266,6 +266,19 @@ What the client gets:
 These limits cover the body. The request line and the headers are read by
 HTTPD, under its own `CLIENT_TIMEOUT`.
 
+Uploads that run at the same time share the server. On a system with one CPU:
+
+- Uploads into data sets and members are finished one after another, also when
+  four start at once. With four text uploads of 1 MB each, one was left unread
+  for up to 6 seconds.
+- A binary upload into a data set can stand much longer next to others: up to
+  14 seconds with four of 1 MB each (RECFM=FB) and up to 22 seconds with four
+  of 4 MB each (RECFM=U). Larger files were not measured. Upload one file at a
+  time, or set a generous time limit in the client.
+- With several clients uploading again and again without a pause, they are not
+  served evenly: one upload can take about a minute while others finish in
+  seconds.
+
 ## Slow clients
 
 This applies to every download: a USS file, a data set, a PDS member and the

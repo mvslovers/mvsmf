@@ -80,6 +80,34 @@ int recline_put(RECLINE *rl, char c, char **rec, size_t *rec_len)
 														asm("MFRECPUT");
 
 /**
+ * Read up to `len` bytes into `buf`. Returns the number read, which may be
+ * less than `len`; 0 or less ends the body read as a failure.
+ */
+typedef int (*RECLINE_RECV)(void *ctx, char *buf, int len);
+
+/** Write one record. Returns negative when it could not be written. */
+typedef int (*RECLINE_WRITE)(void *ctx, char *rec, size_t rec_len);
+
+#define RECLINE_EREAD	(-1)	/* the source ended before `count` bytes */
+#define RECLINE_EWRITE	(-2)	/* a record could not be written */
+
+/**
+ * Read `count` bytes of a text body and write the records they complete.
+ *
+ * `count` is what is left of the Content-Length, or of the current chunk: no
+ * more is ever asked for, so what follows it stays on the socket. The bytes
+ * are taken in pieces, as many as `rd` has at once, and a record completed by
+ * a piece is written before the next one is read. The state in `rl` survives
+ * the call, so a line may continue in the next chunk; the caller takes the
+ * last line with recline_flush().
+ *
+ * Returns 0, RECLINE_EREAD or RECLINE_EWRITE. Nothing is read after a failed
+ * write.
+ */
+int recline_read(RECLINE *rl, size_t count, void *ctx, RECLINE_RECV rd,
+	RECLINE_WRITE wr)									asm("MFRECRD");
+
+/**
  * Take the trailing record of a body that did not end in a terminator.
  *
  * Returns 1 with *rec and *rec_len set when content is pending, 0 when there is

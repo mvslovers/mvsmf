@@ -131,6 +131,138 @@ static int canary_intact(size_t content_max)
 	return 1;
 }
 
+/* ---- recline_read(): the loop of the four write paths --------------------- */
+
+/* A source that hands out at most `step` bytes per call. */
+struct source {
+	const char	*data;
+	size_t		 len;
+	size_t		 pos;
+	int			 step;
+	int			 largest;	/* largest length asked for */
+	int			 calls;
+	int			 records;
+	int			 fail_record;	/* this record cannot be written; 0: none */
+	size_t		 bytes;		/* content bytes written */
+	char		 first[MAX_RECLEN];
+	size_t		 first_len;
+};
+
+static int source_read(void *ctx, char *buf, int len)
+{
+	struct source *src = (struct source *)ctx;
+	size_t n = src->len - src->pos;
+
+	src->calls++;
+	if (len > src->largest) {
+		src->largest = len;
+	}
+	if (n > (size_t)src->step) {
+		n = (size_t)src->step;
+	}
+	if (n > (size_t)len) {
+		n = (size_t)len;
+	}
+	memcpy(buf, src->data + src->pos, n);
+	src->pos += n;
+	return (int)n;
+}
+
+static int source_write(void *ctx, char *rec, size_t rec_len)
+{
+	struct source *src = (struct source *)ctx;
+
+	src->records++;
+	if (src->records == src->fail_record) {
+		return -1;
+	}
+	if (src->records == 1) {
+		memcpy(src->first, rec, rec_len);
+		src->first_len = rec_len;
+	}
+	src->bytes += rec_len;
+	return 0;
+}
+
+static void source_start(struct source *src, const char *data, size_t len,
+	int step)
+{
+	memset(src, 0, sizeof(*src));
+	src->data = data;
+	src->len = len;
+	src->step = step;
+}
+
+static void test_recline_read(void)
+{
+	/* "abc" CRLF "de" CRLF, then a pipelined byte that is not the body's */
+	static const char body[] = "abc" CR LF "de" CR LF "X";
+	static const size_t body_len = sizeof(body) - 2;	/* without "X" */
+	static char big[1000];
+	struct source src;
+	char *rec;
+	size_t rec_len;
+	int step;
+
+	printf("\n--- records come out the same for every piece size ---\n");
+	for (step = 1; step <= 10; step++) {
+		source_start(&src, body, sizeof(body) - 1, step);
+		feed_start(80);
+		CHECK_EQ(recline_read(&g_rl, body_len, &src, source_read,
+			source_write), 0, "the body is read");
+		CHECK_EQ(src.records, 2, "two records, a split CRLF adds none");
+		CHECK_EQ(src.bytes, 5, "five content bytes");
+		CHECK(src.first_len == 3 && memcmp(src.first, "abc", 3) == 0,
+			"the first is abc");
+		CHECK_EQ(src.pos, body_len, "nothing behind the body is taken");
+	}
+
+	printf("\n--- never more than what is left, never more than 256 ---\n");
+	memset(big, 'a', sizeof(big));
+	source_start(&src, big, sizeof(big), sizeof(big));
+	feed_start(80);
+	CHECK_EQ(recline_read(&g_rl, 600, &src, source_read, source_write), 0,
+		"600 bytes of 1000");
+	CHECK_EQ(src.largest, RECV_PIECE_MAX, "no read asks for more than 256");
+	CHECK_EQ(src.calls, 3, "256 + 256 + 88");
+	CHECK_EQ(src.pos, 600, "not one byte past the length");
+
+	source_start(&src, big, sizeof(big), sizeof(big));
+	feed_start(80);
+	CHECK_EQ(recline_read(&g_rl, 5, &src, source_read, source_write), 0,
+		"5 bytes");
+	CHECK_EQ(src.largest, 5, "a short rest is asked for as it is");
+
+	printf("\n--- a line may continue in the next chunk ---\n");
+	source_start(&src, body, body_len, 100);
+	feed_start(80);
+	CHECK_EQ(recline_read(&g_rl, 2, &src, source_read, source_write), 0,
+		"first chunk: ab");
+	CHECK_EQ(src.records, 0, "no record yet");
+	CHECK_EQ(recline_read(&g_rl, 2, &src, source_read, source_write), 0,
+		"second chunk: c CR");
+	CHECK_EQ(src.records, 1, "the CR ends it");
+	CHECK_EQ(recline_read(&g_rl, body_len - 4, &src, source_read,
+		source_write), 0, "third chunk: LF de CR LF");
+	CHECK_EQ(src.records, 2, "the LF of the split CRLF adds none");
+	CHECK_EQ(recline_flush(&g_rl, &rec, &rec_len), 0, "nothing pending");
+
+	printf("\n--- a source that ends early, a record that cannot be written ---\n");
+	source_start(&src, body, 6, 100);
+	feed_start(80);
+	CHECK_EQ(recline_read(&g_rl, body_len, &src, source_read, source_write),
+		RECLINE_EREAD, "short body");
+	CHECK_EQ(src.records, 1, "the complete record was written");
+
+	source_start(&src, body, body_len, 2);
+	src.fail_record = 1;
+	feed_start(80);
+	CHECK_EQ(recline_read(&g_rl, body_len, &src, source_read, source_write),
+		RECLINE_EWRITE, "write failed");
+	CHECK_EQ(src.records, 1, "no further write");
+	CHECK_EQ(src.pos, 4, "no further read");
+}
+
 static char	line80[80];
 static char	line81[81];
 
@@ -277,6 +409,8 @@ int main(void)
 	CHECK_EQ(g_toolong, 0, "content_max=4: four columns accepted");
 	feed(stream, 1);
 	CHECK_EQ(g_toolong, 1, "content_max=4: the fifth column is dropped");
+
+	test_recline_read();
 
 	return mbt_test_summary("TSTRECL");
 }

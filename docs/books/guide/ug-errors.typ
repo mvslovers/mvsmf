@@ -97,6 +97,11 @@ Some answers have no body at all.
   [#cmd("500"), #cmd("reason") 15, “The data set could not be locked for
     writing; nothing was changed”], [Typically a job holds the data set
     exclusively. The console shows the cause.], [@ug-data-busy-other],
+  [#cmd("500"), #cmd("reason") 18, “A volume of the data set is not mounted”],
+    [From mvsMF 1.6.0. The disk of the data set is offline or not mounted.
+    Nothing was changed. Ask the operator to mount the volume or to vary it
+    online, and send the request again. A data set on tape is always refused
+    so: use a batch job.], [@ug-data-mounted],
   [#cmd("500"), #cmd("reason") 3, “Error writing record”], [The data set could
     not be written. One cause is another program that holds it\; the console
     then shows #cmd("MVSMF114E").], [@ug-data-busy-other],
@@ -181,6 +186,11 @@ written. This can happen when two or more files are uploaded at the same time
     end, or it ends in column 71 and has no comma outside quotes and
     parentheses to cut at, or the operand to move is longer than 59 characters.
     End the card with a comma or shorten it.], [@ug-jobs],
+  [#cmd("500"), #cmd("reason") 17, “A volume of the data set is not mounted”],
+    [From mvsMF 1.6.0. The data set that the submit names is on a volume that
+    is not mounted, or on tape. No job was submitted. Have the volume mounted or
+    varied online, and send the request again. For a data set on tape, send the
+    JCL in the body or from a data set on disk.], [@ug-data-mounted],
   [#cmd("400"), “DDID not found for job”], [The job has no output file with
     that id. List the files of the job first.], [@ug-jobs],
   [#cmd("404"), “Job '…' not found”], [No job of that name and id is on the

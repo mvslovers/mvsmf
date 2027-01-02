@@ -73,7 +73,9 @@ That allocation is freed at once and changes nothing.
   without that second look.
 - The check runs after the authorization check, so a caller without access gets
   the usual denial and learns nothing about the volume.
-- The list of data sets still shows such an entry, without its attributes.
+- The list of data sets still shows such an entry, without its attributes,
+  when `dslevel` is a level above the name. A `dslevel` that is the full name of
+  the data set does not list it.
 - As for [refused writes](put.md#refused-writes), the body of an upload is read
   and thrown away up to 1 MB before the answer; with a longer body the client
   can see the connection reset instead of the 500.

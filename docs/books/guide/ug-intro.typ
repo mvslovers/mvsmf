@@ -133,6 +133,9 @@ mvsMF offers a part of z/OSMF. These points differ from the IBM product:
   A data set that is on a volume but not in the catalog cannot be reached, and
   a request for one gets the status 404 (“Addressing by Volume
   Serial” in the _mvsMF Reference_).
+- *No data sets on tape.* From mvsMF 1.6.0, a request to read, write, rename or
+  delete a data set that is cataloged on tape, or to submit a job from it, is
+  refused, also when the tape is mounted (@ug-data-mounted).
 - *No partial content.* mvsMF never answers 206. A list that is cut says so in
   the answer, in the field #cmd("moreRows").
 - *No 403 and no 409 from mvsMF.* A refusal by the security product is

@@ -764,7 +764,7 @@ effect. This applies to
 - alias names, and for a rename also data sets that have aliases,
 - for a delete, data sets that the HTTPD address space has allocated, for
   example through a DD statement of its procedure,
-- catalog entries whose volume is not online, or whose data set is not there,
+- catalog entries whose data set is not on the volume that the entry names,
 - for a rename, generation names (#cmd("GnnnnVnn")),
 - for a rename within one catalog, a user who may not update that catalog. As
   delivered, TK5 Update 6 and MVS/CE give an ordinary user no update access to
@@ -773,6 +773,39 @@ effect. This applies to
 Delete or rename such a data set when the server has no other work, or do it
 with a batch job. The _mvsMF Reference_ (chapter "Data Set Services", section
 "Data Sets That Still Go Through IDCAMS") lists the cases one by one.]
+
+== A Data Set on a Volume That Is Not Mounted <ug-data-mounted>
+
+#idx("volume", "not mounted")#idx("offline volume")#idx("mount")
+The catalog can hold a data set whose volume is not there: the disk is offline,
+or it is not mounted. From mvsMF 1.6.0, such a request is refused at once. In
+this session the operator has varied offline the disk that holds the sequential
+data set #cmd("MVSMF_USER.DEMO.OFF"):
+
+#screen(raw(read("../ex/ug-data/d-vol-offline.txt"), block: true))
+
+The same answer comes for a read, a write, a delete and a rename of the data set
+or of one of its members. A submit from it is refused with the same message and
+the reason 17. Nothing is changed.
+
+Ask the operator to mount the volume or to vary it online, and send the request
+again. Here the operator has varied the disk online, and the same request now
+reads the data set:
+
+#screen(raw(read("../ex/ug-data/d-vol-online.txt"), block: true))
+
+#idx("tape")
+#note[*A restriction*: mvsMF 1.6.0 refuses every data set that is cataloged on
+tape, also when the tape is mounted. The message then says that a volume is not
+mounted, although it is. Use a batch job for such a data set.]
+
+#note[*mvsMF 1.5.0* does not refuse these requests. There such a request can
+wait until the operator replies to the mount message, and the server answers no
+other request until then.]
+
+The _mvsMF Reference_ (chapter "Data Set Services", section "A Volume That Is
+Not Mounted") gives the details, also what the list of data sets shows for such
+an entry.
 
 == What an Unauthorized User Sees <ug-data-denied>
 

@@ -537,7 +537,9 @@ so no ACEE decides anything on that path; #345 is a policy vacuum.
 
 **A data set on a volume that is not mounted stopped the server (#707), in its
 PR**: OBTAIN is asked for every volume of the catalog entry before the first
-allocation (`src/volmnt.c`), 500 reason 18, submit reason 17. Not covered: a
+allocation (`src/volmnt.c`), 500 reason 18, submit reason 17. A disk answers
+"not mounted" after `VARY ONLINE` until it is allocated, so a disk is allocated
+once with `S99NOMNT` and asked again; a tape is not tried (#772). Not covered: a
 volume varied offline between the check and the open, and a user catalog that is
 itself on a volume that is not mounted (not tested).
 

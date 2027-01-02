@@ -91,7 +91,8 @@ mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
   a submit from such a data set are now answered at once with 500 `A volume of
   the data set is not mounted`, and nothing is changed. This covers a volume
   that is offline, one missing volume of a multi-volume data set, and every data
-  set cataloged on tape, mounted or not (#707).
+  set cataloged on tape, mounted or not. A disk that was varied offline and
+  online again is served as before (#707).
 - **Change of behaviour:** a job submit with a X'00' byte in the JCL is now
   refused with 400 `JCL line <n> holds a X'00' byte; the job was not
   submitted`, and no job is created. Before, the JCL was cut at that byte and

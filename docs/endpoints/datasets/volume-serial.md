@@ -63,8 +63,14 @@ refused and nothing is changed:
 `rc` is 8. The console shows nothing. The operator mounts the volume, or varies
 it online, and the request can be repeated.
 
+A disk that was just varied online needs nothing more: MVS reads its label only
+when the volume is allocated, so before a disk is reported as not mounted,
+mvsMF allocates the data set once without allowing a mount and looks again.
+That allocation is freed at once and changes nothing.
+
 - A multi-volume data set needs all its volumes.
-- A data set cataloged on tape is refused whether the tape is mounted or not.
+- A data set cataloged on tape is refused whether the tape is mounted or not,
+  without that second look.
 - The check runs after the authorization check, so a caller without access gets
   the usual denial and learns nothing about the volume.
 - The list of data sets still shows such an entry, without its attributes.

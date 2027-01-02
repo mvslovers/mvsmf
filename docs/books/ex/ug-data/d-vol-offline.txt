@@ -1,0 +1,16 @@
+$ curl -si -u "$MVSMF_USER:$MVSMF_PASS" \
+  "$MVSMF_URL/zosmf/restfiles/ds/$MVSMF_USER.DEMO.OFF"
+HTTP/1.1 500 Internal Server Error
+Date: Sat, 02 Jan 2027 01:47:13 GMT
+Server: HTTPD Server
+X-Powered-By: MVSLOVERS
+Connection: keep-alive
+Content-Type: application/json
+Content-Length: 85
+Cache-Control: no-store
+Pragma: no-cache
+X-Content-Type-Options: nosniff
+Content-Language: en
+Set-Cookie: LtpaToken2=<token>; Path=/; HttpOnly; SameSite=Strict
+
+{"rc":8,"category":6,"reason":18,"message":"A volume of the data set is not mounted"}

@@ -53,6 +53,7 @@ On successful completion, this request returns HTTP status code 200 (OK) with th
 - HTTP 500 (Internal Server Error)
     - `fileEncoding` names a code page other than IBM-037 or IBM-1047
       (`category` 16, `rc` 121, see [encoding.md](encoding.md))
+    - A volume of the data set is not mounted (`reason` 18), see [A volume that is not mounted](volume-serial.md#a-volume-that-is-not-mounted)
     - The dataset exists but cannot be opened (I/O error)
     - Memory allocation failed
 

@@ -124,7 +124,8 @@ the answer is #cmd("500") with #cmd("LMOPEN error"), as for a read of the data
 set (@ug-security-dsn-refused). The name of the data set and of the member must
 be MVS names (@ug-data-names). The same rules for the cards apply as for the JCL
 in the body. A data set that cannot be opened is answered with 404
-(@ug-jobs-submit-fail).
+(@ug-jobs-submit-fail). From mvsMF 1.6.0, a data set on a volume that is not
+mounted is refused with 500, and no job is submitted (@ug-data-mounted).
 
 A byte X'00' in a record is refused here too, and the number in the message is
 then the record of the data set. Bytes X'00' at the *end* of a record that holds
@@ -257,6 +258,8 @@ The cases of the submit request are:
       [400], [#cmd("Cannot open dataset:") and the value],
     [No READ access to the data set],
       [500], [#cmd("LMOPEN error"), detail #cmd("Authorization failed - You may not use this protected data set.")],
+    [A volume of the data set is not mounted, or the data set is on tape],
+      [500], [#cmd("A volume of the data set is not mounted")],
     [The data set cannot be opened],
       [404], [#cmd("Cannot open dataset:") and the name],
     [Inline JCL of 16 MB or more, or a body in JSON of more than 65,536 bytes],

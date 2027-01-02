@@ -1297,6 +1297,63 @@ test_submit_from_dataset_without_notify() {
 	do_curl DELETE "${BASE_URL}/zosmf/restjobs/jobs/${jn}/${ji}" >/dev/null 2>&1 || true
 }
 
+# A data set on a volume that is not mounted (#707): the submit used to wait
+# for the operator, and the server with it. The entries are catalog entries
+# only, on NOVOL1 (tests/jcl/novol.jcl). The request has a time limit: a server
+# that waits answers nothing more until somebody replies CANCEL.
+test_submit_dataset_not_mounted() {
+	echo ""
+	echo "--- Submit Job: volume not mounted (#707) ---"
+
+	local seq="${MVSMF_USER}.CURL.NOVOLJ" pds="${MVSMF_USER}.CURL.NOVOLJP"
+	local two="${MVSMF_USER}.CURL.NOVOLJ2"
+	local resp jn ji ref vol dev
+
+	# the first volume of the entry on two is one that is there
+	resp=$(do_curl GET -H "X-IBM-Attributes: base" \
+		"${BASE_URL}/zosmf/restfiles/ds?dslevel=SYS1.MACLIB")
+	split_response "$resp"
+	vol=$(echo "$BODY" | jq -r '.items[] | select(.dsname == "SYS1.MACLIB") | .vol // empty')
+	dev=$(echo "$BODY" | jq -r '.items[] | select(.dsname == "SYS1.MACLIB") | .dev // empty')
+	case "$dev" in
+		33[0-9][0-9]) ;;
+		*) dev=3350 ;;
+	esac
+	local names=(-e "s/@SEQ@/${seq}/g" -e "s/@PDS@/${pds}/g" -e "s/@TWO@/${two}/g"
+		-e "s/@VOL@/${vol}/g" -e "s/@DEV@/${dev}/g")
+
+	resp=$(do_curl PUT -H "Content-Type: text/plain" \
+		--data-binary "$(sed "${names[@]}" "${JCL_DIR}/novol.jcl")" \
+		"${BASE_URL}/zosmf/restjobs/jobs")
+	split_response "$resp"
+	jn=$(echo "$BODY" | jq -r '.jobname // empty')
+	ji=$(echo "$BODY" | jq -r '.jobid // empty')
+	if [ -z "$ji" ] || ! wait_for_output "$jn" "$ji"; then
+		fail "submit, volume not mounted" "the job that defines the catalog entries did not run"
+		return
+	fi
+
+	for ref in "$seq" "${pds}(MEM)" "$two"; do
+		resp=$(do_curl PUT --max-time 30 \
+			-H "Content-Type: application/json" \
+			-d "{\"file\":\"//'${ref}'\"}" \
+			"${BASE_URL}/zosmf/restjobs/jobs")
+		split_response "$resp"
+		if [ "$HTTP_STATUS" = "000" ]; then
+			fail "submit from ${ref}" \
+				"no answer in 30 s: the server waits for the volume, reply CANCEL on the console"
+			return
+		fi
+		assert_http_status "500" "$HTTP_STATUS" "submit from ${ref}, volume not mounted"
+		assert_json_field "$BODY" '.reason' "17" "submit from ${ref}: reason 17"
+		assert_json_field "$BODY" '.jobid' "null" "submit from ${ref}: no job"
+	done
+
+	do_curl PUT -H "Content-Type: text/plain" \
+		--data-binary "$(sed "${names[@]}" "${JCL_DIR}/novoldel.jcl")" \
+		"${BASE_URL}/zosmf/restjobs/jobs" >/dev/null
+}
+
 test_submit_dataset_missing_file_field() {
 	echo ""
 	echo "--- Submit Job: dataset submit missing 'file' field ---"
@@ -3031,6 +3088,10 @@ test_cancel_running_job
 test_cancel_request_errors
 test_cancel_not_found
 test_cancel_started_task
+
+# Last: without the fix of #707 the server answers nothing after this one
+# until the operator replies.
+test_submit_dataset_not_mounted
 
 # Optional cleanup
 if [ "$DO_CLEANUP" -eq 1 ] && [ "$SETUP_DONE" -eq 1 ]; then

@@ -128,6 +128,7 @@ held `MSGCLASS` in the JCL if you need the return code or the output.
     - See [Request body size](../README.md#request-body-size)
 - HTTP 500 (Internal Server Error)
     - Not authorized to read the named data set (see [Authorization](../datasets/authorization.md))
+    - `A volume of the data set is not mounted` (category 6, reason 17): the named data set cannot be read without an operator mounting its volume. No job is submitted, see [A volume that is not mounted](../datasets/volume-serial.md#a-volume-that-is-not-mounted) (#707)
     - `Storage for the request body could not be obtained` (category 7, rc 16). The body is read to its end before the answer goes out, so the answer reaches the client; until #412 the client saw the connection close instead
     - No storage for the JCL line table, or the internal reader refused a card (category 7, rc 16). Until #412 these ended the request with no answer at all
     - Failed to open internal reader

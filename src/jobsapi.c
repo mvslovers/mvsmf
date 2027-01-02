@@ -26,6 +26,7 @@
 #include "jobreply.h"
 #include "jobreq.h"
 #include "subdsn.h"
+#include "volmnt.h"
 #include "jobsapi.h"
 #include "jobsapi_msg.h"
 #include "mvsmfmsg.h"
@@ -1925,6 +1926,17 @@ submit_file(Session *session, VSFILE *intrdr, const char *filename,
 		/* READ on the data set, never dsname(member) (issue #228): a submit
 		   reads the named data set, so it needs what a GET needs (#541). */
 		if (require_access(session, base, RACF_ATTR_READ) != 0) {
+			rc = -1;
+			goto quit;
+		}
+
+		/* The open below would wait for the operator, and the server
+		   with it (#707). */
+		if (volmnt_dataset_missing(base)) {
+			sendErrorResponse(session, HTTP_STATUS_INTERNAL_SERVER_ERROR,
+							CATEGORY_SERVICE, RC_ERROR,
+							REASON_SUBMIT_VOLUME_NOT_MOUNTED,
+							ERR_MSG_SUBMIT_VOLUME_NOT_MOUNTED, NULL, 0);
 			rc = -1;
 			goto quit;
 		}

@@ -85,6 +85,14 @@ mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
 
 ### Fixed
 
+- A request for a data set that is cataloged on a volume that is not mounted
+  stopped the whole server until an operator replied to `IEF238D` or to a tape
+  mount request. Reading, writing, deleting, renaming, every member request and
+  a submit from such a data set are now answered at once with 500 `A volume of
+  the data set is not mounted`, and nothing is changed. This covers a volume
+  that is offline, one missing volume of a multi-volume data set, and every data
+  set cataloged on tape, mounted or not. A disk that was varied offline and
+  online again is served as before (#707).
 - Uploads that run at the same time no longer hold each other up for as long:
   mvsMF reads a request body in blocks of up to 256 bytes instead of one byte
   at a time. With four clients uploading files in parallel on one CPU, an upload

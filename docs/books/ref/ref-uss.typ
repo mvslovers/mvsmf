@@ -209,11 +209,21 @@ partly written. A write that fails because the file reaches its size limit
 a reason from UFSD gives 500, category 10, #cmd("Incomplete write to file").
 
 #idx("upload", "parallel")#idx("parallel uploads")#idx("stall, upload")
-#note[*A defect* (mvsmf\#594): with two or more parallel writes of files, single
-writes can stall, usually for 30 to 80 seconds, and in one measured case for
-more than 300 seconds. Every write that was reported as successful had the
-correct content. Send the writes one after the other, or give the client a
-generous time limit.]
+From mvsMF 1.6.0, parallel writes of files run without long pauses. In a
+measurement on a system with one CPU, four clients wrote 631 files, three times
+over. No request body was left unread for 5 seconds or more, and the longest
+request took 18 seconds. This holds for files. Binary writes of data sets can
+wait much longer (@ref-ds-write-parallel). Before 1.6.0, mvsMF read the body of
+a file byte by byte, and single writes could stall, usually for 30 to 80
+seconds, and in one measured case for more than 300 seconds.
+
+After a time limit of the client has run out, read the file before you send it
+again. The file can still be written.
+
+#note[*A defect* (mvsmf\#753): clients that write again and again without a
+pause are not served evenly. One request can then take about a minute while
+others finish in seconds. This was measured with writes of data sets\; writes of
+files were not examined for it.]
 
 == Utility Requests: chtag <ref-uss-chtag>
 

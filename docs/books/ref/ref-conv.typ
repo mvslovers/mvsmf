@@ -635,8 +635,12 @@ commands.
 === Waiting for the Request Body <ref-conv-bodywait>
 
 #idx("request body", "waiting time")#idx("upload", "slow")#idx("timeout", "request body")#idx("MVSMF007W")
-mvsMF reads a request body while the client sends it. When nothing has arrived,
-it waits 50 ms and asks again. Up to mvsMF 1.5.0, one limit applies: 10 seconds
+mvsMF reads a request body while the client sends it. From mvsMF 1.6.0, it takes
+what has arrived, up to 256 bytes in one read. Up to 1.5.0, it read every body
+except that of a binary data set write byte by byte. A text write of a data set
+or member also pauses 10 ms after every 4 KB received, so that other requests
+get the processor. This pause counts against no limit. When nothing has arrived,
+mvsMF waits 50 ms and asks again. Up to mvsMF 1.5.0, one limit applies: 10 seconds
 without a byte. From mvsMF 1.6.0, three limits apply to every body that mvsMF
 reads, and the first one that is reached ends the request:
 

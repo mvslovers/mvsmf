@@ -147,16 +147,25 @@ whole body before it opens the file.
 === Uploading Several Files <ug-uss-parallel>
 
 #idx("upload", "parallel")#idx("parallel uploads")#idx("stall, upload")#idx("timeout", "upload")
-#note[*A defect* (mvsmf\#594): with two or more parallel uploads of files into
-the UFS, single uploads can stall, usually for 30 to 80 seconds, and in one
-measured case for more than 300 seconds. Every upload that was reported as
-successful had the correct content. Upload the files one after the other, or
-give the client a generous time limit.]
+From mvsMF 1.6.0, several clients can upload files into the UFS at the same time
+without long pauses. In a measurement on a system with one CPU, four clients
+uploaded 631 files, three times over. The server left no upload waiting for 5
+seconds or more, and the longest upload took 18 seconds. This holds for files
+in the UFS. A binary upload into a data set can still wait much longer
+(@ug-data-parallel).
 
-In the case of more than 300 seconds the client gave up, and the file was still
-written completely afterwards. So after a time limit has run out, look at the
-file before you send it again. The measurements cover uploads of files in the
-UFS only.
+#note[*A defect* (mvsmf\#753): clients that upload again and again without a
+pause are not served evenly. One upload can then take about a minute while
+others finish in seconds. This was measured with uploads into data sets\;
+uploads of files in the UFS were not examined for it.]
+
+*After a time limit of your client has run out, look at the file before you send
+it again.* The file can still be written. With an earlier mvsMF, one client gave
+up after more than 300 seconds, and the file was written completely afterwards.
+
+*Change in mvsMF 1.6.0:* before, mvsMF read the body of a file byte by byte.
+With two or more parallel uploads, single ones could stall, usually for 30 to 80
+seconds, and in one measured case for more than 300 seconds.
 
 == Listing a Directory <ug-uss-list>
 

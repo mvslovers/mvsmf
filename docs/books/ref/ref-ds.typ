@@ -93,9 +93,61 @@ is compared with that one: a request that names any other volume of a
 multi-volume data set gets reason 13. The query parameter #cmd("volser") of the
 list (@ref-ds-list) has nothing to do with the volume serial in the path.
 
+A path with a volume serial that matches the catalog entry goes on to the check
+of the next section.
+
 *Change from mvsMF 1.3.0:* a path with a volume serial was not routed and got
 #cmd("404") with the report #cmd("Not Found") (@ref-ds-sum). It is served as
 this section says now.
+
+== A Volume That Is Not Mounted <ref-ds-mounted>
+
+#idx("volume", "not mounted")#idx("offline volume")#idx("mount")
+#idx("IEF238D")#idx("server", "waits for a mount")
+Before mvsMF opens, deletes or renames a cataloged data set, and before it
+submits a job from one, it looks for every volume of the catalog entry. This
+applies to data sets and members, with and without a volume serial in the path.
+If a volume is not mounted, the request is refused. This check comes with mvsMF
+1.6.0.
+
+#tab(caption: [Answers when a volume is not mounted])[
+  #table(columns: (1.6fr, 0.5in, 0.5in, 0.55in),
+    [Request], [Status], [Cat/rc], [Reason],
+    [A request for a data set or a member], [500], [6/8], [18],
+    [A submit from a data set (@ref-jobs-submiterr)], [500], [6/8], [17],
+  )
+]
+
+The message is #cmd("A volume of the data set is not mounted"). Nothing is
+changed, and nothing is written to the console. When the operator has mounted
+the volume or varied it online, the client can send the request again.
+
+A disk that was just varied online needs nothing more. Before mvsMF reports a
+disk as not mounted, it allocates the data set once without allowing a mount,
+frees it, and looks again.
+
+- A data set on more than one volume needs all of them.
+- The check comes after the check of the access (@ref-ds-auth), so a caller
+  without access gets the usual refusal and learns nothing about the volume.
+- The body of a refused write is read up to 1 MB and thrown away before the
+  answer. With a longer body the client can see the connection reset instead of
+  the #cmd("500").
+- A volume that is taken offline between this check and the open is not caught.
+
+#idx("tape")#idx("restriction", "data set on tape")
+#note[*A restriction*: mvsMF 1.6.0 refuses every data set that is cataloged on
+tape, also when the tape is mounted. The message then says that a volume is not
+mounted, although it is. Use a batch job for such a data set.]
+
+The list of data sets does not refuse such an entry (@ref-ds-list). A level
+above the name lists it with its volume serial, but without its attributes:
+#cmd("dev") is #cmd("????"), and the record format and the organization are
+empty. A #cmd("dslevel") that is the full name of the data set does not list
+it.
+
+#note[*mvsMF 1.5.0* does not make this check. There such a request can wait
+until the operator replies to the mount message, and the server answers no other
+request until then.]
 
 == Names and Case <ref-ds-names>
 
@@ -237,7 +289,8 @@ level with a wildcard in its first qualifier (#cmd("SYS%.MACLIB"),
 #cmd("SYS*")) has none, and answers #cmd("200") with an empty list. The
 level #cmd("HLQ.**") gives the same list as the bare level #cmd("HLQ"). A level
 with a dot and no wildcard lists the data set of exactly that name, if it is
-cataloged, and every data set below it.
+cataloged and mvsMF can read its entry on the volume, and every data set below
+it (@ref-ds-mounted).
 
 === The Response <ref-ds-list-resp>
 
@@ -434,7 +487,9 @@ Both requests need READ access, a member request on the library
 (@ref-ds-type). The ETag headers are in @ref-ds-etag.
 
 mvsMF checks in this order: the length of the names (#cmd("400")), READ access
-(#cmd("500"), @ref-ds-denied), for a sequential request whether the data set is
+(#cmd("500"), @ref-ds-denied), the volume serial of the path if there is one
+(@ref-ds-volume), whether the volumes of the data set are mounted (#cmd("500"),
+reason 18, @ref-ds-mounted), for a sequential request whether the data set is
 a PDS (#cmd("400"), reason 1, #cmd("Dataset is a partitioned dataset (PDS). Use /ds/{dataset-name}({member-name}) to access members")),
 the data type header (#cmd("500"), @ref-ds-type), the ETag headers
 (@ref-ds-etag), and then the open and the read.
@@ -568,7 +623,9 @@ the answer is #cmd("400") (reason 1, #cmd("Missing Content-Length or Transfer-En
 
 mvsMF checks a sequential write in this order: the length of the name
 (#cmd("400")), the JSON type (rename), UPDATE access (#cmd("500")), the volume
-serial of the path if there is one (@ref-ds-volume), whether the data set is a
+serial of the path if there is one (@ref-ds-volume), whether the volumes of the
+data set are mounted (#cmd("500"), reason 18, @ref-ds-mounted), whether the data
+set is a
 PDS (#cmd("400"), reason 1), whether it is a direct access data set
 (#cmd("400"), reason 17), the data type header (#cmd("500")), record mode
 (#cmd("400"), reason 16), the length header (#cmd("400")), whether the data set
@@ -576,7 +633,8 @@ exists (#cmd("404"), reason 4), the write lock (#cmd("503") or #cmd("500"),
 @ref-ds-lock), #cmd("If-Match") (#cmd("412")), and then the body.
 
 A member write checks the length of the names, the JSON type, UPDATE access,
-the volume serial, the length header, the data type header, record mode
+the volume serial, whether the volumes of the library are mounted
+(#cmd("500"), reason 18), the length header, the data type header, record mode
 (#cmd("400"), reason 16), whether the library is cataloged (#cmd("404"),
 reason 4), the write lock, #cmd("If-Match"), and then the body.
 
@@ -605,8 +663,9 @@ The refusal of record mode also comes before the check that the data set is
 cataloged, and before #cmd("If-Match"). So a #cmd("PUT") with the type #cmd("record") to a name that
 is not cataloged answers #cmd("400"), reason 16, not #cmd("404"), and with an
 #cmd("If-Match") that no longer matches it answers #cmd("400"), not
-#cmd("412"). On a path with a volume serial, the check of the volume comes
-first (@ref-ds-volume).
+#cmd("412"). On a path with a volume serial, the check of the volume serial
+comes first (@ref-ds-volume). So does the check that the volumes are mounted
+(@ref-ds-mounted).
 
 Before it answers, mvsMF reads a body of up to 1 MB to its end. With a longer
 body the client can see the connection reset instead of the #cmd("400")
@@ -980,7 +1039,8 @@ User's Guide_.
 
 A data set delete needs ALTER access to the data set. A member delete needs
 UPDATE access to the library, and it takes the write lock of the library
-(@ref-ds-lock). The check comes first. For a data set, mvsMF then
+(@ref-ds-lock). The check of the access comes first, then the check
+that the volumes are mounted (@ref-ds-mounted). For a data set, mvsMF then
 looks the name up in the catalog (#cmd("404"), reason 4) and removes it. For a
 member, mvsMF opens the member (#cmd("404"), reason 5,
 #cmd("PDS member not found")) and removes the entry from the directory. The open
@@ -1029,7 +1089,9 @@ A body without the field that the form needs, or with a name that is too long or
 breaks the name rules, answers #cmd("400") with reason 6. A data set rename
 needs ALTER access to both names, checked before the catalog. A member rename
 needs UPDATE access to the library, and it takes the write lock of the library
-(@ref-ds-lock). A data set rename takes no lock.
+(@ref-ds-lock). A data set rename takes no lock. After the check of the access,
+mvsMF checks that the volumes of the old data set, or of the library, are
+mounted (@ref-ds-mounted).
 
 #idx("rename", "new name without a profile")
 From mvsMF 1.6.0, the check of the new name of a data set rename is stricter than
@@ -1102,8 +1164,7 @@ administrator either:
 - a password-protected data set;
 - a data set that has aliases, or a rename by an alias name;
 - a generation name (#cmd("GnnnnVnn")) as the old or the new name;
-- a catalog entry whose volume is not online, or whose data set is not on that
-  volume.
+- a catalog entry whose data set is not on that volume.
 
 Within one catalog such a data set is renamed as before (@ref-ds-idcams).
 
@@ -1138,7 +1199,7 @@ system.]
     [A VSAM or ISAM data set], [yes], [yes],
     [A data set on more than one volume], [yes], [yes],
     [A password-protected data set], [yes], [yes],
-    [A catalog entry whose volume is not online, or whose data set is not on that volume], [yes], [yes],
+    [A catalog entry whose data set is not on that volume], [yes], [yes],
     [An alias name], [yes], [yes],
     [A data set that the HTTPD address space has allocated, for example through a DD statement of its procedure], [yes], [no],
     [A data set that has aliases], [no], [yes],
@@ -1146,6 +1207,9 @@ system.]
     [A user who may not update the catalog, when both names are in it], [no], [yes],
   )
 ]
+
+A data set on a volume that is not mounted does not come this far: from mvsMF
+1.6.0 it is refused before (@ref-ds-mounted).
 
 A delete of a data set that the address space has allocated runs IDCAMS because
 IDCAMS also gives up the allocation. The name can then be created again. This
@@ -1286,6 +1350,7 @@ column "Cat/rc" gives category and rc.
     [500], [6/8], [3], [various (@ref-ds-write)], [An I/O error, a cut record, a data set with record length 0.],
     [500], [6/8], [8], [#cmd("Rename operation failed")], [@ref-ds-rename, @ref-ds-rename-catalog.],
     [500], [6/8], [11], [#cmd("Dataset delete failed")], [@ref-ds-delete.],
+    [500], [6/8], [18], [#cmd("A volume of the data set is not mounted")], [@ref-ds-mounted. From mvsMF 1.6.0.],
     [500], [6/8], [99], [#cmd("Internal server error (abend Sxxx)")], [An abend in the service.],
     [500], [7/16], [0], [#cmd("Storage for the list could not be obtained")], [The data set list or the diagnosis of a failed open found no storage.],
     [500], [7/16], [0], [#cmd("Storage for the request body could not be obtained")], [A create or rename body found no storage.],

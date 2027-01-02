@@ -395,7 +395,9 @@ both to upper case. The body is not parsed as JSON beyond this.
 The caller needs READ access to the data set in the class #cmd("DATASET"), for a
 member to its library. mvsMF checks it before it opens the data set. A refusal
 is the #cmd("500") with #cmd("LMOPEN error") of the data set services
-(@ref-ds-denied). The data set is read as text: a line is cut at 80 columns and
+(@ref-ds-denied). From mvsMF 1.6.0, mvsMF then checks that the volumes of the
+data set are mounted, and refuses the request with #cmd("500"), reason 17, when
+one is not (@ref-ds-mounted). No job is submitted. The data set is read as text: a line is cut at 80 columns and
 loses its line end.
 
 === A Byte X'00' in the JCL <ref-jobs-submitnul>
@@ -561,6 +563,8 @@ although JES2 has taken the job.
       [#cmd("Cannot open dataset: ") and the value],
     [No READ access to the data set], [500], [4], [8], [0],
       [#cmd("LMOPEN error")],
+    [A volume of the data set is not mounted, or the data set is on tape (@ref-ds-mounted)], [500], [6], [8], [17],
+      [#cmd("A volume of the data set is not mounted")],
     [The data set cannot be opened], [404], [6], [8], [8],
       [#cmd("Cannot open dataset: ") and the name],
     [The session has no password], [400], [6], [8], [4],

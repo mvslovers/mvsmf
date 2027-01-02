@@ -249,7 +249,8 @@ file or of a directory.
       its own.],
     [429], [Console: another command holds the correlation lock.],
     [500], [An error in the server, an I/O error, an abend, a denial by the
-      security product or by UFSD, a full volume or a full file system.],
+      security product or by UFSD, a full volume or a full file system, or from
+      mvsMF 1.6.0 a volume that is not mounted (@ref-ds-mounted).],
     [503], [Console: the server is quiescing. UFS routes: UFSD is not reachable
       or of a different level, or it refused the user of the request
       (@ref-uss-session). Data sets, from mvsMF 1.5.0: another request kept writing
@@ -412,8 +413,9 @@ The data set routes use these reasons, mostly with category 6:
 #tab(caption: [Reasons of the data set routes])[
   #table(columns: (0.55in, 1fr),
     [Reason], [Meaning],
-    [1], [The data set is partitioned. The request needs a sequential data set.],
-    [3], [Invalid or missing allocation parameters.],
+    [1], [The request is not valid, for example a sequential request for a partitioned data set, a name that breaks the rules, or a malformed volume serial.],
+    [2], [No storage for a read or a write.],
+    [3], [Invalid or missing allocation parameters. Also an I/O error and other failures of a read or a write.],
     [4], [The data set is not found.],
     [5], [The member is not found.],
     [6], [Unsupported or malformed rename request.],
@@ -422,10 +424,17 @@ The data set routes use these reasons, mostly with category 6:
     [9], [The member pattern is too long.],
     [10], [The ETag does not match.],
     [11], [The delete failed.],
+    [12], [Record mode is not supported for a read of variable records.],
+    [13], [The data set is not on the volume named in the path.],
+    [14], [Another write request uses the data set.],
+    [15], [The data set could not be locked for writing.],
+    [16], [Record mode is not supported for writing.],
+    [17], [A direct access data set cannot be written.],
+    [18], [A volume of the data set is not mounted.],
   )
 ] <ref-conv-dsreasons>
 
-The reason 2 is not used. The reason 7 of the failed allocation (category 8,
+The reason 7 of the failed allocation (category 8,
 rc 900) is another case than the reason 7 of the rename target.
 
 The job routes use these reasons, mostly with category 6:
@@ -452,6 +461,7 @@ The job routes use these reasons, mostly with category 6:
     [15], [The job request #cmd("hold") or #cmd("release") is not
       implemented.],
     [16], [The JCL of a submit holds a byte X'00'.],
+    [17], [A volume of the data set to submit from is not mounted.],
   )
 ] <ref-conv-jobreasons>
 

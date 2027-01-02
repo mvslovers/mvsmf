@@ -99,17 +99,17 @@ mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
   after every 4 KB. Measured on one CPU with four uploads at the same time:
   - UNIX files: no upload stood unread for 5 seconds or more, 8 to 18 seconds
     before, and the same files took about a third of the time.
-  - Text into data sets or members, 600 KB each: at most 3 seconds, 9 to 18
-    before (data sets).
-  - Text, 1 MB each: below 5 seconds in 8 of 10 rounds and up to 6 seconds in
-    the other two, 19 before (data sets).
+  - Text into data sets or members, 600 KB each: below 5 seconds in every
+    round, 9 to 18 before (data sets).
+  - Text, 1 MB each: up to 6 seconds into data sets, 19 before, and up to 3
+    seconds into members.
 
   Uploads into data sets are still finished one after another, also when four
   start at once. The pause has a price: a single text upload of 1 MB took 7.7
   seconds, 5.4 without the pause and about 13 before this change. Binary uploads
   into data sets are not helped, see "Known issues". Uploads that follow each
   other without a pause are still served unevenly: some of them can take a
-  minute while others finish in seconds (#594).
+  minute while others finish in seconds, see #753 (#594).
 - **Change of behaviour:** a job submit with a X'00' byte in the JCL is now
   refused with 400 `JCL line <n> holds a X'00' byte; the job was not
   submitted`, and no job is created. Before, the JCL was cut at that byte and
@@ -160,7 +160,7 @@ mvsMF is built against UFSD (ufsd) 2.1.0 and HTTPD (httpd) 4.7.0.
   and may stand longer. Two text and two binary uploads of 1 MB at once left a
   text one unread for up to 5 seconds and a binary one for up to 10. All
   contents were correct. Upload one file at a time, or set a generous time
-  limit in the client. (#594)
+  limit in the client. (#753)
 
 ## [1.5.0] - 2027-01-01
 

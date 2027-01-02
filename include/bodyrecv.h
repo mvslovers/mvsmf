@@ -52,7 +52,8 @@
  *
  * Measured on one CPU with four text uploads of the same size at once: without
  * this pause one of them was left unread for more than 5 seconds. A pause every
- * 16 KB was not enough, one every 4 KB was.
+ * 16 KB was not enough. With one every 4 KB, every round at 600 KB stayed below
+ * 5 seconds; at 1 MB into data sets it was up to 5.6 seconds.
  *
  * Binary uploads have no such pause, although they can stand unread as long: a
  * single one takes clearly longer with it, and none of four parallel ones is

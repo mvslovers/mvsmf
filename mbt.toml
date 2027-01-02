@@ -413,6 +413,13 @@ rent = false          # mbtcheck.h keeps file-static counters
 [test.TSTALCVL]
 rent = false          # mbtcheck.h keeps file-static counters
 
+# TSTVOLMT: #707 -- a data set on a volume that is not mounted stopped the
+# server. The walk over the volume list of a catalog entry (volmnt.h). Portable C
+# (`mbt test`); the TU #includes src/volmnt.c so it drives the real function --
+# do not list volmnt.c here.
+[test.TSTVOLMT]
+rent = false          # mbtcheck.h keeps file-static counters
+
 # TSTJRPLY: #625 — a submit JES2 accepted was answered with 404 when the job
 # was printed and purged before the status lookup. Portable C (`mbt test`); the
 # TU #includes src/jobreply.c so it drives the real decision and answer

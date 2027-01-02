@@ -186,6 +186,7 @@ fix keeps working.
 - HTTP 404 (Not Found)
     - Dataset not cataloged (`reason` 4)
 - HTTP 500 (Internal Server Error)
+    - A volume of the data set is not mounted (`reason` 18), see [A volume that is not mounted](volume-serial.md#a-volume-that-is-not-mounted)
     - I/O error while reading the directory
 
 The target is checked against the catalog and the DSCB before the directory is

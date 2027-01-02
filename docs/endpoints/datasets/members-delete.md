@@ -33,6 +33,7 @@ On successful completion, this request returns HTTP status code 204 (No Content)
       takes its turn with the writers of the library, see
       [One writer per library](members-put.md#one-writer-per-library).
 - HTTP 500 (Internal Server Error)
+    - A volume of the data set is not mounted (`reason` 18), see [A volume that is not mounted](volume-serial.md#a-volume-that-is-not-mounted)
     - `{"rc":8,"category":6,"reason":15,"message":"The data set could not be locked for writing; nothing was changed"}`
       — the library is cataloged but cannot be allocated, typically because a
       job holds it exclusively without taking the lock, also one that takes it

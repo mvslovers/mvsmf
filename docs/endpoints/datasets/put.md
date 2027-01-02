@@ -63,6 +63,8 @@ On successful completion, this request returns HTTP status code 204 (No Content)
     - A rename request (`Content-Type: application/json`) longer than 65536
       bytes (see [Request body size](../README.md#request-body-size))
 - HTTP 500 (Internal Server Error)
+    - A volume of the data set is not mounted (`reason` 18), for a
+      write and for a rename, see [A volume that is not mounted](volume-serial.md#a-volume-that-is-not-mounted)
     - The client stopped sending or sent too slowly ("Error reading data",
       "Error reading chunk data" and the like), see
       [Slow uploads](#slow-uploads)
@@ -227,8 +229,7 @@ administrator either:
 - a password-protected data set;
 - a data set that has aliases, or a rename by an alias name;
 - a generation name (`GnnnnVnn`) as old or new name;
-- a catalog entry whose volume is not online, or whose data set is not on that
-  volume.
+- a catalog entry whose data set is not on its volume.
 
 Nothing is written to the console for these refusals. Within one catalog such a
 data set is renamed as before.
@@ -250,8 +251,7 @@ open data sets:
 - a VSAM or ISAM data set;
 - a data set on more than one volume;
 - a password-protected data set;
-- a catalog entry whose volume is not online, or whose data set is not on that
-  volume;
+- a catalog entry whose data set is not on its volume;
 - a generation name (`GnnnnVnn`) as old or new name;
 - a data set that has aliases;
 - a user who may not update the catalog of the new name, where that is the
@@ -259,6 +259,9 @@ open data sets:
   log of the server).
 
 Rename such a data set when the server is otherwise idle, or with a batch job.
+
+A data set with a volume that is not mounted does not get this far: its rename is
+refused, see [A volume that is not mounted](volume-serial.md#a-volume-that-is-not-mounted).
 
 ## Text mode framing
 - A record ends at LF, CR or CRLF. The terminator is not part of the record.

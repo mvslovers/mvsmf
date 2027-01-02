@@ -27,6 +27,7 @@ On successful completion, this request returns HTTP status code 204 (No Content)
 - HTTP 404 (Not Found)
     - Dataset not found in catalog
 - HTTP 500 (Internal Server Error)
+    - A volume of the data set is not mounted (`reason` 18), see [A volume that is not mounted](volume-serial.md#a-volume-that-is-not-mounted)
     - `{"rc":8,"category":6,"reason":11,"message":"Dataset delete failed"}` —
       the scratch or uncatalog failed after the data set was found. The caller
       was authorized and the target existed, so what is left is a data set in
